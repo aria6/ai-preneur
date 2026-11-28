@@ -2,11 +2,10 @@ import {
   BANK_IDEA_LABEL_TEXT,
   BANK_IDEA_MARKET_SCOPE_LABELS,
   PERMISSIONS,
-  updateBankIdeaRequestSchema,
   type BankIdeaDetailResponse,
   type BankIdeaRunDto,
 } from '@ai-preneur/shared';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
@@ -15,16 +14,10 @@ import { Icon } from '../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../hooks/use-auth';
-import { apiFieldErrors, errorMessage, zodFieldErrors, type FieldErrors } from '../../lib/errors';
+import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bankIdeaService from '../../services/bank-idea.service';
-import {
-  ActiveRunBadge,
-  formatDuration,
-  IdeaFields,
-  StageBadge,
-  type IdeaFormValues,
-} from './bank-idea-ui';
+import { ActiveRunBadge, formatDuration, StageBadge } from './bank-idea-ui';
 import {
   CompetitorsPanel,
   CriteriaPanel,
@@ -79,74 +72,6 @@ function useElapsed(since: string | null): string | null {
   return since ? formatDuration(Math.max(0, now - new Date(since).getTime())) : null;
 }
 
-function EditIdeaModal({
-  detail,
-  onClose,
-  onSaved,
-}: {
-  detail: BankIdeaDetailResponse;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { idea } = detail;
-  const [values, setValues] = useState<IdeaFormValues>({
-    title: idea.title,
-    summary: idea.summary,
-    problem: idea.problem,
-    solution: idea.solution,
-    marketScope: idea.marketScope,
-  });
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFormError(null);
-    const parsed = updateBankIdeaRequestSchema.safeParse(values);
-    if (!parsed.success) {
-      setErrors(zodFieldErrors(parsed.error));
-      return;
-    }
-    setErrors({});
-    setSaving(true);
-    try {
-      await bankIdeaService.updateIdea(idea.id, parsed.data);
-      onSaved();
-    } catch (error) {
-      setErrors(apiFieldErrors(error));
-      setFormError(errorMessage(error));
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      busy={saving}
-      size="lg"
-      title="Ubah ide"
-      description="Perubahan isi membuat hasil riset terakhir ditandai “berubah sejak riset”."
-      footer={
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Batal
-          </Button>
-          <Button type="submit" form="edit-idea-form" loading={saving}>
-            Simpan
-          </Button>
-        </>
-      }
-    >
-      <form id="edit-idea-form" onSubmit={onSubmit} noValidate className="space-y-4">
-        {formError && <Alert>{formError}</Alert>}
-        <IdeaFields values={values} onChange={setValues} errors={errors} />
-      </form>
-    </Modal>
-  );
-}
-
 export function BankIdeaDetailPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
@@ -159,7 +84,6 @@ export function BankIdeaDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   /** Research waiting for confirmation: a segment (locked) or null for the automatic one. */
   const [confirmResearch, setConfirmResearch] = useState<{
@@ -367,26 +291,6 @@ export function BankIdeaDetailPage() {
               {succeeded.length > 0 ? 'Riset ulang' : 'Riset sekarang'}
             </Button>
           )}
-          {canManage && !archived && (
-            <>
-              <Button variant="secondary" onClick={() => setEditing(true)} disabled={busy !== null}>
-                <Icon name="edit" className="size-4" /> Ubah
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  void act('executed', () =>
-                    bankIdeaService.updateIdea(idea.id, { executed: idea.stage !== 'executed' }),
-                  )
-                }
-                loading={busy === 'executed'}
-                disabled={busy !== null}
-              >
-                <Icon name="check" className="size-4" />
-                {idea.stage === 'executed' ? 'Batal dieksekusi' : 'Tandai dieksekusi'}
-              </Button>
-            </>
-          )}
           {canManage && (
             <Button
               variant="secondary"
@@ -537,6 +441,11 @@ export function BankIdeaDetailPage() {
                           <span className="text-xs text-slate-500">
                             {formatDateTime(run.finishedAt ?? run.createdAt)}
                           </span>
+                          <span className="ml-1.5">
+                            <Badge color={run.focusSegment ? 'amber' : 'gray'}>
+                              {run.focusSegment ? 'Per segmen' : 'Otomatis'}
+                            </Badge>
+                          </span>
                           {segmentOf(run) && (
                             <span className="block truncate text-xs text-slate-500">
                               {run.focusSegment ? 'Segmen pilihan: ' : 'Untuk: '}
@@ -565,17 +474,6 @@ export function BankIdeaDetailPage() {
           </Card>
         </aside>
       </div>
-
-      {editing && (
-        <EditIdeaModal
-          detail={detail}
-          onClose={() => setEditing(false)}
-          onSaved={() => {
-            setEditing(false);
-            void reload();
-          }}
-        />
-      )}
 
       <Modal
         open={panel !== null}
