@@ -11,7 +11,6 @@ import {
   type BankIdeaDraft,
   type BankIdeaResearchResult,
   type BankIdeaSource,
-  type BankIdeaSynthesisResult,
   type BankIdeaScreening,
   type BankIdeaScreeningCriterion,
   type BankIdeaTargetSegment,
@@ -265,41 +264,5 @@ export function parseResearch(
       risks: list(summary.risks),
       nextSteps: list(summary.nextSteps),
     },
-  };
-}
-
-// ---- Combined conclusion ------------------------------------------------------------
-
-const synthesisOutputSchema = z.object({
-  recommendedSegment: z.unknown().optional(),
-  verdict: z.unknown(),
-  strengths: z.unknown().optional(),
-  risks: z.unknown().optional(),
-  nextSteps: z.unknown().optional(),
-  notes: z.unknown().optional(),
-});
-
-/** The recommended segment must be one of the idea's segments (matched by key). */
-export function parseSynthesis(
-  text: string,
-  segments: readonly string[],
-): Omit<BankIdeaSynthesisResult, 'versions'> {
-  const parsed = synthesisOutputSchema.safeParse(extractJson(text));
-  if (!parsed.success) throw new OutputError('format kesimpulan gabungan tidak sesuai');
-  const value = parsed.data;
-  const verdict = cut(value.verdict, 1_500);
-  if (!verdict) throw new OutputError('kesimpulan kosong');
-  const byKey = new Map(segments.map((segment) => [bankIdeaSegmentKey(segment), segment]));
-  const recommended =
-    typeof value.recommendedSegment === 'string'
-      ? (byKey.get(bankIdeaSegmentKey(value.recommendedSegment)) ?? null)
-      : null;
-  return {
-    recommendedSegment: recommended,
-    verdict,
-    strengths: list(value.strengths).slice(0, 4),
-    risks: list(value.risks).slice(0, 4),
-    nextSteps: list(value.nextSteps).slice(0, 4),
-    notes: list(value.notes).slice(0, 4),
   };
 }

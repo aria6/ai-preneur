@@ -2,7 +2,6 @@ import {
   bankIdeaSegmentKey,
   type BankIdeaResearchResult,
   type BankIdeaRunDto,
-  type BankIdeaSegmentSummaryDto,
   type BankIdeaTargetSegment,
 } from '@ai-preneur/shared';
 
@@ -13,46 +12,19 @@ export function scoredSegmentOf(result: BankIdeaResearchResult): BankIdeaTargetS
 }
 
 /**
- * The idea's target markets across every successful version, merged by
- * `bankIdeaSegmentKey` (the first wording seen is kept). For each: the latest screening
- * and the latest full research computed for it. Ranked by screening, best first;
- * segments without a screening last.
+ * Every target market the idea already has, from all successful versions, merged by
+ * `bankIdeaSegmentKey` (the first wording seen is kept). Given to the next research so
+ * the same segment keeps the same text across versions.
  */
-export function ideaSegments(runs: BankIdeaRunDto[]): BankIdeaSegmentSummaryDto[] {
-  const byKey = new Map<string, BankIdeaSegmentSummaryDto>();
-  const ordered = runs
-    .filter((run) => run.status === 'succeeded' && run.result)
-    .toSorted((a, b) => a.version - b.version);
-
-  for (const run of ordered) {
-    const result = run.result!;
-    const scored = scoredSegmentOf(result);
-    for (const segment of result.targetSegments ?? []) {
+export function existingSegments(runs: BankIdeaRunDto[]): string[] {
+  const byKey = new Map<string, string>();
+  for (const run of runs
+    .filter((r) => r.status === 'succeeded' && r.result)
+    .toSorted((a, b) => a.version - b.version)) {
+    for (const segment of run.result!.targetSegments ?? []) {
       const key = bankIdeaSegmentKey(segment.segment);
-      const entry = byKey.get(key) ?? {
-        segment: segment.segment,
-        screening: null,
-        screeningVersion: null,
-        fullRunId: null,
-        fullVersion: null,
-        fullScore: null,
-        fullLabel: null,
-      };
-      if (segment.screening) {
-        entry.screening = segment.screening;
-        entry.screeningVersion = run.version;
-      }
-      if (segment === scored) {
-        entry.fullRunId = run.id;
-        entry.fullVersion = run.version;
-        entry.fullScore = result.totalScore;
-        entry.fullLabel = result.label;
-      }
-      byKey.set(key, entry);
+      if (!byKey.has(key)) byKey.set(key, segment.segment);
     }
   }
-
-  return [...byKey.values()].toSorted(
-    (a, b) => (b.screening?.score ?? -1) - (a.screening?.score ?? -1),
-  );
+  return [...byKey.values()];
 }
