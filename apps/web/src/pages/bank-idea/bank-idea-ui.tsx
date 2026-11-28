@@ -139,7 +139,7 @@ export function IdeaFields({
         hint={counter(values.summary, BANK_IDEA_TEXT_MAX_LENGTH)}
       />
       <TextAreaField
-        label="Masalah yang diselesaikan (opsional)"
+        label="Masalah (opsional)"
         rows={2}
         value={values.problem}
         onChange={(event) => set('problem', event.target.value)}
