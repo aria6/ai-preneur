@@ -15,7 +15,7 @@ export interface ModalProps {
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
-  size?: 'md' | 'lg';
+  size?: 'md' | 'lg' | 'xl';
   /** Prevents closing (e.g. while a request is in flight). */
   busy?: boolean;
 }
@@ -103,15 +103,15 @@ export function Modal({
         aria-labelledby={titleId}
         className={cn(
           'relative flex max-h-[92dvh] w-full flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl',
-          size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md',
+          size === 'xl' ? 'sm:max-w-4xl' : size === 'lg' ? 'sm:max-w-2xl' : 'sm:max-w-md',
         )}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-3">
           <div>
             <h2 id={titleId} className="text-base font-semibold text-slate-900">
               {title}
             </h2>
-            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+            {description && <p className="text-sm text-slate-500">{description}</p>}
           </div>
           <Button
             variant="ghost"
@@ -141,6 +141,7 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = 'Hapus',
+  confirmVariant = 'danger',
   loading = false,
   error,
   onConfirm,
@@ -150,6 +151,7 @@ export function ConfirmDialog({
   title: string;
   message: ReactNode;
   confirmLabel?: string;
+  confirmVariant?: 'danger' | 'primary' | 'warning';
   loading?: boolean;
   error?: string | null;
   onConfirm: () => void;
@@ -166,7 +168,7 @@ export function ConfirmDialog({
           <Button variant="secondary" onClick={onClose} disabled={loading}>
             Batal
           </Button>
-          <Button variant="danger" onClick={onConfirm} loading={loading}>
+          <Button variant={confirmVariant} onClick={onConfirm} loading={loading}>
             {confirmLabel}
           </Button>
         </>

@@ -50,6 +50,48 @@
       "when": 1795751806705,
       "tag": "0006_dazzling_thaddeus_ross",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795781357055,
+      "tag": "0007_petite_rhino",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795852333569,
+      "tag": "0008_freezing_greymalkin",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1795856204445,
+      "tag": "0009_nostalgic_ink",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1795861156735,
+      "tag": "0010_equal_crusher_hogan",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795884778795,
+      "tag": "0011_marvelous_expediter",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795906948970,
+      "tag": "0012_white_boomerang",
+      "breakpoints": true
     }
   ]
 }
