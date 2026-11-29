@@ -62,7 +62,12 @@ export function researchPrompt(idea: ResearchPromptInput, today: string): string
   const screeningExample = `{ ${BANK_IDEA_SCREENING_DEFINITIONS.map((c) => `"${c.key}": 1-10`).join(', ')} }`;
   const targetTask = idea.focusSegment
     ? `Target pasar riset ini SUDAH DITENTUKAN: "${idea.focusSegment}". Taruh segmen ini sebagai item PERTAMA "targetSegments" dengan teks "segment" persis sama. Tambahkan 1–3 segmen potensial lain sebagai pembanding.`
-    : `Riset siapa saja calon pembeli potensial ide ini, lalu tentukan 2–4 segmen yang paling menjanjikan. Hitung skor saringan tiap segmen; segmen dengan rata-rata skor saringan TERTINGGI ditaruh PERTAMA di "targetSegments".`;
+    : `Riset siapa saja calon pembeli potensial ide ini, lalu tentukan 2–4 segmen yang paling menjanjikan. JANGAN langsung memilih pembeli yang paling gampang terpikir. Telusuri dulu SEMUA jenis pembeli berikut, lalu pertimbangkan masing-masing:
+  a. Konsumen akhir (individu/rumah tangga).
+  b. Bisnis (B2B): toko, supermarket/swalayan (termasuk yang premium), restoran, hotel, katering, kafe, pabrik, kantor, sekolah.
+  c. Reseller, distributor, agen, atau marketplace yang menjual ulang.
+  d. Institusi/pemerintah/komunitas (koperasi, yayasan, instansi).
+Pilih 2–4 segmen terbaik dari jenis yang berbeda-beda bila datanya mendukung (jangan semuanya dari satu jenis), dan abaikan jenis yang tidak relevan dengan ide. Hitung skor saringan tiap segmen; segmen dengan rata-rata skor saringan TERTINGGI ditaruh PERTAMA di "targetSegments".`;
   const existing =
     idea.existingSegments.length > 0
       ? `\nSegmen yang SUDAH ADA di ide ini (dari riset sebelumnya):\n${idea.existingSegments

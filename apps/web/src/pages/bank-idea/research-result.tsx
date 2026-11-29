@@ -1,20 +1,23 @@
 import {
   BANK_IDEA_CONFIDENCE_LABELS,
+  BANK_IDEA_FOCUS_SEGMENT_MAX_LENGTH,
   BANK_IDEA_LABEL_TEXT,
   BANK_IDEA_MARKET_SCOPE_LABELS,
   BANK_IDEA_RUBRIC,
   BANK_IDEA_RED_FLAG_MAX,
   BANK_IDEA_SCREENING_DEFINITIONS,
+  bankIdeaSegmentKey,
   type BankIdeaConfidence,
   type BankIdeaDimensionResult,
   type BankIdeaRunDto,
   type BankIdeaResearchResult,
   type BankIdeaTargetSegment,
 } from '@ai-preneur/shared';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card } from '../../components/ui/feedback';
+import { TextField } from '../../components/ui/fields';
 import { Icon } from '../../components/ui/Icon';
 import { cn } from '../../lib/cn';
 import { formatDateTime } from '../../lib/format';
@@ -308,6 +311,80 @@ export function TargetSegmentsPanel({
           );
         })}
       </ol>
+      <AddSegmentForm segments={segments} actions={actions} />
+    </div>
+  );
+}
+
+/** Lets the user type a segment the AI missed; it runs as a full research locked to it. */
+function AddSegmentForm({
+  segments,
+  actions,
+}: {
+  segments: BankIdeaTargetSegment[];
+  actions: SegmentActions;
+}) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  if (!actions.research) {
+    return actions.researchDisabledReason ? (
+      <p className="mt-5 text-xs text-slate-500">{actions.researchDisabledReason}</p>
+    ) : null;
+  }
+  const research = actions.research;
+  const submit = () => {
+    const value = text.trim();
+    if (!value) {
+      setError('Tulis segmen yang ingin diriset.');
+      return;
+    }
+    const existing = segments.find(
+      (segment) => bankIdeaSegmentKey(segment.segment) === bankIdeaSegmentKey(value),
+    );
+    if (existing) {
+      setError(`Segmen ini sudah ada: "${existing.segment}". Pakai tombol riset di atas.`);
+      return;
+    }
+    setError(null);
+    setText('');
+    research(value, false);
+  };
+  return (
+    <div className="mt-5 rounded-xl border border-dashed border-slate-300 p-4">
+      <p className="mb-2 text-sm font-medium text-slate-900">Tambah segmen sendiri</p>
+      <p className="mb-3 text-xs text-slate-500">
+        Punya calon pembeli yang belum muncul? Tulis di sini, lalu segmen itu diriset lengkap
+        sebagai versi baru.
+      </p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <TextField
+            label="Segmen"
+            value={text}
+            maxLength={BANK_IDEA_FOCUS_SEGMENT_MAX_LENGTH}
+            placeholder="mis. Supermarket atau swalayan premium di kota besar"
+            error={error ?? undefined}
+            onChange={(event) => {
+              setText(event.target.value);
+              setError(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                submit();
+              }
+            }}
+          />
+        </div>
+        <Button
+          className="sm:mt-[1.625rem]"
+          variant="secondary"
+          onClick={submit}
+          loading={actions.busy}
+        >
+          <Icon name="search" className="size-4" /> Riset segmen ini
+        </Button>
+      </div>
     </div>
   );
 }

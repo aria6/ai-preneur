@@ -31,6 +31,10 @@ sama; rata-rata dihitung backend). Daftar diurutkan dari skor saringan tertinggi
 - **Riset lengkap untuk segmen ini** (modal Target pasar potensial): riset baru yang dikunci ke satu segmen
   (`bank_idea_research_runs.focus_segment`, body `{ focusSegment }`), masuk riwayat sebagai versi baru.
   Segmen yang sudah punya riset lengkap menampilkan "Lihat hasil vN" untuk membandingkan.
+- **Tambah segmen sendiri** (bawah modal Target pasar potensial): ketik segmen yang terlewat; dijalankan sebagai
+  riset terkunci yang sama (tanpa penyimpanan baru). Segmen yang mirip yang sudah ada ditolak di UI.
+- Prompt riset otomatis meminta AI menelusuri 4 jenis pembeli (konsumen, bisnis/B2B, reseller, institusi) sebelum
+  memilih 2–4 segmen, supaya jalur seperti supermarket/swalayan tidak terlewat.
 - `result.targetSegments`; riset lama tidak punya skor saringan (segmen pertama dianggap yang dinilai).
 
 ## Segmen yang sama antar versi
