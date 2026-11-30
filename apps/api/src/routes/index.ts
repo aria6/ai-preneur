@@ -5,6 +5,7 @@ import { createRateLimiter } from '../middlewares/rate-limit.js';
 import { createBankIdeaModuleRouter } from '../modules/bank-idea/index.js';
 import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
+import { createPmModuleRouter } from '../modules/project-manager/index.js';
 import { createSocialMediaRouter } from '../modules/social-media/index.js';
 
 /**
@@ -57,6 +58,21 @@ export function createApiRouter(deps: AppDependencies): Router {
       logger: deps.logger,
       config: deps.config.bankIdea,
       worker: deps.bankIdeaWorker,
+    }),
+  );
+
+  router.use(
+    '/pm-hq',
+    createPmModuleRouter({
+      db: deps.database.db,
+      logger: deps.logger,
+      config: {
+        workerIntervalMs: deps.config.pmHq.workerIntervalMs,
+        taskTimeoutMs: deps.config.pmHq.taskTimeoutMs,
+        claudeBin: deps.config.bankIdea.claudeBin,
+        claudeModel: deps.config.bankIdea.claudeModel,
+      },
+      worker: deps.pmHqWorker,
     }),
   );
 

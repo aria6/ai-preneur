@@ -1,0 +1,270 @@
+/**
+ * Project Manager HQ tables.
+ * Owner: apps/api/src/modules/project-manager — no other module may query these tables directly.
+ *
+ * Self-contained (no imports from other schema files) so Drizzle Kit can load it
+ * standalone. `bank_idea_id` and the user ids therefore have no FK; a deleted idea
+ * leaves the project with its idea snapshot.
+ */
+import { sql } from 'drizzle-orm';
+import {
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  timestamp,
+  uniqueIndex,
+  uuid,
+  varchar,
+} from 'drizzle-orm/pg-core';
+
+const createdAt = () => timestamp({ withTimezone: true }).notNull().defaultNow();
+// $onUpdate must return a Date (drizzle-orm 0.44 wraps it in a timestamp param).
+const updatedAt = () =>
+  timestamp({ withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+export const pmProjectStatus = pgEnum('pm_project_status', [
+  'charter_drafting',
+  'charter_review',
+  'delegation_drafting',
+  'delegation_review',
+  'running',
+  'report_drafting',
+  'report_review',
+  'completed',
+  'cancelled',
+]);
+export const pmDocumentKind = pgEnum('pm_document_kind', ['charter', 'delegation', 'report']);
+export const pmDocumentStatus = pgEnum('pm_document_status', ['pending', 'approved', 'superseded']);
+export const pmDocumentSource = pgEnum('pm_document_source', ['ai', 'edited']);
+export const pmDepartment = pgEnum('pm_department', [
+  'social_media',
+  'business_development',
+  'software_house',
+  'digital_marketing',
+  'digital_content',
+  'education',
+  'iot',
+  'food_estate',
+]);
+export const pmAssignee = pgEnum('pm_assignee', ['hq', 'owner', 'department']);
+export const pmTaskStatus = pgEnum('pm_task_status', [
+  'todo',
+  'queued',
+  'running',
+  'review',
+  'failed',
+  'waiting_department',
+  'done',
+  'cancelled',
+]);
+export const pmMandateStatus = pgEnum('pm_mandate_status', ['awaiting_department']);
+export const pmDecisionKind = pgEnum('pm_decision_kind', [
+  'charter_review',
+  'delegation_review',
+  'task_review',
+  'report_review',
+]);
+export const pmDecisionStatus = pgEnum('pm_decision_status', ['open', 'resolved']);
+export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
+  'approved',
+  'revised',
+  'cancelled',
+]);
+export const pmJobKind = pgEnum('pm_job_kind', ['charter', 'delegation', 'task', 'report']);
+export const pmJobStatus = pgEnum('pm_job_status', [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+
+// ---- Projects ------------------------------------------------------------------------
+
+export const pmProjects = pgTable(
+  'pm_projects',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    title: varchar({ length: 200 }).notNull(),
+    goal: varchar({ length: 2000 }).notNull(),
+    objective: varchar({ length: 2000 }).notNull().default(''),
+    durationDays: integer(),
+    status: pmProjectStatus().notNull().default('charter_drafting'),
+    /** Bank Idea the project follows up, if any (no FK: other module's table). */
+    bankIdeaId: uuid(),
+    /** PmIdeaSnapshot copied at creation, so later idea edits do not change the project. */
+    ideaSnapshot: jsonb(),
+    startedAt: timestamp({ withTimezone: true }),
+    closedAt: timestamp({ withTimezone: true }),
+    archivedAt: timestamp({ withTimezone: true }),
+    createdById: uuid(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('pm_projects_archived_created_idx').on(t.archivedAt, t.createdAt),
+    index('pm_projects_bank_idea_idx').on(t.bankIdeaId),
+  ],
+);
+
+// ---- Versioned documents (charter, delegation plan, final report) --------------------
+
+export const pmDocuments = pgTable(
+  'pm_documents',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    kind: pmDocumentKind().notNull(),
+    /** 1, 2, 3 … per project and kind. */
+    version: integer().notNull(),
+    status: pmDocumentStatus().notNull().default('pending'),
+    source: pmDocumentSource().notNull().default('ai'),
+    /** PmCharterContent | PmDelegationContent | PmReportContent (shared contract). */
+    content: jsonb().notNull(),
+    /** The owner's note that this AI version answers. */
+    revisionNote: varchar({ length: 2000 }),
+    meta: jsonb(),
+    createdAt: createdAt(),
+    decidedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [uniqueIndex('pm_documents_project_kind_version').on(t.projectId, t.kind, t.version)],
+);
+
+// ---- Mandates and tasks --------------------------------------------------------------
+
+export const pmMandates = pgTable(
+  'pm_mandates',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    department: pmDepartment().notNull(),
+    scope: varchar({ length: 2000 }).notNull(),
+    deliverables: jsonb().$type<string[]>().notNull().default([]),
+    successCriteria: jsonb().$type<string[]>().notNull().default([]),
+    deadlineDay: integer(),
+    status: pmMandateStatus().notNull().default('awaiting_department'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('pm_mandates_project_department').on(t.projectId, t.department)],
+);
+
+export const pmTasks = pgTable(
+  'pm_tasks',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    mandateId: uuid().references(() => pmMandates.id, { onDelete: 'set null' }),
+    /** T1, T2 … unique per project (dependencies refer to it). */
+    ref: varchar({ length: 10 }).notNull(),
+    sortOrder: integer().notNull(),
+    title: varchar({ length: 200 }).notNull(),
+    description: varchar({ length: 2000 }).notNull().default(''),
+    assignee: pmAssignee().notNull(),
+    department: pmDepartment(),
+    dependsOn: jsonb().$type<string[]>().notNull().default([]),
+    dueDay: integer(),
+    status: pmTaskStatus().notNull().default('todo'),
+    /** PmTaskResult[] (HQ tasks), oldest first. */
+    results: jsonb().notNull().default([]),
+    /** Owner's note (manual tasks). */
+    note: varchar({ length: 2000 }).notNull().default(''),
+    errorMessage: varchar({ length: 1000 }),
+    completedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pm_tasks_project_ref').on(t.projectId, t.ref),
+    index('pm_tasks_project_order_idx').on(t.projectId, t.sortOrder),
+  ],
+);
+
+// ---- Decisions (Inbox Keputusan) ------------------------------------------------------
+
+export const pmDecisions = pgTable(
+  'pm_decisions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    kind: pmDecisionKind().notNull(),
+    /** Document id (charter/delegation/report) or task id. */
+    refId: uuid().notNull(),
+    title: varchar({ length: 300 }).notNull(),
+    status: pmDecisionStatus().notNull().default('open'),
+    resolution: pmDecisionResolution(),
+    resolvedById: uuid(),
+    createdAt: createdAt(),
+    resolvedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index('pm_decisions_status_created_idx').on(t.status, t.createdAt),
+    index('pm_decisions_project_idx').on(t.projectId),
+    // One open decision per thing to review.
+    uniqueIndex('pm_decisions_one_open_per_ref')
+      .on(t.refId)
+      .where(sql`${t.status} = 'open'`),
+  ],
+);
+
+// ---- AI jobs (queue) -----------------------------------------------------------------
+
+export const pmAiJobs = pgTable(
+  'pm_ai_jobs',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    kind: pmJobKind().notNull(),
+    /** Set for kind = task. */
+    taskId: uuid().references(() => pmTasks.id, { onDelete: 'cascade' }),
+    /** "Minta revisi" note this job answers. */
+    revisionNote: varchar({ length: 2000 }),
+    status: pmJobStatus().notNull().default('queued'),
+    errorMessage: varchar({ length: 1000 }),
+    attempts: integer().notNull().default(0),
+    durationMs: integer(),
+    /** Provider details: cost, turns, model. Informational. */
+    meta: jsonb(),
+    requestedById: uuid(),
+    createdAt: createdAt(),
+    startedAt: timestamp({ withTimezone: true }),
+    heartbeatAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index('pm_ai_jobs_status_created_idx').on(t.status, t.createdAt),
+    index('pm_ai_jobs_project_created_idx').on(t.projectId, t.createdAt),
+    // One queued/running job per HQ task, and per project for charter/delegation/report.
+    uniqueIndex('pm_ai_jobs_one_active_per_task')
+      .on(t.taskId)
+      .where(sql`${t.status} in ('queued', 'running') and ${t.taskId} is not null`),
+    uniqueIndex('pm_ai_jobs_one_active_per_project_kind')
+      .on(t.projectId, t.kind)
+      .where(sql`${t.status} in ('queued', 'running') and ${t.kind} <> 'task'`),
+    uniqueIndex('pm_ai_jobs_one_running')
+      .on(t.status)
+      .where(sql`${t.status} = 'running'`),
+  ],
+);
+
+export type PmProjectRow = typeof pmProjects.$inferSelect;
+export type PmDocumentRow = typeof pmDocuments.$inferSelect;
+export type PmMandateRow = typeof pmMandates.$inferSelect;
+export type PmTaskRow = typeof pmTasks.$inferSelect;
+export type PmDecisionRow = typeof pmDecisions.$inferSelect;
+export type PmAiJobRow = typeof pmAiJobs.$inferSelect;

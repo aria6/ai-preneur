@@ -1,0 +1,159 @@
+import {
+  PM_ASSIGNEE_LABELS,
+  PM_DEPARTMENT_INFO,
+  PM_JOB_KIND_LABELS,
+  PM_NOTE_MAX_LENGTH,
+  PM_PROJECT_STATUS_LABELS,
+  PM_TASK_STATUS_LABELS,
+  type PmActiveJobDto,
+  type PmDepartment,
+  type PmProjectStatus,
+  type PmSuccessCriterion,
+  type PmTaskDto,
+  type PmTaskStatus,
+} from '@ai-preneur/shared';
+import { useState, type ReactNode } from 'react';
+
+import { Button } from '../../components/ui/Button';
+import { Badge } from '../../components/ui/feedback';
+import { TextAreaField } from '../../components/ui/fields';
+
+type BadgeColor = 'gray' | 'green' | 'red' | 'amber' | 'violet';
+
+const PROJECT_STATUS_COLORS: Record<PmProjectStatus, BadgeColor> = {
+  charter_drafting: 'violet',
+  charter_review: 'amber',
+  delegation_drafting: 'violet',
+  delegation_review: 'amber',
+  running: 'green',
+  report_drafting: 'violet',
+  report_review: 'amber',
+  completed: 'gray',
+  cancelled: 'red',
+};
+
+export function ProjectStatusBadge({ status }: { status: PmProjectStatus }) {
+  return <Badge color={PROJECT_STATUS_COLORS[status]}>{PM_PROJECT_STATUS_LABELS[status]}</Badge>;
+}
+
+const TASK_STATUS_COLORS: Record<PmTaskStatus, BadgeColor> = {
+  todo: 'gray',
+  queued: 'violet',
+  running: 'violet',
+  review: 'amber',
+  failed: 'red',
+  waiting_department: 'gray',
+  done: 'green',
+  cancelled: 'gray',
+};
+
+export function TaskStatusBadge({ status }: { status: PmTaskStatus }) {
+  return <Badge color={TASK_STATUS_COLORS[status]}>{PM_TASK_STATUS_LABELS[status]}</Badge>;
+}
+
+export function executorLabel(task: Pick<PmTaskDto, 'assignee' | 'department'>): string {
+  if (task.assignee === 'department' && task.department)
+    return PM_DEPARTMENT_INFO[task.department].manager;
+  if (task.assignee === 'hq') return 'HQ (AI)';
+  return 'Manual (lu)';
+}
+
+export const ASSIGNEE_OPTIONS = [
+  { value: 'hq', label: PM_ASSIGNEE_LABELS.hq },
+  { value: 'owner', label: PM_ASSIGNEE_LABELS.owner },
+] as const;
+
+export function DepartmentName({ department }: { department: PmDepartment }) {
+  const info = PM_DEPARTMENT_INFO[department];
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span className="font-medium text-slate-800">{info.label}</span>
+      {!info.available && <Badge color="gray">{info.availabilityNote}</Badge>}
+    </span>
+  );
+}
+
+export function jobText(job: PmActiveJobDto): string {
+  const what = PM_JOB_KIND_LABELS[job.kind];
+  return job.status === 'running'
+    ? `AI: ${what.toLowerCase()}…`
+    : `${what} — antrean ke-${job.queuePosition}`;
+}
+
+export const dayLabel = (day: number | null) => (day ? `Hari ke-${day}` : '—');
+
+export function SuccessCriteriaList({ criteria }: { criteria: PmSuccessCriterion[] }) {
+  if (criteria.length === 0)
+    return <p className="text-sm text-slate-500">Tidak ada ukuran angka untuk goal ini.</p>;
+  return (
+    <ul className="space-y-2">
+      {criteria.map((item, index) => (
+        <li key={index} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+          <span className="font-medium text-slate-800">{item.metric}</span>
+          {item.target && <span className="text-slate-600"> — target: {item.target}</span>}
+          {item.howMeasured && (
+            <span className="block text-xs text-slate-500">Cara ukur: {item.howMeasured}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Minta revisi AI": a note box with its own submit. */
+export function ReviseForm({
+  onSubmit,
+  onCancel,
+  busy,
+  hint = 'AI akan menyusun versi baru sesuai catatan ini. Versi sekarang tetap tersimpan di riwayat.',
+}: {
+  onSubmit: (note: string) => void;
+  onCancel: () => void;
+  busy: boolean;
+  hint?: string;
+}) {
+  const [note, setNote] = useState('');
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+      <TextAreaField
+        label="Catatan revisi"
+        value={note}
+        maxLength={PM_NOTE_MAX_LENGTH}
+        rows={3}
+        data-autofocus
+        placeholder="Contoh: hitung juga versi beli grosir 50 kit"
+        hint={hint}
+        onChange={(event) => setNote(event.target.value)}
+      />
+      <div className="flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={onCancel} disabled={busy}>
+          Batal
+        </Button>
+        <Button
+          size="sm"
+          onClick={() => onSubmit(note.trim())}
+          disabled={!note.trim()}
+          loading={busy}
+        >
+          Kirim revisi
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Small label/value block used in the detail modals. */
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="mt-0.5 text-sm whitespace-pre-line text-slate-800">{children}</dd>
+    </div>
+  );
+}
+
+export const VERSION_STATUS_TEXT = {
+  pending: 'Menunggu review',
+  approved: 'Disetujui',
+  superseded: 'Diganti',
+} as const;

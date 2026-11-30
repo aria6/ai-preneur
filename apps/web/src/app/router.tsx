@@ -14,6 +14,10 @@ import { BankIdeaListPage } from '../pages/bank-idea/BankIdeaListPage';
 import { DashboardPage } from '../pages/DashboardPage';
 import { LoginPage } from '../pages/LoginPage';
 import { NotFoundPage } from '../pages/NotFoundPage';
+import { PmInboxPage } from '../pages/pm-hq/PmInboxPage';
+import { PmProjectCreatePage } from '../pages/pm-hq/PmProjectCreatePage';
+import { PmProjectDetailPage } from '../pages/pm-hq/PmProjectDetailPage';
+import { PmProjectListPage } from '../pages/pm-hq/PmProjectListPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RolesPage } from '../pages/roles/RolesPage';
 import { AudienceInsightPage } from '../pages/social/analysis/AudienceInsightPage';
@@ -74,6 +78,39 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.BANK_IDEA_VIEW}>
             <BankIdeaDetailPage />
+          </RequirePermission>
+        ),
+      },
+      { path: 'pm-hq', element: <Navigate to="/pm-hq/projects" replace /> },
+      {
+        path: 'pm-hq/projects',
+        element: (
+          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+            <PmProjectListPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'pm-hq/projects/baru',
+        element: (
+          <RequirePermission permission={PERMISSIONS.PM_HQ_MANAGE}>
+            <PmProjectCreatePage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'pm-hq/projects/:id',
+        element: (
+          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+            <PmProjectDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'pm-hq/inbox',
+        element: (
+          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+            <PmInboxPage />
           </RequirePermission>
         ),
       },

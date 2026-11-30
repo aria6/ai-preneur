@@ -19,4 +19,6 @@ export interface AppDependencies {
   socialPublisher: { wake(): void } | null;
   /** Bank Idea research worker; null when BANK_IDEA_WORKER_ENABLED=false. */
   bankIdeaWorker: { wake(): void; cancel(runId: string): boolean } | null;
+  /** Project Manager HQ AI worker; null when PM_HQ_WORKER_ENABLED=false. */
+  pmHqWorker: { wake(): void; cancel(jobId: string): boolean } | null;
 }

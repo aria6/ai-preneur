@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 
 import { useAuth } from '../../hooks/use-auth';
+import { usePmInboxCount } from '../../hooks/use-pm-inbox-count';
 import { cn } from '../../lib/cn';
 import {
   flattenNavLinks,
@@ -31,6 +32,20 @@ interface SidebarProps {
   /** Expands the rail (used when a group is clicked while collapsed). */
   onExpand: () => void;
   onCloseMobile: () => void;
+}
+
+/** Open decisions of the Inbox Keputusan, next to its menu entry. */
+function InboxBadge() {
+  const count = usePmInboxCount(true);
+  if (!count) return null;
+  return (
+    <span
+      className="ml-auto rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] leading-none font-semibold text-white tabular-nums"
+      aria-label={`${count} keputusan menunggu`}
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
 }
 
 /** Left padding per nesting level (level 0 = top level, with icon). */
@@ -64,6 +79,7 @@ function SidebarLink({
       <span className={cn(nested ? 'leading-snug' : 'truncate', collapsed && 'md:sr-only')}>
         {item.label}
       </span>
+      {item.badge === 'pm-inbox' && <InboxBadge />}
     </NavLink>
   );
 }

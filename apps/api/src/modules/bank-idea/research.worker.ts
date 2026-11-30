@@ -4,9 +4,10 @@ import {
   type Database,
 } from '@ai-preneur/database';
 
+import type { AiSlot } from '../../core/ai/ai-slot.js';
 import type { Logger } from '../../core/logger.js';
 import type { BankIdeaAi } from './ai/bank-idea-ai.js';
-import { AiError } from './ai/llm-runner.js';
+import { AiError } from '../../core/ai/llm-runner.js';
 import { toRunDto } from './bank-idea.mappers.js';
 import { createBankIdeaRepository } from './bank-idea.repository.js';
 import { existingSegments } from './domain/segments.js';
@@ -36,9 +37,11 @@ export function createResearchWorker(deps: {
   db: Database;
   logger: Logger;
   ai: BankIdeaAi;
+  /** Shared with the other AI workers: only one AI job runs platform-wide. */
+  slot: AiSlot;
   intervalMs: number;
 }): ResearchWorker {
-  const { db, logger, ai, intervalMs } = deps;
+  const { db, logger, ai, slot, intervalMs } = deps;
   const repo = createBankIdeaRepository(db);
 
   let timer: NodeJS.Timeout | undefined;
@@ -137,15 +140,22 @@ export function createResearchWorker(deps: {
     await repo.recoverStale(new Date(Date.now() - STALE_AFTER_MS), MAX_ATTEMPTS);
     for (;;) {
       if (stopped) return;
-      let run: BankIdeaResearchRunRow | null;
+      // Another module's AI job is running: try again on the next poll.
+      const release = slot.tryAcquire('bank-idea');
+      if (!release) return;
       try {
-        run = await repo.claimNext();
-      } catch (error) {
-        if (isUniqueViolation(error)) return; // another claim won the single running slot
-        throw error;
+        let run: BankIdeaResearchRunRow | null;
+        try {
+          run = await repo.claimNext();
+        } catch (error) {
+          if (isUniqueViolation(error)) return; // another claim won the single running slot
+          throw error;
+        }
+        if (!run) return;
+        await execute(run);
+      } finally {
+        release();
       }
-      if (!run) return;
-      await execute(run);
     }
   }
 

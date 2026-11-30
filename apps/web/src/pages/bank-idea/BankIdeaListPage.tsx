@@ -21,6 +21,7 @@ import { useDebouncedValue } from '../../hooks/use-debounced-value';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bankIdeaService from '../../services/bank-idea.service';
+import * as pmService from '../../services/pm-hq.service';
 import { IdeaFilterTabs, useIdeaListFilter } from '../social/components/IdeaFilterTabs';
 import { ActiveRunBadge, LabelBadge, ScoreCircle, StageBadge } from './bank-idea-ui';
 
@@ -43,7 +44,7 @@ function sortIdeas(items: BankIdeaSummaryDto[], sort: Sort): BankIdeaSummaryDto[
   });
 }
 
-function IdeaRow({ idea }: { idea: BankIdeaSummaryDto }) {
+function IdeaRow({ idea, followUps }: { idea: BankIdeaSummaryDto; followUps: number }) {
   return (
     <Link
       to={`/bank-idea/${idea.id}`}
@@ -59,6 +60,11 @@ function IdeaRow({ idea }: { idea: BankIdeaSummaryDto }) {
           <StageBadge stage={idea.stage} archived={idea.archivedAt !== null} />
           {idea.activeRun && <ActiveRunBadge run={idea.activeRun} />}
           {idea.changedSinceResearch && <Badge color="amber">Berubah sejak riset</Badge>}
+          {followUps > 0 && (
+            <Badge color="violet">
+              Ditindaklanjuti{followUps > 1 ? ` (${followUps} project)` : ''}
+            </Badge>
+          )}
         </div>
         <p className="mt-1 line-clamp-2 text-sm text-slate-500">{idea.summary}</p>
         <p className="mt-2 text-xs text-slate-500">
@@ -93,6 +99,18 @@ export function BankIdeaListPage() {
   const [sort, setSort] = useState<Sort>('newest');
 
   const hasActive = items?.some((idea) => idea.activeRun !== null) ?? false;
+  const canViewPm = can(PERMISSIONS.PM_HQ_VIEW);
+  const [followUps, setFollowUps] = useState<Map<string, number>>(() => new Map());
+
+  useEffect(() => {
+    if (!canViewPm) return;
+    const controller = new AbortController();
+    pmService
+      .getIdeaLinks(controller.signal)
+      .then(setFollowUps)
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [canViewPm]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -216,7 +234,7 @@ export function BankIdeaListPage() {
       ) : (
         <div className="space-y-3">
           {visible.map((idea) => (
-            <IdeaRow key={idea.id} idea={idea} />
+            <IdeaRow key={idea.id} idea={idea} followUps={followUps.get(idea.id) ?? 0} />
           ))}
         </div>
       )}

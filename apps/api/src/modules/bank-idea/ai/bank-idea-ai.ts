@@ -2,7 +2,7 @@ import type { BankIdeaDraft, BankIdeaResearchResult } from '@ai-preneur/shared';
 
 import type { Logger } from '../../../core/logger.js';
 import { computeResearchResult } from '../domain/scoring.js';
-import { AiError, type LlmRunner } from './llm-runner.js';
+import { AiError, type LlmRunner } from '../../../core/ai/llm-runner.js';
 import { OutputError, parseDraft, parseResearch, type ParsedResearch } from './output.js';
 import {
   repairPrompt,

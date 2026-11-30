@@ -17,7 +17,7 @@ import { AppError, conflict, notFound } from '../../core/errors.js';
 import type { Logger } from '../../core/logger.js';
 import type { AuthContext } from '../iam/index.js';
 import type { BankIdeaAi } from './ai/bank-idea-ai.js';
-import { AiError } from './ai/llm-runner.js';
+import { AiError } from '../../core/ai/llm-runner.js';
 import { toActiveRunDto, toIdeaDto, toIdeaSummary, toRunDto } from './bank-idea.mappers.js';
 import { createBankIdeaRepository, type ActiveRun } from './bank-idea.repository.js';
 import type { ResearchWorker } from './research.worker.js';

@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdir } from 'node:fs/promises';
 
-import type { Logger } from '../../../core/logger.js';
+import type { Logger } from '../logger.js';
 import { AiError, type LlmRunner } from './llm-runner.js';
 
 const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
@@ -126,7 +126,7 @@ export function createClaudeCliRunner(deps: {
           if (stopReason === 'timeout') {
             return finish(
               new AiError(
-                `Riset melebihi batas waktu ${Math.round(options.timeoutMs / 60_000)} menit dan dihentikan.`,
+                `Proses AI melebihi batas waktu ${Math.round(options.timeoutMs / 60_000)} menit dan dihentikan.`,
               ),
             );
           }
