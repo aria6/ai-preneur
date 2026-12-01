@@ -97,6 +97,7 @@ export function toMandateDto(mandate: PmMandateRow): PmMandateDto {
   return {
     id: mandate.id,
     department: mandate.department,
+    summary: mandate.summary,
     scope: mandate.scope,
     deliverables: mandate.deliverables,
     successCriteria: mandate.successCriteria,
@@ -114,6 +115,10 @@ export function toTaskDto(task: PmTaskRow): PmTaskDto {
     id: task.id,
     ref: task.ref,
     title: task.title,
+    summary: task.summary,
+    why: task.why,
+    outcome: task.outcome,
+    ownerSteps: task.ownerSteps,
     description: task.description,
     assignee: task.assignee,
     department: task.department,

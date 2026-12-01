@@ -39,6 +39,19 @@ Status project: `charter_drafting → charter_review → delegation_drafting →
 report_drafting → report_review → completed`, plus `cancelled`. Arsip & hapus permanen hanya untuk project
 yang selesai/dibatalkan. Langkah AI yang gagal bisa “Coba lagi”.
 
+## Bahasa: untuk owner vs untuk AI
+
+Sistem boleh saling berkomunikasi dengan bahasa teknis, tapi semua yang dibaca owner ditulis seperti rekan
+kerja menjelaskan (aturan `HUMAN_STYLE` di `ai/prompts.ts`: tanpa istilah abstrak, istilah dijelaskan, angka
+diberi konteks). Karena itu setiap task punya dua jenis teks:
+
+- Untuk owner: `summary` (apa yang dikerjakan), `why` (kenapa perlu), `outcome` (hasilnya nanti),
+  `ownerSteps` (langkah konkret, khusus task manual).
+- Untuk AI pelaksana: `description` — instruksi teknis, tampil hanya lewat “Lihat instruksi untuk AI”.
+
+Mandat juga: `summary` untuk owner, `scope` untuk AI departemen. Rencana lama (tanpa teks owner) tetap
+menampilkan instruksinya apa adanya.
+
 ## Inbox Keputusan
 
 Setiap hasil AI yang butuh konfirmasi membuat satu baris `pm_decisions` (`charter_review`,
@@ -64,5 +77,5 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 
 ## Setup
 
-`pnpm db:migrate` (migrasi `0013` dan `0014`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
+`pnpm db:migrate` (migrasi `0013`–`0015`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
 mendapatkannya).

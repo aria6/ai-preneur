@@ -16,7 +16,15 @@ import { Alert } from '../../components/ui/feedback';
 import { SelectField, TextAreaField, TextField } from '../../components/ui/fields';
 import { Icon } from '../../components/ui/Icon';
 import { VersionTabs } from './charter-panel';
-import { ASSIGNEE_OPTIONS, dayLabel, DepartmentName, executorLabel, ReviseForm } from './pm-ui';
+import {
+  AiInstruction,
+  ASSIGNEE_OPTIONS,
+  dayLabel,
+  DepartmentName,
+  executorLabel,
+  ReviseForm,
+  TaskExplainer,
+} from './pm-ui';
 
 export function DelegationView({ content }: { content: PmDelegationContent }) {
   return (
@@ -41,43 +49,20 @@ export function DelegationView({ content }: { content: PmDelegationContent }) {
 
       <section>
         <h3 className="mb-2 text-sm font-semibold text-slate-900">Pembagian task</h3>
-        <div className="overflow-x-auto rounded-lg border border-slate-200">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-600">
-              <tr>
-                <th className="px-3 py-2 font-medium">Task</th>
-                <th className="px-3 py-2 font-medium">Pelaksana</th>
-                <th className="px-3 py-2 font-medium">Setelah</th>
-                <th className="px-3 py-2 font-medium">Target</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {content.tasks.map((task) => (
-                <tr key={task.ref}>
-                  <td className="px-3 py-2 align-top">
-                    <span className="font-medium text-slate-900">
-                      {task.ref} · {task.title}
-                    </span>
-                    {task.description && (
-                      <span className="mt-0.5 block text-xs whitespace-pre-line text-slate-500">
-                        {task.description}
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap text-slate-700">
-                    {executorLabel(task)}
-                  </td>
-                  <td className="px-3 py-2 align-top text-slate-600">
-                    {task.dependsOn.length ? task.dependsOn.join(', ') : '—'}
-                  </td>
-                  <td className="px-3 py-2 align-top whitespace-nowrap text-slate-600">
-                    {dayLabel(task.dueDay)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="space-y-2">
+          {content.tasks.map((task) => (
+            <li key={task.ref} className="rounded-lg border border-slate-200 p-3">
+              <p className="font-medium text-slate-900">
+                {task.ref} · {task.title}
+              </p>
+              <p className="mb-2 text-xs text-slate-500">
+                {executorLabel(task)} · {dayLabel(task.dueDay)}
+                {task.dependsOn.length > 0 && ` · setelah ${task.dependsOn.join(', ')} selesai`}
+              </p>
+              <TaskExplainer task={task} />
+            </li>
+          ))}
+        </ul>
       </section>
 
       {content.mandates.length > 0 && (
@@ -100,7 +85,11 @@ export function MandateCard({ mandate, footer }: { mandate: PmMandateDraft; foot
     <div className="rounded-lg border border-slate-200 p-3 text-sm">
       <p className="text-xs text-slate-500">Untuk {info.manager}</p>
       <DepartmentName department={mandate.department} />
-      <p className="mt-2 whitespace-pre-line text-slate-700">{mandate.scope}</p>
+      {mandate.summary ? (
+        <p className="mt-2 whitespace-pre-line text-slate-800">{mandate.summary}</p>
+      ) : (
+        <p className="mt-2 whitespace-pre-line text-slate-700">{mandate.scope}</p>
+      )}
       {mandate.deliverables.length > 0 && (
         <>
           <p className="mt-2 text-xs text-slate-500">Deliverable</p>
@@ -122,6 +111,11 @@ export function MandateCard({ mandate, footer }: { mandate: PmMandateDraft; foot
         </>
       )}
       <p className="mt-2 text-xs text-slate-500">Deadline: {dayLabel(mandate.deadlineDay)}</p>
+      {mandate.summary && (
+        <div className="mt-2">
+          <AiInstruction text={mandate.scope} label={`Lihat instruksi untuk ${info.manager}`} />
+        </div>
+      )}
       {footer}
     </div>
   );
@@ -132,11 +126,11 @@ export function MandateCard({ mandate, footer }: { mandate: PmMandateDraft; foot
 interface FormState {
   reasons: Partial<Record<PmDepartment, string>>;
   selected: PmDepartment[];
-  tasks: (Omit<PmPlanTask, 'dueDay'> & { dueText: string })[];
+  tasks: (Omit<PmPlanTask, 'dueDay' | 'ownerSteps'> & { dueText: string; stepsText: string })[];
   mandates: Partial<
     Record<
       PmDepartment,
-      { scope: string; deliverables: string; criteria: string; deadline: string }
+      { summary: string; scope: string; deliverables: string; criteria: string; deadline: string }
     >
   >;
 }
@@ -152,14 +146,16 @@ function toForm(content: PmDelegationContent): FormState {
   return {
     reasons: Object.fromEntries(content.departments.map((d) => [d.key, d.reason])),
     selected: content.departments.map((d) => d.key),
-    tasks: content.tasks.map(({ dueDay, ...task }) => ({
+    tasks: content.tasks.map(({ dueDay, ownerSteps, ...task }) => ({
       ...task,
       dueText: dueDay ? String(dueDay) : '',
+      stepsText: ownerSteps.join('\n'),
     })),
     mandates: Object.fromEntries(
       content.mandates.map((m) => [
         m.department,
         {
+          summary: m.summary,
           scope: m.scope,
           deliverables: m.deliverables.join('\n'),
           criteria: m.successCriteria.join('\n'),
@@ -173,15 +169,17 @@ function toForm(content: PmDelegationContent): FormState {
 function fromForm(form: FormState): PmDelegationContent {
   return {
     departments: form.selected.map((key) => ({ key, reason: form.reasons[key] ?? '' })),
-    tasks: form.tasks.map(({ dueText, ...task }) => ({
+    tasks: form.tasks.map(({ dueText, stepsText, ...task }) => ({
       ...task,
       department: task.assignee === 'department' ? task.department : null,
+      ownerSteps: task.assignee === 'owner' ? lines(stepsText) : [],
       dueDay: toNumber(dueText),
     })),
     mandates: form.selected.map((key) => {
       const m = form.mandates[key];
       return {
         department: key,
+        summary: m?.summary ?? '',
         scope: m?.scope ?? '',
         deliverables: lines(m?.deliverables ?? ''),
         successCriteria: lines(m?.criteria ?? ''),
@@ -218,6 +216,7 @@ function DelegationForm({
         ? {
             ...current.mandates,
             [key]: current.mandates[key] ?? {
+              summary: '',
               scope: '',
               deliverables: '',
               criteria: '',
@@ -253,7 +252,13 @@ function DelegationForm({
       mandates: {
         ...current.mandates,
         [key]: {
-          ...(current.mandates[key] ?? { scope: '', deliverables: '', criteria: '', deadline: '' }),
+          ...(current.mandates[key] ?? {
+            summary: '',
+            scope: '',
+            deliverables: '',
+            criteria: '',
+            deadline: '',
+          }),
           ...patch,
         },
       },
@@ -334,7 +339,36 @@ function DelegationForm({
               onChange={(e) => setTask(index, { title: e.target.value })}
             />
             <TextAreaField
-              label="Deskripsi"
+              label="Apa yang dikerjakan"
+              value={task.summary}
+              rows={2}
+              onChange={(e) => setTask(index, { summary: e.target.value })}
+            />
+            <div className="grid gap-2 sm:grid-cols-2">
+              <TextAreaField
+                label="Kenapa perlu"
+                value={task.why}
+                rows={2}
+                onChange={(e) => setTask(index, { why: e.target.value })}
+              />
+              <TextAreaField
+                label="Hasilnya nanti"
+                value={task.outcome}
+                rows={2}
+                onChange={(e) => setTask(index, { outcome: e.target.value })}
+              />
+            </div>
+            {task.assignee === 'owner' && (
+              <TextAreaField
+                label="Yang perlu lu lakukan (satu langkah per baris)"
+                value={task.stepsText}
+                rows={3}
+                onChange={(e) => setTask(index, { stepsText: e.target.value })}
+              />
+            )}
+            <TextAreaField
+              label="Instruksi untuk AI pelaksana"
+              hint="Teks teknis untuk HQ/departemen yang mengerjakan. Tidak ditampilkan di daftar task."
               value={task.description}
               rows={2}
               onChange={(e) => setTask(index, { description: e.target.value })}
@@ -408,11 +442,15 @@ function DelegationForm({
                   {
                     ref: nextRef(current.tasks),
                     title: '',
+                    summary: '',
+                    why: '',
+                    outcome: '',
                     description: '',
                     assignee: 'owner',
                     department: null,
                     dependsOn: [],
                     dueText: '',
+                    stepsText: '',
                   },
                 ],
               }))
@@ -432,7 +470,13 @@ function DelegationForm({
               <div key={key} className="space-y-2 rounded-lg border border-slate-200 p-3">
                 <DepartmentName department={key} />
                 <TextAreaField
-                  label="Scope"
+                  label="Ringkasan untuk lu"
+                  rows={2}
+                  value={m?.summary ?? ''}
+                  onChange={(e) => setMandate(key, { summary: e.target.value })}
+                />
+                <TextAreaField
+                  label={`Instruksi untuk ${PM_DEPARTMENT_INFO[key].manager}`}
                   rows={2}
                   value={m?.scope ?? ''}
                   onChange={(e) => setMandate(key, { scope: e.target.value })}

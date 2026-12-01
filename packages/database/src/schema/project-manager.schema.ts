@@ -149,6 +149,9 @@ export const pmMandates = pgTable(
       .notNull()
       .references(() => pmProjects.id, { onDelete: 'cascade' }),
     department: pmDepartment().notNull(),
+    /** For the owner, in everyday words. */
+    summary: varchar({ length: 1000 }).notNull().default(''),
+    /** Detailed instruction for the department's AI. */
     scope: varchar({ length: 2000 }).notNull(),
     deliverables: jsonb().$type<string[]>().notNull().default([]),
     successCriteria: jsonb().$type<string[]>().notNull().default([]),
@@ -172,6 +175,12 @@ export const pmTasks = pgTable(
     ref: varchar({ length: 10 }).notNull(),
     sortOrder: integer().notNull(),
     title: varchar({ length: 200 }).notNull(),
+    /** Owner-facing texts (plain language). */
+    summary: varchar({ length: 1000 }).notNull().default(''),
+    why: varchar({ length: 1000 }).notNull().default(''),
+    outcome: varchar({ length: 1000 }).notNull().default(''),
+    ownerSteps: jsonb().$type<string[]>().notNull().default([]),
+    /** Technical instruction for the executing AI. */
     description: varchar({ length: 2000 }).notNull().default(''),
     assignee: pmAssignee().notNull(),
     department: pmDepartment(),

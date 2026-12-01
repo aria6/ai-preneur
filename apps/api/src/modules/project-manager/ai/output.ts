@@ -149,6 +149,10 @@ export function parseDelegation(text: string): PmDelegationContent {
       return {
         ref,
         title,
+        summary: cut(task.summary, 1_000),
+        why: cut(task.why, 1_000),
+        outcome: cut(task.outcome, 1_000),
+        ownerSteps: assignee === 'owner' ? strings(task.ownerSteps, 300, 10) : [],
         description: cut(task.description, 2_000),
         assignee,
         department,
@@ -177,6 +181,7 @@ export function parseDelegation(text: string): PmDelegationContent {
     if (!scope) continue;
     mandates.push({
       department: entry.department,
+      summary: cut(entry.summary, 1_000),
       scope,
       deliverables: strings(entry.deliverables, 300, 10),
       successCriteria: strings(entry.successCriteria, 300, 10),
@@ -189,6 +194,7 @@ export function parseDelegation(text: string): PmDelegationContent {
     const own = tasks.filter((task) => task.department === key).map((task) => task.title);
     mandates.push({
       department: key,
+      summary: '',
       scope: own.length > 0 ? own.join('; ').slice(0, 2_000) : 'Mendukung goal project ini.',
       deliverables: own.slice(0, 10),
       successCriteria: [],

@@ -211,7 +211,18 @@ const departmentKey = z.enum(PM_DEPARTMENTS, { error: 'Departemen tidak dikenal'
 export const pmPlanTaskSchema = z.object({
   ref: taskRef,
   title: requiredText(PM_TITLE_MAX_LENGTH, 'Judul task'),
-  description: text(PM_TEXT_MAX_LENGTH, 'Deskripsi task'),
+  // ---- For the owner (plain, human language) ----
+  /** What is done, in everyday words. */
+  summary: text(1_000, 'Apa yang dikerjakan').default(''),
+  /** Why it matters for the project's sasaran. */
+  why: text(1_000, 'Kenapa perlu').default(''),
+  /** What the owner will receive. */
+  outcome: text(1_000, 'Hasilnya nanti').default(''),
+  /** Owner tasks: concrete steps for the owner. */
+  ownerSteps: z.array(requiredText(300, 'Langkah')).max(10).default([]),
+  // ---- For the executing AI (HQ/department) ----
+  /** Technical instruction for whoever executes (not shown by default). */
+  description: text(PM_TEXT_MAX_LENGTH, 'Instruksi untuk AI'),
   assignee: z.enum(PM_ASSIGNEES, { error: 'Pelaksana tidak dikenal' }),
   /** Set when assignee = department. */
   department: departmentKey.nullable(),
@@ -230,7 +241,10 @@ export type PmPlanDepartment = z.infer<typeof pmPlanDepartmentSchema>;
 
 export const pmMandateDraftSchema = z.object({
   department: departmentKey,
-  scope: requiredText(PM_TEXT_MAX_LENGTH, 'Scope mandat'),
+  /** For the owner: what the department is asked to do, in everyday words. */
+  summary: text(1_000, 'Ringkasan mandat').default(''),
+  /** For the department's AI: the detailed instruction. */
+  scope: requiredText(PM_TEXT_MAX_LENGTH, 'Instruksi mandat'),
   deliverables: z.array(requiredText(300, 'Deliverable')).max(10),
   successCriteria: z.array(requiredText(300, 'Ukuran sukses')).max(10),
   deadlineDay: durationDays.nullable(),
@@ -551,6 +565,7 @@ export type PmReportDto = z.infer<typeof pmReportSchema>;
 export const pmMandateSchema = z.object({
   id: z.string(),
   department: z.enum(PM_DEPARTMENTS),
+  summary: z.string(),
   scope: z.string(),
   deliverables: z.array(z.string()),
   successCriteria: z.array(z.string()),
@@ -564,6 +579,11 @@ export const pmTaskSchema = z.object({
   id: z.string(),
   ref: z.string(),
   title: z.string(),
+  summary: z.string(),
+  why: z.string(),
+  outcome: z.string(),
+  ownerSteps: z.array(z.string()),
+  /** Instruction for the executing AI. */
   description: z.string(),
   assignee: z.enum(PM_ASSIGNEES),
   department: z.enum(PM_DEPARTMENTS).nullable(),

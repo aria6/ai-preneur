@@ -75,7 +75,7 @@ const SHAPES = {
   charter:
     '{ "hypothesis": "", "scope": "", "outputForm": "", "durationDays": 28, "successCriteria": [{ "metric": "", "target": "", "howMeasured": "" }], "assumptions": [""] }',
   delegation:
-    '{ "departments": [{ "key": "", "reason": "" }], "tasks": [{ "ref": "T1", "title": "", "description": "", "assignee": "hq", "department": null, "dependsOn": [], "dueDay": null }], "mandates": [{ "department": "", "scope": "", "deliverables": [""], "successCriteria": [""], "deadlineDay": null }] }',
+    '{ "departments": [{ "key": "", "reason": "" }], "tasks": [{ "ref": "T1", "title": "", "summary": "", "why": "", "outcome": "", "ownerSteps": [], "description": "", "assignee": "hq", "department": null, "dependsOn": [], "dueDay": null }], "mandates": [{ "department": "", "summary": "", "scope": "", "deliverables": [""], "successCriteria": [""], "deadlineDay": null }] }',
   task: '{ "summary": "", "content": "Markdown", "sources": [{ "title": "", "url": "" }] }',
   report:
     '{ "verdict": null, "answer": "", "criteria": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "content": "Markdown", "nextSteps": [""] }',

@@ -490,6 +490,9 @@ export function PmProjectDetailPage() {
                         <span className="block text-sm font-medium text-slate-900">
                           {task.ref} · {task.title}
                         </span>
+                        {task.summary && (
+                          <span className="block text-sm text-slate-600">{task.summary}</span>
+                        )}
                         <span className="block text-xs text-slate-500">
                           {executorLabel(task)} · {dayLabel(task.dueDay)}
                           {task.dependsOn.length > 0 && ` · setelah ${task.dependsOn.join(', ')}`}

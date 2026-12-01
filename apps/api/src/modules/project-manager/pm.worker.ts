@@ -205,7 +205,13 @@ export function createPmWorker(deps: {
       {
         project: projectContext(project),
         charter: await approvedCharter(project.id),
-        task: { ref: task.ref, title: task.title, description: task.description },
+        task: {
+          ref: task.ref,
+          title: task.title,
+          description: task.description,
+          summary: task.summary,
+          outcome: task.outcome,
+        },
         dependencies,
         revision:
           job.revisionNote && previous

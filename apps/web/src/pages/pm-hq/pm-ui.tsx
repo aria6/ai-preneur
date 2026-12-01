@@ -157,3 +157,76 @@ export const VERSION_STATUS_TEXT = {
   approved: 'Disetujui',
   superseded: 'Diganti',
 } as const;
+
+/** Technical text meant for the executing AI: hidden behind a toggle. */
+export function AiInstruction({
+  text,
+  label = 'Lihat instruksi untuk AI',
+}: {
+  text: string;
+  label?: string;
+}) {
+  if (!text.trim()) return null;
+  return (
+    <details className="group text-sm">
+      <summary className="cursor-pointer text-xs text-slate-500 select-none hover:text-slate-700">
+        {label}
+      </summary>
+      <p className="mt-1.5 rounded-lg bg-slate-50 px-3 py-2 text-xs whitespace-pre-line text-slate-600">
+        {text}
+      </p>
+    </details>
+  );
+}
+
+/** A task explained for the owner: what, why, what comes out, and their steps. */
+export function TaskExplainer({
+  task,
+}: {
+  task: {
+    summary: string;
+    why: string;
+    outcome: string;
+    ownerSteps: string[];
+    description: string;
+  };
+}) {
+  const plain = task.summary || task.why || task.outcome || task.ownerSteps.length > 0;
+  return (
+    <div className="space-y-2.5 text-sm">
+      {!plain && task.description && (
+        // Older plans have no owner-facing text yet: show the instruction as is.
+        <p className="whitespace-pre-line text-slate-700">{task.description}</p>
+      )}
+      {task.summary && (
+        <p>
+          <span className="block text-xs text-slate-500">Apa yang dikerjakan</span>
+          <span className="text-slate-800">{task.summary}</span>
+        </p>
+      )}
+      {task.why && (
+        <p>
+          <span className="block text-xs text-slate-500">Kenapa perlu</span>
+          <span className="text-slate-700">{task.why}</span>
+        </p>
+      )}
+      {task.outcome && (
+        <p>
+          <span className="block text-xs text-slate-500">Hasilnya nanti</span>
+          <span className="text-slate-700">{task.outcome}</span>
+        </p>
+      )}
+      {task.ownerSteps.length > 0 && (
+        <div>
+          <span className="block text-xs text-slate-500">Yang perlu lu lakukan</span>
+          <ol className="mt-0.5 list-decimal space-y-0.5 pl-5 text-slate-800">
+            {task.ownerSteps.map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      {plain && <AiInstruction text={task.description} />}
+    </div>
+  );
+}

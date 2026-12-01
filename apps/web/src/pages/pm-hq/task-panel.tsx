@@ -8,7 +8,7 @@ import { Icon } from '../../components/ui/Icon';
 import { Markdown } from '../../components/ui/Markdown';
 import { Spinner } from '../../components/ui/Spinner';
 import { formatDateTime } from '../../lib/format';
-import { dayLabel, executorLabel, ReviseForm, TaskStatusBadge } from './pm-ui';
+import { dayLabel, executorLabel, ReviseForm, TaskExplainer, TaskStatusBadge } from './pm-ui';
 
 export interface TaskActions {
   approve: () => void;
@@ -165,9 +165,7 @@ export function TaskPanel({
           {task.dependsOn.length > 0 && ` · Setelah ${task.dependsOn.join(', ')}`}
         </span>
       </div>
-      {task.description && (
-        <p className="text-sm whitespace-pre-line text-slate-700">{task.description}</p>
-      )}
+      <TaskExplainer task={task} />
 
       {task.assignee === 'hq' && (task.status === 'queued' || task.status === 'running') && (
         <div className="flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
