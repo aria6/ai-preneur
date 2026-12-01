@@ -73,6 +73,7 @@ export function createApiRouter(deps: AppDependencies): Router {
         claudeModel: deps.config.bankIdea.claudeModel,
       },
       worker: deps.pmHqWorker,
+      slot: deps.aiSlot,
     }),
   );
 

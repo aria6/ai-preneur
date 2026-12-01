@@ -91,6 +91,8 @@ export const pmProjects = pgTable(
   {
     id: uuid().primaryKey().defaultRandom(),
     title: varchar({ length: 200 }).notNull(),
+    /** The owner's original free-form instruction ("Perintah"), if any. */
+    command: varchar({ length: 4000 }).notNull().default(''),
     goal: varchar({ length: 2000 }).notNull(),
     objective: varchar({ length: 2000 }).notNull().default(''),
     durationDays: integer(),

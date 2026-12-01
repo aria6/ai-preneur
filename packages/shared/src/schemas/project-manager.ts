@@ -130,6 +130,8 @@ export const PM_TITLE_MAX_LENGTH = 200;
 export const PM_TEXT_MAX_LENGTH = 2_000;
 export const PM_NOTE_MAX_LENGTH = 2_000;
 export const PM_DURATION_MAX_DAYS = 365;
+/** The owner's free-form instruction ("Perintah") a project starts from. */
+export const PM_COMMAND_MAX_LENGTH = 4_000;
 
 const text = (max: number, label: string) =>
   z.string().trim().max(max, `${label} maksimal ${max} karakter`);
@@ -142,6 +144,8 @@ const durationDays = z
   .max(PM_DURATION_MAX_DAYS, `Durasi maksimal ${PM_DURATION_MAX_DAYS} hari`);
 
 export const createPmProjectRequestSchema = z.object({
+  /** Original instruction; kept and given to the AI with the goal. */
+  command: text(PM_COMMAND_MAX_LENGTH, 'Perintah').default(''),
   title: requiredText(PM_TITLE_MAX_LENGTH, 'Judul'),
   goal: requiredText(PM_TEXT_MAX_LENGTH, 'Goal'),
   objective: text(PM_TEXT_MAX_LENGTH, 'Objektif').default(''),
@@ -511,6 +515,7 @@ export const pmProjectSummarySchema = z.object({
 export type PmProjectSummaryDto = z.infer<typeof pmProjectSummarySchema>;
 
 export const pmProjectSchema = pmProjectSummarySchema.extend({
+  command: z.string(),
   objective: z.string(),
   durationDays: z.number().int().nullable(),
   ideaSnapshot: pmIdeaSnapshotSchema.nullable(),
@@ -620,3 +625,37 @@ export const pmIdeaLinksResponseSchema = z.object({
   items: z.array(z.object({ bankIdeaId: z.string(), projects: z.number().int() })),
 });
 export type PmIdeaLinksResponse = z.infer<typeof pmIdeaLinksResponseSchema>;
+
+// ---- Draft from a command ("Perintah" → judul, goal, objektif, durasi) ------------------
+
+export const startPmDraftRequestSchema = z.object({
+  command: requiredText(PM_COMMAND_MAX_LENGTH, 'Perintah'),
+  bankIdeaId: z.uuid('ID ide tidak valid').nullable().default(null),
+});
+export type StartPmDraftRequest = z.input<typeof startPmDraftRequestSchema>;
+
+export const pmDraftResultSchema = z.object({
+  title: z.string(),
+  goal: z.string(),
+  objective: z.string(),
+  durationDays: z.number().int().nullable(),
+  /** Points the owner should know (ambiguities, what becomes a manual task, …). */
+  notes: z.array(z.string()),
+});
+export type PmDraftResult = z.infer<typeof pmDraftResultSchema>;
+
+export const PM_DRAFT_STATUSES = ['queued', 'running', 'done', 'failed', 'cancelled'] as const;
+export type PmDraftStatus = (typeof PM_DRAFT_STATUSES)[number];
+
+export const pmDraftSchema = z.object({
+  id: z.string(),
+  status: z.enum(PM_DRAFT_STATUSES),
+  /** While queued: what the AI is busy with. */
+  waitingFor: z.object({ label: z.string(), since: isoDate }).nullable(),
+  result: pmDraftResultSchema.nullable(),
+  error: z.string().nullable(),
+});
+export type PmDraftDto = z.infer<typeof pmDraftSchema>;
+
+export const pmDraftResponseSchema = z.object({ draft: pmDraftSchema });
+export type PmDraftResponse = z.infer<typeof pmDraftResponseSchema>;

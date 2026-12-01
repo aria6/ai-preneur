@@ -5,6 +5,7 @@ import {
   type PmCharterContent,
   type PmDecisionCountResponse,
   type PmDecisionDto,
+  type PmDraftDto,
   type PmDelegationContent,
   type PmIdeaLinksResponse,
   type PmIdeaSnapshot,
@@ -31,6 +32,7 @@ import {
   type ProjectExtras,
 } from './pm.mappers.js';
 import { createPmRepository, type ActiveJob } from './pm.repository.js';
+import type { PmDrafts } from './pm.drafts.js';
 import type { PmWorker } from './pm.worker.js';
 import { advanceProject, queueJob } from './pm.workflow.js';
 
@@ -64,8 +66,9 @@ export function createPmService(deps: {
   ideas: IdeaSource;
   /** Null when PM_HQ_WORKER_ENABLED=false: jobs stay queued. */
   worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
+  drafts: PmDrafts;
 }) {
-  const { db, logger, ideas, worker } = deps;
+  const { db, logger, ideas, worker, drafts } = deps;
   const repo = createPmRepository(db);
 
   async function extrasFor(): Promise<(id: string) => ProjectExtras> {
@@ -219,6 +222,35 @@ export function createPmService(deps: {
       return { items: await repo.ideaLinks() };
     },
 
+    // ---- Draft from a command ----
+
+    async startDraft(
+      auth: AuthContext,
+      command: string,
+      bankIdeaId: string | null,
+    ): Promise<PmDraftDto> {
+      let idea: PmIdeaSnapshot | null = null;
+      if (bankIdeaId) {
+        const found = await ideas.find(bankIdeaId);
+        if (!found) throw notFound('Ide di Bank Idea tidak ditemukan.');
+        idea = {
+          title: found.title,
+          summary: found.summary,
+          latestScore: found.latestScore,
+          latestLabel: found.latestLabel,
+        };
+      }
+      return drafts.start(auth.user.id, command, idea);
+    },
+
+    getDraft(auth: AuthContext, draftId: string): PmDraftDto {
+      return drafts.get(draftId, auth.user.id);
+    },
+
+    cancelDraft(auth: AuthContext, draftId: string): void {
+      drafts.cancel(draftId, auth.user.id);
+    },
+
     // ---- Project lifecycle ----
 
     async create(auth: AuthContext, input: CreateInput): Promise<PmProjectDto> {
@@ -236,6 +268,7 @@ export function createPmService(deps: {
       }
       const id = await db.transaction(async (tx) => {
         const project = await createPmRepository(tx).insertProject({
+          command: input.command,
           title: input.title,
           goal: input.goal,
           objective: input.objective,

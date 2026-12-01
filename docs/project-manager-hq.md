@@ -12,9 +12,11 @@ setiap langkah, owner mengonfirmasi setiap langkah.
 
 ## Alur
 
-1. **Input owner**: judul, goal (wajib), objektif (opsional), durasi (opsional). Bisa dari tombol
-   **Tindak lanjuti ke PM HQ** di detail ide Bank Idea (data ide disalin sebagai snapshot, ide ditandai
-   “Dieksekusi”) atau langsung dari menu PM HQ (tanpa ide).
+1. **Input owner**: **Perintah** bebas (opsional) → tombol **Generate goal & objektif** mengisi judul,
+   goal, objektif, durasi (+ catatan AI) yang bisa diedit; atau isi goal langsung. Perintah asli disimpan
+   (`pm_projects.command`) dan ikut dibaca AI di semua langkah. Bisa dari tombol **Tindak lanjuti ke PM HQ**
+   di detail ide Bank Idea (data ide disalin sebagai snapshot, ide ditandai “Dieksekusi”) atau langsung dari
+   menu PM HQ (tanpa ide).
 2. **Charter** (AI, boleh web search singkat): hipotesis (hanya untuk goal validasi), lingkup, bentuk output,
    durasi, ukuran sukses (angka hanya jika goal terukur), asumsi. → ✅ owner: Setujui / Edit lalu setujui /
    Minta revisi AI.
@@ -50,6 +52,10 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 - **Satu slot AI untuk seluruh platform** (`core/ai/ai-slot.ts`): worker Bank Idea dan PM HQ tidak pernah
   menjalankan AI bersamaan (kuota Claude yang sama). Worker yang mendapati slot terpakai mencoba lagi di
   poll berikutnya.
+- **Generate dari perintah** (`pm.drafts.ts`): antrean di memori (`POST/GET/DELETE /api/pm-hq/drafts`),
+  tanpa tool, ±10–30 dtk. Saat slot AI terpakai, form menampilkan “Antre — AI sedang dipakai untuk …”.
+  Draf dapat prioritas: worker latar tidak mengambil slot selama ada draf menunggu. Restart server = generate
+  ulang.
 - `pm.worker.ts`: polling PostgreSQL, 1 job berjalan, heartbeat 30 dtk, job tanpa heartbeat >3 mnt di-antre
   ulang (gagal setelah 2×), shutdown rapi → job kembali ke antrean. Output JSON divalidasi; jika rusak ada
   1× perbaikan murah tanpa tool.
@@ -58,5 +64,5 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 
 ## Setup
 
-`pnpm db:migrate` (migrasi `0013`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
+`pnpm db:migrate` (migrasi `0013` dan `0014`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
 mendapatkannya).

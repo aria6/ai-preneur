@@ -8,6 +8,7 @@ import {
   pmDelegationProblems,
   type PmCharterContent,
   type PmDelegationContent,
+  type PmDraftResult,
   type PmDepartment,
   type PmPlanTask,
   type PmReportContent,
@@ -61,6 +62,22 @@ function sources(value: unknown): PmSource[] {
     if (out.length >= 12) break;
   }
   return out;
+}
+
+// ---- Draft from a command --------------------------------------------------------------
+
+export function parseDraft(text: string): PmDraftResult {
+  const value = record(extractJson(text));
+  const title = cut(value.title, 200);
+  const goal = cut(value.goal, 2_000);
+  if (!title || !goal) throw new OutputError('judul atau goal kosong');
+  return {
+    title,
+    goal,
+    objective: cut(value.objective, 2_000),
+    durationDays: days(value.durationDays),
+    notes: strings(value.notes, 300, 4),
+  };
 }
 
 // ---- Charter -------------------------------------------------------------------------

@@ -152,6 +152,8 @@ export function createResearchWorker(deps: {
           throw error;
         }
         if (!run) return;
+        const idea = await repo.findIdea(run.ideaId);
+        slot.describe(release, `Riset Bank Idea: ${idea?.title ?? 'ide'}`);
         await execute(run);
       } finally {
         release();

@@ -58,6 +58,7 @@ const app = createApp({
   socialPublisher: publisherWorker,
   bankIdeaWorker,
   pmHqWorker,
+  aiSlot,
 });
 publisherWorker?.start();
 bankIdeaWorker?.start();

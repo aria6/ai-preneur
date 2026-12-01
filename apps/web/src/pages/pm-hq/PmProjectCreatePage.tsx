@@ -17,6 +17,7 @@ import { notifyPmHqChanged } from '../../hooks/use-pm-inbox-count';
 import { apiFieldErrors, errorMessage, zodFieldErrors, type FieldErrors } from '../../lib/errors';
 import * as bankIdeaService from '../../services/bank-idea.service';
 import * as pmService from '../../services/pm-hq.service';
+import { CommandDraft } from './command-draft';
 
 export function PmProjectCreatePage() {
   const navigate = useNavigate();
@@ -25,7 +26,13 @@ export function PmProjectCreatePage() {
 
   const [idea, setIdea] = useState<BankIdeaDto | null>(null);
   const [ideaError, setIdeaError] = useState<string | null>(null);
-  const [form, setForm] = useState({ title: '', goal: '', objective: '', duration: '' });
+  const [form, setForm] = useState({
+    command: '',
+    title: '',
+    goal: '',
+    objective: '',
+    duration: '',
+  });
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,6 +57,7 @@ export function PmProjectCreatePage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = createPmProjectRequestSchema.safeParse({
+      command: form.command,
       title: form.title,
       goal: form.goal,
       objective: form.objective,
@@ -84,12 +92,32 @@ export function PmProjectCreatePage() {
       </Link>
       <PageHeader
         title={bankIdeaId ? 'Tindak lanjuti ide' : 'Project baru'}
-        description="Tulis goal yang mau dicapai. HQ menyusun charter dulu, lalu lu konfirmasi sebelum lanjut."
+        description="Tulis perintah lalu generate goal & objektif, atau isi goal langsung. HQ menyusun charter dulu, lalu lu konfirmasi sebelum lanjut."
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <Card className="p-5">
           <form onSubmit={(event) => void submit(event)} className="space-y-4" noValidate>
+            <CommandDraft
+              command={form.command}
+              onCommandChange={(command) => set({ command })}
+              bankIdeaId={bankIdeaId}
+              disabled={saving}
+              onResult={(result) =>
+                set({
+                  title: result.title,
+                  goal: result.goal,
+                  objective: result.objective,
+                  duration: result.durationDays ? String(result.durationDays) : '',
+                })
+              }
+            />
+            <div className="border-t border-slate-100 pt-4">
+              <p className="text-sm font-semibold text-slate-900">Isian project</p>
+              <p className="text-xs text-slate-500">
+                Hasil generate muncul di sini — atau isi langsung tanpa generate.
+              </p>
+            </div>
             <TextField
               label="Judul project"
               value={form.title}

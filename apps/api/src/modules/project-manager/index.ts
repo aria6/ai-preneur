@@ -15,6 +15,7 @@ import { createClaudeCliRunner } from '../../core/ai/claude-cli.runner.js';
 import type { Logger } from '../../core/logger.js';
 import { createBankIdeaLookup } from '../bank-idea/index.js';
 import { createPmAi, type PmAi } from './ai/pm-ai.js';
+import { createPmDrafts } from './pm.drafts.js';
 import { createPmRouter } from './pm.routes.js';
 import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
@@ -49,6 +50,8 @@ export function createPmModuleRouter(
   deps: PmDeps & {
     /** The running worker, or null when PM_HQ_WORKER_ENABLED=false. */
     worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
+    /** Shared AI slot: command drafts wait for it (with priority). */
+    slot: AiSlot;
   },
 ): Router {
   return createPmRouter({
@@ -57,6 +60,7 @@ export function createPmModuleRouter(
       logger: deps.logger,
       ideas: createBankIdeaLookup(deps.db),
       worker: deps.worker,
+      drafts: createPmDrafts({ ai: createAi(deps), slot: deps.slot, logger: deps.logger }),
     }),
   });
 }

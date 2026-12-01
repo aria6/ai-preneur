@@ -69,6 +69,7 @@ export function toProjectSummary(
 export function toProjectDto(project: PmProjectRow, extras: ProjectExtras): PmProjectDto {
   return {
     ...toProjectSummary(project, extras),
+    command: project.command,
     objective: project.objective,
     durationDays: project.durationDays,
     ideaSnapshot: ideaSnapshotOf(project),

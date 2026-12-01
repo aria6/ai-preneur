@@ -7,6 +7,7 @@ import {
 import {
   PM_ASSIGNEE_LABELS,
   PM_DEPARTMENT_INFO,
+  PM_JOB_KIND_LABELS,
   PM_TASK_STATUS_LABELS,
   type PmCharterContent,
   type PmDelegationContent,
@@ -46,6 +47,7 @@ class Discarded extends Error {}
 
 function projectContext(project: PmProjectRow): ProjectContext {
   return {
+    command: project.command,
     title: project.title,
     goal: project.goal,
     objective: project.objective,
@@ -375,6 +377,11 @@ export function createPmWorker(deps: {
           throw error;
         }
         if (!job) return;
+        const project = await repo.findProject(job.projectId);
+        slot.describe(
+          release,
+          `PM HQ · ${PM_JOB_KIND_LABELS[job.kind]}${project ? `: ${project.title}` : ''}`,
+        );
         await execute(job);
       } finally {
         release();

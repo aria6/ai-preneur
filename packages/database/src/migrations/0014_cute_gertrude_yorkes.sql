@@ -1,0 +1,1 @@
+ALTER TABLE "pm_projects" ADD COLUMN "command" varchar(4000) DEFAULT '' NOT NULL;

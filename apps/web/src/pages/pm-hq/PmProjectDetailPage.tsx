@@ -571,6 +571,7 @@ export function PmProjectDetailPage() {
         {actionError && panel && <Alert className="mb-4">{actionError}</Alert>}
         {panel?.kind === 'brief' && (
           <dl className="space-y-4">
+            {project.command && <Field label="Perintah asli">{project.command}</Field>}
             <Field label="Goal">{project.goal}</Field>
             <Field label="Objektif">{project.objective || '—'}</Field>
             <Field label="Durasi dari lu">

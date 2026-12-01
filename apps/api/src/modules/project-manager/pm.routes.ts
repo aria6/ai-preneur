@@ -6,10 +6,12 @@ import {
   pmDecisionListQuerySchema,
   pmProjectListQuerySchema,
   pmReviseRequestSchema,
+  startPmDraftRequestSchema,
   updatePmOwnerTaskRequestSchema,
   uuidSchema,
   type PmDecisionCountResponse,
   type PmDecisionListResponse,
+  type PmDraftResponse,
   type PmIdeaLinksResponse,
   type PmProjectDetailResponse,
   type PmProjectListResponse,
@@ -48,6 +50,8 @@ const canManage = requirePermission(PERMISSIONS.PM_HQ_MANAGE);
  * POST   /projects/:id/report/approve|revise|cancel
  * GET    /decisions?status=open|resolved        Inbox Keputusan
  * GET    /decisions/count
+ * POST   /drafts                                command → title/goal/objective (queued for the AI slot)
+ * GET    /drafts/:draftId · DELETE /drafts/:draftId
  */
 export function createPmRouter(deps: { service: PmService }): Router {
   const { service } = deps;
@@ -159,6 +163,30 @@ export function createPmRouter(deps: { service: PmService }): Router {
     const { id, taskId } = parseInput(taskParams, req.params);
     const input = parseInput(updatePmOwnerTaskRequestSchema, req.body);
     await project(res, service.updateOwnerTask(requireAuthContext(req), id, taskId, input));
+  });
+
+  const draftParams = z.object({ draftId: uuidSchema });
+
+  router.post('/drafts', canManage, async (req, res) => {
+    const { command, bankIdeaId } = parseInput(startPmDraftRequestSchema, req.body);
+    sendSuccess<PmDraftResponse>(
+      res,
+      { draft: await service.startDraft(requireAuthContext(req), command, bankIdeaId) },
+      202,
+    );
+  });
+
+  router.get('/drafts/:draftId', canManage, (req, res) => {
+    const { draftId } = parseInput(draftParams, req.params);
+    sendSuccess<PmDraftResponse>(res, {
+      draft: service.getDraft(requireAuthContext(req), draftId),
+    });
+  });
+
+  router.delete('/drafts/:draftId', canManage, (req, res) => {
+    const { draftId } = parseInput(draftParams, req.params);
+    service.cancelDraft(requireAuthContext(req), draftId);
+    sendNoContent(res);
   });
 
   router.get('/decisions', canView, async (req, res) => {

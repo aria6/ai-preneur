@@ -1,6 +1,8 @@
 import type {
   PmCharterContent,
   PmDelegationContent,
+  PmDraftResult,
+  PmIdeaSnapshot,
   PmReportContent,
   PmSource,
 } from '@ai-preneur/shared';
@@ -11,12 +13,14 @@ import {
   OutputError,
   parseCharter,
   parseDelegation,
+  parseDraft,
   parseReport,
   parseTaskResult,
 } from './output.js';
 import {
   charterPrompt,
   delegationPrompt,
+  draftPrompt,
   repairPrompt,
   reportPrompt,
   taskPrompt,
@@ -34,6 +38,8 @@ const REPORT_TIMEOUT_MS = 8 * 60_000;
 type Meta = Record<string, unknown>;
 
 export interface PmAi {
+  /** Command → title, goal, objective, duration. Quick, no tools. */
+  draft(command: string, idea: PmIdeaSnapshot | null, signal: AbortSignal): Promise<PmDraftResult>;
   charter(
     project: ProjectContext,
     revision: Revision<PmCharterContent> | null,
@@ -62,7 +68,10 @@ function todayInJakarta(): string {
   }).format(new Date());
 }
 
+const DRAFT_TIMEOUT_MS = 3 * 60_000;
+
 const SHAPES = {
+  draft: '{ "title": "", "goal": "", "objective": "", "durationDays": null, "notes": [""] }',
   charter:
     '{ "hypothesis": "", "scope": "", "outputForm": "", "durationDays": 28, "successCriteria": [{ "metric": "", "target": "", "howMeasured": "" }], "assumptions": [""] }',
   delegation:
@@ -115,6 +124,16 @@ export function createPmAi(deps: {
   }
 
   return {
+    async draft(command, idea, signal) {
+      const { value } = await runParsed(
+        'draft',
+        draftPrompt(command, idea, todayInJakarta()),
+        { tools: 'none', timeoutMs: DRAFT_TIMEOUT_MS, maxTurns: 3, signal },
+        parseDraft,
+      );
+      return value;
+    },
+
     async charter(project, revision, signal) {
       const { value, meta } = await runParsed(
         'charter',

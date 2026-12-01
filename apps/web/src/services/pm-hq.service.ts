@@ -1,6 +1,7 @@
 import {
   pmDecisionCountResponseSchema,
   pmDecisionListResponseSchema,
+  pmDraftResponseSchema,
   pmIdeaLinksResponseSchema,
   pmProjectDetailResponseSchema,
   pmProjectListResponseSchema,
@@ -9,6 +10,8 @@ import {
   type ApprovePmDelegationRequest,
   type CreatePmProjectRequest,
   type PmDecisionDto,
+  type PmDraftDto,
+  type StartPmDraftRequest,
   type PmListFilter,
   type PmProjectDetailResponse,
   type PmProjectDto,
@@ -124,4 +127,24 @@ export async function getDecisionCount(signal?: AbortSignal): Promise<number> {
       signal: signal ?? null,
     })
   ).open;
+}
+
+// ---- Draft from a command ----
+
+export async function startDraft(input: StartPmDraftRequest): Promise<PmDraftDto> {
+  return (await apiClient.post(`${BASE}/drafts`, { body: input, schema: pmDraftResponseSchema }))
+    .draft;
+}
+
+export async function getDraft(draftId: string, signal?: AbortSignal): Promise<PmDraftDto> {
+  return (
+    await apiClient.get(`${BASE}/drafts/${encodeURIComponent(draftId)}`, {
+      schema: pmDraftResponseSchema,
+      signal: signal ?? null,
+    })
+  ).draft;
+}
+
+export async function cancelDraft(draftId: string): Promise<void> {
+  await apiClient.delete(`${BASE}/drafts/${encodeURIComponent(draftId)}`);
 }
