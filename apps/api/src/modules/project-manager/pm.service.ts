@@ -51,6 +51,54 @@ export interface IdeaSource {
   markExecuted(id: string): Promise<void>;
 }
 
+const NO_STALE = { tasks: new Set<string>(), mandates: new Set<string>() };
+
+/**
+ * Items whose owner-facing text the owner changed (or added) compared with the AI's
+ * version: their AI instruction must be rewritten. Owner tasks have no AI executor.
+ */
+function staleItems(
+  original: PmDelegationContent,
+  edited: PmDelegationContent,
+): { tasks: Set<string>; mandates: Set<string> } {
+  const taskView = (task: PmDelegationContent['tasks'][number]) =>
+    JSON.stringify([
+      task.title,
+      task.summary ?? '',
+      task.why ?? '',
+      task.outcome ?? '',
+      task.assignee,
+      task.department,
+      task.dueDay,
+      task.dependsOn,
+    ]);
+  const mandateView = (mandate: PmDelegationContent['mandates'][number]) =>
+    JSON.stringify([
+      mandate.summary ?? '',
+      mandate.deliverables,
+      mandate.successCriteria,
+      mandate.deadlineDay,
+    ]);
+  const before = new Map(original.tasks.map((task) => [task.ref, taskView(task)]));
+  const beforeMandates = new Map(original.mandates.map((m) => [m.department, mandateView(m)]));
+  return {
+    tasks: new Set(
+      edited.tasks
+        .filter(
+          (task) =>
+            task.assignee !== 'owner' &&
+            (!task.description.trim() || before.get(task.ref) !== taskView(task)),
+        )
+        .map((task) => task.ref),
+    ),
+    mandates: new Set(
+      edited.mandates
+        .filter((m) => !m.scope.trim() || beforeMandates.get(m.department) !== mandateView(m))
+        .map((m) => m.department),
+    ),
+  };
+}
+
 const isClosed = (project: PmProjectRow) => PM_CLOSED_STATUSES.includes(project.status);
 
 /** The job shown for a project: its running one, else its first queued one. */
@@ -304,6 +352,22 @@ export function createPmService(deps: {
               : project.status === 'report_drafting'
                 ? 'report'
                 : null;
+        if (project.status === 'running' && !project.archivedAt) {
+          const txRepo = createPmRepository(tx);
+          const [tasks, mandates, last] = await Promise.all([
+            txRepo.listTasks(id),
+            txRepo.listMandates(id),
+            txRepo.lastJob(id, 'sync'),
+          ]);
+          const stale =
+            tasks.some((t) => t.instructionStale && t.status !== 'cancelled') ||
+            mandates.some((m) => m.instructionStale);
+          if (!stale) throw conflict('Tidak ada proses AI yang bisa diulang.');
+          if (last && (last.status === 'queued' || last.status === 'running'))
+            throw conflict('AI sedang mengerjakan ini.');
+          await queueJob(tx, { projectId: id, kind: 'sync', requestedById: auth.user.id });
+          return;
+        }
         if (!kind || project.archivedAt) throw conflict('Tidak ada proses AI yang bisa diulang.');
         const last = await createPmRepository(tx).lastJob(id, kind);
         if (last && (last.status === 'queued' || last.status === 'running'))
@@ -397,6 +461,8 @@ export function createPmService(deps: {
     ): Promise<PmProjectDto> {
       await withProject(id, async (tx, project) => {
         requireStatus(project, 'delegation_review', 'Menyetujui rencana delegasi');
+        const original = (await createPmRepository(tx).findPendingDocument(id, 'delegation'))
+          ?.content as PmDelegationContent | undefined;
         const plan = (await approveDocument(
           tx,
           auth,
@@ -405,8 +471,14 @@ export function createPmService(deps: {
           edited,
         )) as PmDelegationContent;
         const txRepo = createPmRepository(tx);
+        // What the owner changed (or added) needs its AI instruction rewritten first.
+        const stale = edited && original ? staleItems(original, plan) : NO_STALE;
         const mandates = await txRepo.insertMandates(
-          plan.mandates.map((mandate) => ({ projectId: id, ...mandate })),
+          plan.mandates.map((mandate) => ({
+            projectId: id,
+            ...mandate,
+            instructionStale: stale.mandates.has(mandate.department),
+          })),
         );
         const mandateOf = new Map(mandates.map((m) => [m.department, m.id]));
         await txRepo.insertTasks(
@@ -429,9 +501,12 @@ export function createPmService(deps: {
             dependsOn: task.dependsOn,
             dueDay: task.dueDay,
             status: task.assignee === 'department' ? 'waiting_department' : 'todo',
+            instructionStale: stale.tasks.has(task.ref),
           })),
         );
         await txRepo.updateProject(id, { status: 'running', startedAt: new Date() });
+        if (stale.tasks.size > 0 || stale.mandates.size > 0)
+          await queueJob(tx, { projectId: id, kind: 'sync', requestedById: auth.user.id });
         await advanceProject(tx, id, auth.user.id);
       });
       logger.info('PM HQ delegation approved, mandates sent', { projectId: id });
@@ -555,6 +630,9 @@ export function createPmService(deps: {
           throw conflict('Tunggu task yang sedang dikerjakan AI selesai dulu.');
         if (tasks.some((task) => task.status === 'review'))
           throw conflict('Review dulu hasil task yang masih menunggu keputusan.');
+        const sync = await createPmRepository(tx).lastJob(id, 'sync');
+        if (sync && (sync.status === 'queued' || sync.status === 'running'))
+          throw conflict('Tunggu AI selesai menyesuaikan instruksi dulu.');
         await createPmRepository(tx).updateProject(id, { status: 'report_drafting' });
         await queueJob(tx, { projectId: id, kind: 'report', requestedById: auth.user.id });
       });

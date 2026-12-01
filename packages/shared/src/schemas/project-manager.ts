@@ -243,8 +243,8 @@ export const pmMandateDraftSchema = z.object({
   department: departmentKey,
   /** For the owner: what the department is asked to do, in everyday words. */
   summary: text(1_000, 'Ringkasan mandat').default(''),
-  /** For the department's AI: the detailed instruction. */
-  scope: requiredText(PM_TEXT_MAX_LENGTH, 'Instruksi mandat'),
+  /** For the department's AI: the detailed instruction ('' = written by the AI after an edit). */
+  scope: text(PM_TEXT_MAX_LENGTH, 'Instruksi mandat').default(''),
   deliverables: z.array(requiredText(300, 'Deliverable')).max(10),
   successCriteria: z.array(requiredText(300, 'Ukuran sukses')).max(10),
   deadlineDay: durationDays.nullable(),
@@ -260,7 +260,7 @@ export function pmDelegationProblems(plan: {
     department: string | null;
     dependsOn: readonly string[];
   }[];
-  mandates: readonly { department: string }[];
+  mandates: readonly { department: string; summary?: string; scope?: string }[];
 }): { path: (string | number)[]; message: string }[] {
   const problems: { path: (string | number)[]; message: string }[] = [];
   const departments = new Set<string>();
@@ -321,6 +321,11 @@ export function pmDelegationProblems(plan: {
 
   const mandated = new Set<string>();
   plan.mandates.forEach((mandate, index) => {
+    if (!mandate.summary?.trim() && !mandate.scope?.trim())
+      problems.push({
+        path: ['mandates', index, 'summary'],
+        message: 'Isi ringkasan mandat untuk setiap departemen.',
+      });
     if (!departments.has(mandate.department))
       problems.push({
         path: ['mandates', index, 'department'],
@@ -470,13 +475,14 @@ export const pmDecisionListQuerySchema = z.object({
 
 const isoDate = z.string();
 
-export const PM_JOB_KINDS = ['charter', 'delegation', 'task', 'report'] as const;
+export const PM_JOB_KINDS = ['charter', 'delegation', 'task', 'report', 'sync'] as const;
 export type PmJobKind = (typeof PM_JOB_KINDS)[number];
 export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   charter: 'Menyusun charter',
   delegation: 'Menyusun rencana delegasi',
   task: 'Mengerjakan task',
   report: 'Menyusun laporan akhir',
+  sync: 'Menyesuaikan instruksi AI dengan perubahan lu',
 };
 export const PM_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type PmJobStatus = (typeof PM_JOB_STATUSES)[number];
@@ -570,6 +576,8 @@ export const pmMandateSchema = z.object({
   deliverables: z.array(z.string()),
   successCriteria: z.array(z.string()),
   deadlineDay: z.number().int().nullable(),
+  /** The owner changed it; the AI is rewriting its instruction. */
+  instructionStale: z.boolean(),
   status: z.enum(['awaiting_department']),
   createdAt: isoDate,
 });
@@ -585,6 +593,8 @@ export const pmTaskSchema = z.object({
   ownerSteps: z.array(z.string()),
   /** Instruction for the executing AI. */
   description: z.string(),
+  /** The owner changed it; the AI is rewriting its instruction (task waits). */
+  instructionStale: z.boolean(),
   assignee: z.enum(PM_ASSIGNEES),
   department: z.enum(PM_DEPARTMENTS).nullable(),
   dependsOn: z.array(z.string()),

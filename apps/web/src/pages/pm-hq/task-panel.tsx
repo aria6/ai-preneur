@@ -175,9 +175,18 @@ export function TaskPanel({
             : 'Menunggu giliran AI.'}
         </div>
       )}
-      {task.assignee === 'hq' && task.status === 'todo' && (
-        <Alert variant="info">Mulai otomatis setelah {task.dependsOn.join(', ')} selesai.</Alert>
+      {task.instructionStale && task.status !== 'cancelled' && (
+        <Alert variant="info">
+          AI sedang menyesuaikan instruksi task ini dengan perubahan lu. Task mulai setelah itu
+          selesai.
+        </Alert>
       )}
+      {task.assignee === 'hq' &&
+        task.status === 'todo' &&
+        !task.instructionStale &&
+        task.dependsOn.length > 0 && (
+          <Alert variant="info">Mulai otomatis setelah {task.dependsOn.join(', ')} selesai.</Alert>
+        )}
       {task.status === 'failed' && (
         <Alert>
           Gagal: {task.errorMessage ?? 'tidak diketahui'}

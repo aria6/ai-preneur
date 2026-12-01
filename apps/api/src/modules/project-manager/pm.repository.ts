@@ -249,6 +249,13 @@ export function createPmRepository(db: DatabaseExecutor) {
         .orderBy(asc(pmMandates.createdAt));
     },
 
+    async updateMandate(
+      id: string,
+      values: Partial<Omit<MandateInsert, 'id' | 'projectId' | 'createdAt'>>,
+    ): Promise<void> {
+      await db.update(pmMandates).set(values).where(eq(pmMandates.id, id));
+    },
+
     async insertTasks(values: TaskInsert[]): Promise<void> {
       if (values.length > 0) await db.insert(pmTasks).values(values);
     },

@@ -102,6 +102,7 @@ export function toMandateDto(mandate: PmMandateRow): PmMandateDto {
     deliverables: mandate.deliverables,
     successCriteria: mandate.successCriteria,
     deadlineDay: mandate.deadlineDay,
+    instructionStale: mandate.instructionStale,
     status: mandate.status,
     createdAt: mandate.createdAt.toISOString(),
   };
@@ -120,6 +121,7 @@ export function toTaskDto(task: PmTaskRow): PmTaskDto {
     outcome: task.outcome,
     ownerSteps: task.ownerSteps,
     description: task.description,
+    instructionStale: task.instructionStale,
     assignee: task.assignee,
     department: task.department,
     dependsOn: task.dependsOn,

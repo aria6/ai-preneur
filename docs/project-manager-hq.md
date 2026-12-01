@@ -49,7 +49,12 @@ diberi konteks). Karena itu setiap task punya dua jenis teks:
   `ownerSteps` (langkah konkret, khusus task manual).
 - Untuk AI pelaksana: `description` — instruksi teknis, tampil hanya lewat “Lihat instruksi untuk AI”.
 
-Mandat juga: `summary` untuk owner, `scope` untuk AI departemen. Rencana lama (tanpa teks owner) tetap
+Mandat juga: `summary` untuk owner, `scope` untuk AI departemen.
+
+Owner hanya mengedit teks untuk owner (form edit ringkas: task/mandat tertutup, klik “Ubah”). Setelah
+disetujui, item yang diubah/ditambah ditandai `instruction_stale` dan job AI `sync` menulis ulang
+instruksinya (versi owner = sumber kebenaran, detail teknis lama yang tidak bertentangan dipertahankan).
+Task HQ yang ditandai menunggu sampai sinkron selesai; gagal → “Coba lagi”. Rencana lama (tanpa teks owner) tetap
 menampilkan instruksinya apa adanya.
 
 ## Inbox Keputusan
@@ -77,5 +82,5 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 
 ## Setup
 
-`pnpm db:migrate` (migrasi `0013`–`0015`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
+`pnpm db:migrate` (migrasi `0013`–`0016`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
 mendapatkannya).

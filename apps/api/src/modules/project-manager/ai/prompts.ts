@@ -226,6 +226,7 @@ Task yang dikerjakan (${input.task.ref}): ${input.task.title}
 ${input.task.summary ? `Penjelasan untuk owner: ${input.task.summary}\n` : ''}${input.task.outcome ? `Hasil yang dijanjikan ke owner: ${input.task.outcome}\n` : ''}<instruksi>
 ${input.task.description || '(tanpa instruksi tambahan)'}
 </instruksi>
+Jika penjelasan untuk owner dan instruksi bertentangan, ikuti penjelasan untuk owner (itu keputusan owner).
 ${revisionBlock(input.revision, 'hasil task')}
 "summary" dan "content" DIBACA OWNER: ikuti gaya bahasa di atas (buka "content" dengan kesimpulan dalam bahasa sehari-hari sebelum detail). Tulis hasilnya sebagai laporan Markdown yang rapi di field "content": pakai judul bagian (##), daftar, dan tabel Markdown jika membandingkan angka/opsi. Akhiri dengan bagian "## Asumsi & catatan" jika ada asumsi. Jangan menaruh daftar sumber di content — taruh di "sources".
 
@@ -314,4 +315,55 @@ Jawaban sebelumnya:
 <jawaban>
 ${previousOutput}
 </jawaban>`;
+}
+
+// ---- Sync instructions after the owner's edits ------------------------------------------
+
+export interface SyncItem {
+  /** "T3" for a task, a department key for a mandate. */
+  key: string;
+  kind: 'task' | 'mandate';
+  executor: string;
+  /** What the owner now reads (their edited version). */
+  ownerText: string;
+  /** The instruction before the edit ('' for new items). */
+  previousInstruction: string;
+}
+
+export function syncPrompt(
+  project: ProjectContext,
+  charter: PmCharterContent | null,
+  items: SyncItem[],
+  today: string,
+): string {
+  const list = items
+    .map(
+      (
+        item,
+      ) => `<item key="${item.key}" jenis="${item.kind}" pelaksana="${item.executor.replace(/"/g, "'")}">
+Versi owner (SUMBER KEBENARAN):
+${item.ownerText}
+Instruksi lama untuk AI:
+${item.previousInstruction || '(belum ada — item baru)'}
+</item>`,
+    )
+    .join('\n');
+  return `Kamu adalah Project Manager HQ di platform AI Preneur. Owner baru saja MENGUBAH beberapa task/mandat dalam rencana delegasi. Tulis ulang instruksi untuk AI pelaksana supaya sesuai dengan versi owner. Tanggal hari ini: ${today}. Jangan memakai tool apa pun.
+
+${RULES}
+
+${projectBlock(project)}
+${charter ? `\nCharter:\n<charter>\n${json(charter)}\n</charter>\n` : ''}
+Item yang diubah owner:
+${list}
+
+Aturan:
+- Versi owner adalah keputusan terakhir. Bagian instruksi lama yang bertentangan dengan versi owner HARUS diganti.
+- Pertahankan detail teknis instruksi lama yang tidak bertentangan (sumber yang dicari, cakupan, format hasil).
+- Untuk item baru, tulis instruksi teknis yang spesifik dari versi owner.
+- Instruksi ditujukan ke AI pelaksana: padat, jelas, boleh teknis. Maksimal 1.500 karakter per item.
+- Tulis untuk SEMUA item di atas, pakai key yang sama.
+
+Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
+{ "items": [{ "key": "T1", "instruction": "…" }] }`;
 }

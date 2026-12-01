@@ -323,6 +323,37 @@ export function PmProjectDetailPage() {
       );
     if (project.status === 'running') {
       const done = tasks.filter((t) => t.status === 'done').length;
+      const staleCount =
+        tasks.filter((t) => t.instructionStale && t.status !== 'cancelled').length +
+        mandates.filter((m) => m.instructionStale).length;
+      const syncJob = jobs.find((job) => job.kind === 'sync');
+      const syncBanner =
+        staleCount === 0 ? null : project.activeJob?.kind === 'sync' ||
+          syncJob?.status === 'queued' ||
+          syncJob?.status === 'running' ? (
+          <div className="flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
+            <Spinner className="size-4" />
+            {project.activeJob?.kind === 'sync' && project.activeJob.status === 'queued'
+              ? jobText(project.activeJob)
+              : 'Menyesuaikan instruksi AI dengan perubahan lu…'}
+          </div>
+        ) : (
+          <Alert>
+            Penyesuaian instruksi AI gagal: {syncJob?.errorMessage ?? 'tidak diketahui'}
+            {canManage && (
+              <div className="mt-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void act('retry', () => pmService.retryStep(project.id))}
+                  loading={busy === 'retry'}
+                >
+                  <Icon name="refresh" className="size-4" /> Coba lagi
+                </Button>
+              </div>
+            )}
+          </Alert>
+        );
       const active = tasks.filter((t) => t.status !== 'cancelled').length;
       return (
         <Card className="space-y-3 p-4">
@@ -350,6 +381,7 @@ export function PmProjectDetailPage() {
               </Button>
             )}
           </div>
+          {syncBanner}
           {reviewTasks.length > 0 && (
             <div className="space-y-1.5 rounded-lg bg-amber-50 p-3">
               <p className="text-xs font-medium text-amber-900">Hasil task menunggu review:</p>

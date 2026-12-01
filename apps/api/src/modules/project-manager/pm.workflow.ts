@@ -55,6 +55,8 @@ export async function advanceProject(
   let queued = 0;
   for (const task of tasks) {
     if (task.assignee !== 'hq' || task.status !== 'todo') continue;
+    // The owner edited it: wait until the AI has rewritten its instruction.
+    if (task.instructionStale) continue;
     if (!task.dependsOn.every((ref) => resolved.has(ref))) continue;
     await repo.updateTask(task.id, { status: 'queued', errorMessage: null });
     await queueJob(tx, { projectId, kind: 'task', taskId: task.id, requestedById });

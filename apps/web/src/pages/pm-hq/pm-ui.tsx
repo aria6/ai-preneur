@@ -76,7 +76,7 @@ export function DepartmentName({ department }: { department: PmDepartment }) {
 export function jobText(job: PmActiveJobDto): string {
   const what = PM_JOB_KIND_LABELS[job.kind];
   return job.status === 'running'
-    ? `AI: ${what.toLowerCase()}…`
+    ? `AI: ${what.charAt(0).toLowerCase()}${what.slice(1)}…`
     : `${what} — antrean ke-${job.queuePosition}`;
 }
 

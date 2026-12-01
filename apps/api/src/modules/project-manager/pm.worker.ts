@@ -19,9 +19,10 @@ import type { AiSlot } from '../../core/ai/ai-slot.js';
 import { AiError } from '../../core/ai/llm-runner.js';
 import type { Logger } from '../../core/logger.js';
 import type { PmAi } from './ai/pm-ai.js';
-import type { ProjectContext, Revision } from './ai/prompts.js';
+import type { ProjectContext, Revision, SyncItem } from './ai/prompts.js';
 import { ideaSnapshotOf, taskResultsOf } from './pm.mappers.js';
 import { createPmRepository, type PmDocumentKind } from './pm.repository.js';
+import { advanceProject } from './pm.workflow.js';
 
 const HEARTBEAT_MS = 30_000;
 /** A running row without heartbeat this long belongs to a server that stopped. */
@@ -302,6 +303,75 @@ export function createPmWorker(deps: {
     });
   }
 
+  async function runSync(job: PmAiJobRow, project: PmProjectRow, signal: AbortSignal) {
+    const [tasks, mandates] = await Promise.all([
+      repo.listTasks(project.id),
+      repo.listMandates(project.id),
+    ]);
+    const staleTasks = tasks.filter((t) => t.instructionStale && t.status !== 'cancelled');
+    const staleMandates = mandates.filter((m) => m.instructionStale);
+    const started = Date.now();
+    let instructions = new Map<string, string>();
+    let meta: Record<string, unknown> = {};
+    if (staleTasks.length > 0 || staleMandates.length > 0) {
+      const lines = (...parts: (string | false | null)[]) => parts.filter(Boolean).join('\n');
+      const items: SyncItem[] = [
+        ...staleTasks.map((task) => ({
+          key: task.ref,
+          kind: 'task' as const,
+          executor:
+            task.assignee === 'department' && task.department
+              ? PM_DEPARTMENT_INFO[task.department].manager
+              : 'HQ (riset/analisis AI)',
+          ownerText: lines(
+            `Judul: ${task.title}`,
+            task.summary && `Apa yang dikerjakan: ${task.summary}`,
+            task.why && `Kenapa perlu: ${task.why}`,
+            task.outcome && `Hasilnya nanti: ${task.outcome}`,
+            task.dueDay !== null && `Target: hari ke-${task.dueDay}`,
+          ),
+          previousInstruction: task.description,
+        })),
+        ...staleMandates.map((mandate) => ({
+          key: mandate.department,
+          kind: 'mandate' as const,
+          executor: PM_DEPARTMENT_INFO[mandate.department].manager,
+          ownerText: lines(
+            mandate.summary && `Ringkasan: ${mandate.summary}`,
+            mandate.deliverables.length > 0 && `Deliverable: ${mandate.deliverables.join('; ')}`,
+            mandate.successCriteria.length > 0 &&
+              `Ukuran sukses: ${mandate.successCriteria.join('; ')}`,
+            mandate.deadlineDay !== null && `Deadline: hari ke-${mandate.deadlineDay}`,
+          ),
+          previousInstruction: mandate.scope,
+        })),
+      ];
+      ({ instructions, meta } = await ai.sync(
+        projectContext(project),
+        await approvedCharter(project.id),
+        items,
+        signal,
+      ));
+    }
+    const durationMs = Date.now() - started;
+    await db.transaction(async (tx) => {
+      const txRepo = createPmRepository(tx);
+      await txRepo.findProjectForUpdate(project.id);
+      if (!(await txRepo.finishJob(job.id, 'succeeded', { durationMs, meta }))) return;
+      for (const task of staleTasks) {
+        const instruction = instructions.get(task.ref);
+        if (instruction)
+          await txRepo.updateTask(task.id, { description: instruction, instructionStale: false });
+      }
+      for (const mandate of staleMandates) {
+        const instruction = instructions.get(mandate.department);
+        if (instruction)
+          await txRepo.updateMandate(mandate.id, { scope: instruction, instructionStale: false });
+      }
+      await advanceProject(tx, project.id, null);
+    });
+  }
+
   async function failTask(job: PmAiJobRow, message: string): Promise<void> {
     if (!job.taskId) return;
     const task = await repo.findTask(job.taskId);
@@ -331,6 +401,7 @@ export function createPmWorker(deps: {
       if (job.kind === 'charter') await runCharter(job, project, controller.signal);
       else if (job.kind === 'delegation') await runDelegation(job, project, controller.signal);
       else if (job.kind === 'task') await runTask(job, project, controller.signal);
+      else if (job.kind === 'sync') await runSync(job, project, controller.signal);
       else await runReport(job, project, controller.signal);
       logger.info('PM HQ job succeeded', {
         jobId: job.id,

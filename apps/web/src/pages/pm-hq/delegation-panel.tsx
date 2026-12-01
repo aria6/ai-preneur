@@ -207,6 +207,15 @@ function DelegationForm({
 }) {
   const [form, setForm] = useState<FormState>(() => toForm(initial));
   const [error, setError] = useState<string | null>(null);
+  /** Tasks/mandates expanded for editing (the rest stay collapsed). */
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const toggle = (key: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
 
   const toggleDepartment = (key: PmDepartment, on: boolean) =>
     setForm((current) => ({
@@ -318,129 +327,156 @@ function DelegationForm({
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="space-y-2">
         <h3 className="text-sm font-semibold text-slate-900">Task</h3>
-        {form.tasks.map((task, index) => (
-          <div key={task.ref} className="space-y-2 rounded-lg border border-slate-200 p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-500">{task.ref}</span>
-              <Button
-                variant="dangerGhost"
-                size="sm"
-                onClick={() => removeTask(index)}
-                disabled={form.tasks.length <= 1}
-              >
-                <Icon name="trash" className="size-4" /> Hapus
-              </Button>
-            </div>
-            <TextField
-              label="Judul"
-              value={task.title}
-              onChange={(e) => setTask(index, { title: e.target.value })}
-            />
-            <TextAreaField
-              label="Apa yang dikerjakan"
-              value={task.summary}
-              rows={2}
-              onChange={(e) => setTask(index, { summary: e.target.value })}
-            />
-            <div className="grid gap-2 sm:grid-cols-2">
-              <TextAreaField
-                label="Kenapa perlu"
-                value={task.why}
-                rows={2}
-                onChange={(e) => setTask(index, { why: e.target.value })}
-              />
-              <TextAreaField
-                label="Hasilnya nanti"
-                value={task.outcome}
-                rows={2}
-                onChange={(e) => setTask(index, { outcome: e.target.value })}
-              />
-            </div>
-            {task.assignee === 'owner' && (
-              <TextAreaField
-                label="Yang perlu lu lakukan (satu langkah per baris)"
-                value={task.stepsText}
-                rows={3}
-                onChange={(e) => setTask(index, { stepsText: e.target.value })}
-              />
-            )}
-            <TextAreaField
-              label="Instruksi untuk AI pelaksana"
-              hint="Teks teknis untuk HQ/departemen yang mengerjakan. Tidak ditampilkan di daftar task."
-              value={task.description}
-              rows={2}
-              onChange={(e) => setTask(index, { description: e.target.value })}
-            />
-            <div className="grid gap-2 sm:grid-cols-3">
-              <SelectField
-                label="Pelaksana"
-                value={
-                  task.assignee === 'department' ? `dept:${task.department ?? ''}` : task.assignee
-                }
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (value.startsWith('dept:'))
-                    setTask(index, {
-                      assignee: 'department',
-                      department: value.slice(5) as PmDepartment,
-                    });
-                  else setTask(index, { assignee: value as 'hq' | 'owner', department: null });
-                }}
-              >
-                {ASSIGNEE_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-                {form.selected.map((key) => (
-                  <option key={key} value={`dept:${key}`}>
-                    {PM_DEPARTMENT_INFO[key].label}
-                  </option>
-                ))}
-                {task.assignee === 'department' &&
-                  task.department &&
-                  !form.selected.includes(task.department) && (
-                    <option value={`dept:${task.department}`}>
-                      {PM_DEPARTMENT_INFO[task.department].label} (tidak dipilih)
-                    </option>
+        <p className="text-xs text-slate-500">
+          Klik “Ubah” di task yang mau diganti. Instruksi untuk AI pelaksana disesuaikan otomatis
+          dengan perubahan lu setelah disetujui.
+        </p>
+        {form.tasks.map((task, index) => {
+          const isOpen = open.has(task.ref);
+          return (
+            <div key={task.ref} className="rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0 text-sm">
+                  <span className="block truncate font-medium text-slate-900">
+                    {task.ref} · {task.title || '(tanpa judul)'}
+                  </span>
+                  <span className="block text-xs text-slate-500">
+                    {executorLabel(task)} · {dayLabel(toNumber(task.dueText))}
+                  </span>
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(task.ref)}
+                  >
+                    <Icon name={isOpen ? 'chevronUp' : 'edit'} className="size-4" />{' '}
+                    {isOpen ? 'Tutup' : 'Ubah'}
+                  </Button>
+                  <Button
+                    variant="dangerGhost"
+                    size="sm"
+                    onClick={() => removeTask(index)}
+                    disabled={form.tasks.length <= 1}
+                    aria-label={`Hapus ${task.ref}`}
+                  >
+                    <Icon name="trash" className="size-4" />
+                  </Button>
+                </span>
+              </div>
+              {isOpen && (
+                <div className="space-y-2 border-t border-slate-100 p-3">
+                  <TextField
+                    label="Judul"
+                    value={task.title}
+                    onChange={(e) => setTask(index, { title: e.target.value })}
+                  />
+                  <TextAreaField
+                    label="Apa yang dikerjakan"
+                    value={task.summary}
+                    rows={2}
+                    onChange={(e) => setTask(index, { summary: e.target.value })}
+                  />
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <TextAreaField
+                      label="Kenapa perlu"
+                      value={task.why}
+                      rows={2}
+                      onChange={(e) => setTask(index, { why: e.target.value })}
+                    />
+                    <TextAreaField
+                      label="Hasilnya nanti"
+                      value={task.outcome}
+                      rows={2}
+                      onChange={(e) => setTask(index, { outcome: e.target.value })}
+                    />
+                  </div>
+                  {task.assignee === 'owner' && (
+                    <TextAreaField
+                      label="Yang perlu lu lakukan (satu langkah per baris)"
+                      value={task.stepsText}
+                      rows={3}
+                      onChange={(e) => setTask(index, { stepsText: e.target.value })}
+                    />
                   )}
-              </SelectField>
-              <TextField
-                label="Setelah task (mis. T1, T2)"
-                value={task.dependsOn.join(', ')}
-                onChange={(e) =>
-                  setTask(index, {
-                    dependsOn: e.target.value
-                      .split(/[,\s]+/)
-                      .map((ref) => ref.trim().toUpperCase())
-                      .filter(Boolean),
-                  })
-                }
-              />
-              <TextField
-                label="Target hari ke-"
-                type="number"
-                min={1}
-                max={365}
-                value={task.dueText}
-                onChange={(e) => setTask(index, { dueText: e.target.value })}
-              />
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <SelectField
+                      label="Pelaksana"
+                      value={
+                        task.assignee === 'department'
+                          ? `dept:${task.department ?? ''}`
+                          : task.assignee
+                      }
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value.startsWith('dept:'))
+                          setTask(index, {
+                            assignee: 'department',
+                            department: value.slice(5) as PmDepartment,
+                          });
+                        else
+                          setTask(index, { assignee: value as 'hq' | 'owner', department: null });
+                      }}
+                    >
+                      {ASSIGNEE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                      {form.selected.map((key) => (
+                        <option key={key} value={`dept:${key}`}>
+                          {PM_DEPARTMENT_INFO[key].label}
+                        </option>
+                      ))}
+                      {task.assignee === 'department' &&
+                        task.department &&
+                        !form.selected.includes(task.department) && (
+                          <option value={`dept:${task.department}`}>
+                            {PM_DEPARTMENT_INFO[task.department].label} (tidak dipilih)
+                          </option>
+                        )}
+                    </SelectField>
+                    <TextField
+                      label="Setelah task (mis. T1, T2)"
+                      value={task.dependsOn.join(', ')}
+                      onChange={(e) =>
+                        setTask(index, {
+                          dependsOn: e.target.value
+                            .split(/[,\s]+/)
+                            .map((ref) => ref.trim().toUpperCase())
+                            .filter(Boolean),
+                        })
+                      }
+                    />
+                    <TextField
+                      label="Target hari ke-"
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={task.dueText}
+                      onChange={(e) => setTask(index, { dueText: e.target.value })}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
         {form.tasks.length < 30 && (
           <Button
             variant="secondary"
             size="sm"
-            onClick={() =>
+            onClick={() => {
+              const ref = nextRef(form.tasks);
               setForm((current) => ({
                 ...current,
                 tasks: [
                   ...current.tasks,
                   {
-                    ref: nextRef(current.tasks),
+                    ref,
                     title: '',
                     summary: '',
                     why: '',
@@ -453,8 +489,9 @@ function DelegationForm({
                     stepsText: '',
                   },
                 ],
-              }))
-            }
+              }));
+              setOpen((current) => new Set(current).add(ref));
+            }}
           >
             <Icon name="plus" className="size-4" /> Tambah task
           </Button>
@@ -462,45 +499,61 @@ function DelegationForm({
       </section>
 
       {form.selected.length > 0 && (
-        <section className="space-y-3">
+        <section className="space-y-2">
           <h3 className="text-sm font-semibold text-slate-900">Mandat per departemen</h3>
           {form.selected.map((key) => {
             const m = form.mandates[key];
+            const openKey = `mandate:${key}`;
+            const isOpen = open.has(openKey) || !(m?.summary || m?.scope);
             return (
-              <div key={key} className="space-y-2 rounded-lg border border-slate-200 p-3">
-                <DepartmentName department={key} />
-                <TextAreaField
-                  label="Ringkasan untuk lu"
-                  rows={2}
-                  value={m?.summary ?? ''}
-                  onChange={(e) => setMandate(key, { summary: e.target.value })}
-                />
-                <TextAreaField
-                  label={`Instruksi untuk ${PM_DEPARTMENT_INFO[key].manager}`}
-                  rows={2}
-                  value={m?.scope ?? ''}
-                  onChange={(e) => setMandate(key, { scope: e.target.value })}
-                />
-                <TextAreaField
-                  label="Deliverable (satu per baris)"
-                  rows={2}
-                  value={m?.deliverables ?? ''}
-                  onChange={(e) => setMandate(key, { deliverables: e.target.value })}
-                />
-                <TextAreaField
-                  label="Ukuran sukses (satu per baris)"
-                  rows={2}
-                  value={m?.criteria ?? ''}
-                  onChange={(e) => setMandate(key, { criteria: e.target.value })}
-                />
-                <TextField
-                  label="Deadline hari ke-"
-                  type="number"
-                  min={1}
-                  max={365}
-                  value={m?.deadline ?? ''}
-                  onChange={(e) => setMandate(key, { deadline: e.target.value })}
-                />
+              <div key={key} className="rounded-lg border border-slate-200">
+                <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <span className="min-w-0 text-sm">
+                    <DepartmentName department={key} />
+                    {!isOpen && m?.summary && (
+                      <span className="block truncate text-xs text-slate-500">{m.summary}</span>
+                    )}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(openKey)}
+                  >
+                    <Icon name={isOpen ? 'chevronUp' : 'edit'} className="size-4" />{' '}
+                    {isOpen ? 'Tutup' : 'Ubah'}
+                  </Button>
+                </div>
+                {isOpen && (
+                  <div className="space-y-2 border-t border-slate-100 p-3">
+                    <TextAreaField
+                      label="Apa yang diminta dari departemen ini"
+                      rows={2}
+                      value={m?.summary ?? ''}
+                      onChange={(e) => setMandate(key, { summary: e.target.value })}
+                    />
+                    <TextAreaField
+                      label="Deliverable (satu per baris)"
+                      rows={2}
+                      value={m?.deliverables ?? ''}
+                      onChange={(e) => setMandate(key, { deliverables: e.target.value })}
+                    />
+                    <TextAreaField
+                      label="Ukuran sukses (satu per baris)"
+                      rows={2}
+                      value={m?.criteria ?? ''}
+                      onChange={(e) => setMandate(key, { criteria: e.target.value })}
+                    />
+                    <TextField
+                      label="Deadline hari ke-"
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={m?.deadline ?? ''}
+                      onChange={(e) => setMandate(key, { deadline: e.target.value })}
+                    />
+                  </div>
+                )}
               </div>
             );
           })}

@@ -261,3 +261,20 @@ export function parseReport(text: string): PmReportContent {
 }
 
 export { OutputError };
+
+// ---- Synced instructions ------------------------------------------------------------------
+
+/** key → new instruction; every expected key must be present. */
+export function parseSync(text: string, expectedKeys: string[]): Map<string, string> {
+  const value = record(extractJson(text));
+  const out = new Map<string, string>();
+  for (const item of list(value.items)) {
+    const entry = record(item);
+    const key = cut(entry.key, 40);
+    const instruction = cut(entry.instruction, 2_000);
+    if (key && instruction && expectedKeys.includes(key)) out.set(key, instruction);
+  }
+  const missing = expectedKeys.filter((key) => !out.has(key));
+  if (missing.length > 0) throw new OutputError(`instruksi untuk ${missing.join(', ')} tidak ada`);
+  return out;
+}

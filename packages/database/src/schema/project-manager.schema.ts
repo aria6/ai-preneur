@@ -8,6 +8,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -75,7 +76,7 @@ export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
   'revised',
   'cancelled',
 ]);
-export const pmJobKind = pgEnum('pm_job_kind', ['charter', 'delegation', 'task', 'report']);
+export const pmJobKind = pgEnum('pm_job_kind', ['charter', 'delegation', 'task', 'report', 'sync']);
 export const pmJobStatus = pgEnum('pm_job_status', [
   'queued',
   'running',
@@ -153,6 +154,8 @@ export const pmMandates = pgTable(
     summary: varchar({ length: 1000 }).notNull().default(''),
     /** Detailed instruction for the department's AI. */
     scope: varchar({ length: 2000 }).notNull(),
+    /** Owner edited it: the AI rewrites `scope` (job kind "sync"). */
+    instructionStale: boolean().notNull().default(false),
     deliverables: jsonb().$type<string[]>().notNull().default([]),
     successCriteria: jsonb().$type<string[]>().notNull().default([]),
     deadlineDay: integer(),
@@ -182,6 +185,8 @@ export const pmTasks = pgTable(
     ownerSteps: jsonb().$type<string[]>().notNull().default([]),
     /** Technical instruction for the executing AI. */
     description: varchar({ length: 2000 }).notNull().default(''),
+    /** Owner edited it: the AI rewrites `description` first; HQ tasks wait. */
+    instructionStale: boolean().notNull().default(false),
     assignee: pmAssignee().notNull(),
     department: pmDepartment(),
     dependsOn: jsonb().$type<string[]>().notNull().default([]),

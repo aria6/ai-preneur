@@ -15,6 +15,7 @@ import {
   parseDelegation,
   parseDraft,
   parseReport,
+  parseSync,
   parseTaskResult,
 } from './output.js';
 import {
@@ -23,10 +24,12 @@ import {
   draftPrompt,
   repairPrompt,
   reportPrompt,
+  syncPrompt,
   taskPrompt,
   type ProjectContext,
   type ReportPromptInput,
   type Revision,
+  type SyncItem,
   type TaskPromptInput,
 } from './prompts.js';
 
@@ -59,6 +62,13 @@ export interface PmAi {
     input: ReportPromptInput,
     signal: AbortSignal,
   ): Promise<{ content: PmReportContent; meta: Meta }>;
+  /** Rewrites the AI instructions of items the owner edited. key → instruction. */
+  sync(
+    project: ProjectContext,
+    charter: PmCharterContent | null,
+    items: SyncItem[],
+    signal: AbortSignal,
+  ): Promise<{ instructions: Map<string, string>; meta: Meta }>;
 }
 
 function todayInJakarta(): string {
@@ -71,6 +81,7 @@ function todayInJakarta(): string {
 const DRAFT_TIMEOUT_MS = 3 * 60_000;
 
 const SHAPES = {
+  sync: '{ "items": [{ "key": "T1", "instruction": "" }] }',
   draft: '{ "title": "", "goal": "", "objective": "", "durationDays": null, "notes": [""] }',
   charter:
     '{ "hypothesis": "", "scope": "", "outputForm": "", "durationDays": 28, "successCriteria": [{ "metric": "", "target": "", "howMeasured": "" }], "assumptions": [""] }',
@@ -162,6 +173,17 @@ export function createPmAi(deps: {
         parseTaskResult,
       );
       return { result: value, meta };
+    },
+
+    async sync(project, charter, items, signal) {
+      const keys = items.map((item) => item.key);
+      const { value, meta } = await runParsed(
+        'sync',
+        syncPrompt(project, charter, items, todayInJakarta()),
+        { tools: 'none', timeoutMs: PLAN_TIMEOUT_MS, maxTurns: 3, signal },
+        (text) => parseSync(text, keys),
+      );
+      return { instructions: value, meta };
     },
 
     async report(input, signal) {
