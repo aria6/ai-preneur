@@ -147,7 +147,7 @@ export const createPmProjectRequestSchema = z.object({
   /** Original instruction; kept and given to the AI with the goal. */
   command: text(PM_COMMAND_MAX_LENGTH, 'Perintah').default(''),
   title: requiredText(PM_TITLE_MAX_LENGTH, 'Judul'),
-  goal: requiredText(PM_TEXT_MAX_LENGTH, 'Goal'),
+  goal: requiredText(PM_TEXT_MAX_LENGTH, 'Sasaran'),
   objective: text(PM_TEXT_MAX_LENGTH, 'Objektif').default(''),
   durationDays: durationDays.nullable().default(null),
   bankIdeaId: z.uuid('ID ide tidak valid').nullable().default(null),

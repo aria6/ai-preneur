@@ -123,7 +123,7 @@ export function PmProjectListPage() {
     <>
       <PageHeader
         title="Project Manager HQ"
-        description="Tindak lanjuti ide atau goal: AI menyusun charter dan rencana delegasi, lu yang konfirmasi tiap langkah."
+        description="Tindak lanjuti ide atau sasaran: AI menyusun charter dan rencana delegasi, lu yang konfirmasi tiap langkah."
         actions={addButton}
       />
 

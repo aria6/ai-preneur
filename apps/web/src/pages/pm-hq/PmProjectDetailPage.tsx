@@ -220,7 +220,7 @@ export function PmProjectDetailPage() {
   });
 
   const navItems: { panel: Panel; label: string; meta: string; disabled?: boolean }[] = [
-    { panel: { kind: 'brief' }, label: 'Brief', meta: 'Goal, objektif, durasi, ide asal' },
+    { panel: { kind: 'brief' }, label: 'Brief', meta: 'Sasaran, objektif, durasi, ide asal' },
     {
       panel: { kind: 'charter' },
       label: 'Charter',
@@ -333,7 +333,7 @@ export function PmProjectDetailPage() {
               </p>
               <p className="text-xs text-slate-500">
                 {project.startedAt ? `Mulai ${formatDateTime(project.startedAt)}. ` : ''}
-                Kalau kerja sudah cukup, minta HQ menyusun laporan akhir yang menjawab goal.
+                Kalau kerja sudah cukup, minta HQ menyusun laporan akhir yang menjawab sasaran.
               </p>
             </div>
             {canManage && (
@@ -465,7 +465,7 @@ export function PmProjectDetailPage() {
           {step}
 
           <Card className="p-5">
-            <h2 className="text-xs font-medium tracking-wide text-slate-500 uppercase">Goal</h2>
+            <h2 className="text-xs font-medium tracking-wide text-slate-500 uppercase">Sasaran</h2>
             <p className="mt-1 whitespace-pre-line text-slate-900">{project.goal}</p>
             {project.objective && (
               <p className="mt-2 text-sm whitespace-pre-line text-slate-600">
@@ -572,7 +572,7 @@ export function PmProjectDetailPage() {
         {panel?.kind === 'brief' && (
           <dl className="space-y-4">
             {project.command && <Field label="Perintah asli">{project.command}</Field>}
-            <Field label="Goal">{project.goal}</Field>
+            <Field label="Sasaran">{project.goal}</Field>
             <Field label="Objektif">{project.objective || '—'}</Field>
             <Field label="Durasi dari lu">
               {project.durationDays ? `${project.durationDays} hari` : '— (diusulkan AI)'}

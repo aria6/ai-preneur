@@ -89,7 +89,7 @@ function CharterForm({
   return (
     <div className="space-y-4">
       <TextAreaField
-        label="Hipotesis (kosongkan jika goal bukan validasi)"
+        label="Hipotesis (kosongkan jika sasaran bukan validasi)"
         value={form.hypothesis}
         onChange={(e) => set({ hypothesis: e.target.value })}
         rows={2}

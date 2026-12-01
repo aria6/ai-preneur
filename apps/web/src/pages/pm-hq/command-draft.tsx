@@ -106,7 +106,7 @@ export function CommandDraft({
         maxLength={PM_COMMAND_MAX_LENGTH}
         disabled={disabled || active}
         placeholder="Contoh: Cek exposure-nya di Instagram, buatin akun. Bikin konten campaign 28 hari, lihat bagus nggak ketertarikan penonton terhadap materi ini, dan kalau ada ketertarikan, di mana."
-        hint="Tulis bebas. AI mengubahnya jadi judul, goal, objektif, dan durasi yang bisa lu edit. Perintah ini juga ikut dibaca AI saat menyusun charter."
+        hint="Tulis bebas. AI mengubahnya jadi judul, sasaran, objektif, dan durasi yang bisa lu edit. Perintah ini juga ikut dibaca AI saat menyusun charter."
         onChange={(event) => onCommandChange(event.target.value)}
       />
       <div className="flex flex-wrap items-center gap-2">
@@ -116,7 +116,7 @@ export function CommandDraft({
           loading={starting}
           disabled={disabled || active || !command.trim()}
         >
-          <Icon name="sparkles" className="size-4" /> Generate goal & objektif
+          <Icon name="sparkles" className="size-4" /> Generate sasaran & objektif
         </Button>
         {active && (
           <Button variant="ghost" onClick={cancel}>
@@ -142,12 +142,12 @@ export function CommandDraft({
       )}
       {draft?.status === 'running' && (
         <div className="flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
-          <Spinner className="size-4" /> Menyusun goal & objektif…
+          <Spinner className="size-4" /> Menyusun sasaran & objektif…
         </div>
       )}
       {draft?.status === 'done' && draft.result && (
         <Alert variant="success">
-          Judul, goal, objektif, dan durasi sudah diisi — cek dan edit di bawah.
+          Judul, sasaran, objektif, dan durasi sudah diisi — cek dan edit di bawah.
           {draft.result.notes.length > 0 && (
             <ul className="mt-1 list-disc pl-5">
               {draft.result.notes.map((note, index) => (

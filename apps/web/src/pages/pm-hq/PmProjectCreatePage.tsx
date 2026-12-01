@@ -92,7 +92,7 @@ export function PmProjectCreatePage() {
       </Link>
       <PageHeader
         title={bankIdeaId ? 'Tindak lanjuti ide' : 'Project baru'}
-        description="Tulis perintah lalu generate goal & objektif, atau isi goal langsung. HQ menyusun charter dulu, lalu lu konfirmasi sebelum lanjut."
+        description="Tulis perintah lalu generate sasaran & objektif, atau isi sasaran langsung. HQ menyusun charter dulu, lalu lu konfirmasi sebelum lanjut."
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -126,7 +126,7 @@ export function PmProjectCreatePage() {
               onChange={(e) => set({ title: e.target.value })}
             />
             <TextAreaField
-              label="Goal"
+              label="Sasaran"
               value={form.goal}
               rows={4}
               maxLength={PM_TEXT_MAX_LENGTH}

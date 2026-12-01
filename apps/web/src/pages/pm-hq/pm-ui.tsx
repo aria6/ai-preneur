@@ -84,7 +84,7 @@ export const dayLabel = (day: number | null) => (day ? `Hari ke-${day}` : '—')
 
 export function SuccessCriteriaList({ criteria }: { criteria: PmSuccessCriterion[] }) {
   if (criteria.length === 0)
-    return <p className="text-sm text-slate-500">Tidak ada ukuran angka untuk goal ini.</p>;
+    return <p className="text-sm text-slate-500">Tidak ada ukuran angka untuk sasaran ini.</p>;
   return (
     <ul className="space-y-2">
       {criteria.map((item, index) => (
