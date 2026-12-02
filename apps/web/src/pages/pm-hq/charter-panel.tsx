@@ -281,7 +281,7 @@ export function CharterPanel({
             <Icon name="refresh" className="size-4" /> Minta revisi AI
           </Button>
           <Button variant="secondary" onClick={() => setMode('edit')} disabled={busy}>
-            <Icon name="edit" className="size-4" /> Edit lalu setujui
+            <Icon name="edit" className="size-4" /> Ubah lalu setujui
           </Button>
           <Button onClick={() => onApprove()} loading={busy}>
             <Icon name="check" className="size-4" /> Setujui

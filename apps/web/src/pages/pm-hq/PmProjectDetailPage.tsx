@@ -298,17 +298,17 @@ export function PmProjectDetailPage() {
     if (project.status === 'charter_review' && pendingCharter)
       return (
         <ReviewCard
-          title={`Charter v${pendingCharter.version} menunggu konfirmasi lu`}
-          text={'Setujui, edit dulu, atau minta AI merevisi.'}
+          title={`Charter v${pendingCharter.version} menunggu konfirmasi`}
+          text={'Setujui, ubah, atau minta AI merevisi.'}
           onOpen={() => setPanel({ kind: 'charter' })}
         />
       );
     if (project.status === 'delegation_review' && pendingPlan)
       return (
         <ReviewCard
-          title={`Rencana delegasi v${pendingPlan.version} menunggu konfirmasi lu`}
+          title={`Rencana delegasi v${pendingPlan.version} menunggu konfirmasi`}
           text={
-            'Pilihan departemen, pembagian task, dan draf mandat — mandat baru dikirim setelah lu setujui.'
+            'Pilihan departemen, pembagian task, dan draf mandat — mandat baru dikirim setelah disetujui.'
           }
           onOpen={() => setPanel({ kind: 'delegation' })}
         />
@@ -316,7 +316,7 @@ export function PmProjectDetailPage() {
     if (project.status === 'report_review' && pendingReport)
       return (
         <ReviewCard
-          title={`Laporan akhir v${pendingReport.version} menunggu konfirmasi lu`}
+          title={`Laporan akhir v${pendingReport.version} menunggu konfirmasi`}
           text={'Setujui untuk menyelesaikan project, atau minta revisi.'}
           onOpen={() => setPanel({ kind: 'report' })}
         />

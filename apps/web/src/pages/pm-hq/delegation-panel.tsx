@@ -396,7 +396,7 @@ function DelegationForm({
                   </div>
                   {task.assignee === 'owner' && (
                     <TextAreaField
-                      label="Yang perlu lu lakukan (satu langkah per baris)"
+                      label="Yang perlu anda lakukan (satu langkah per baris)"
                       value={task.stepsText}
                       rows={3}
                       onChange={(e) => setTask(index, { stepsText: e.target.value })}
@@ -630,7 +630,7 @@ export function DelegationPanel({
               <Icon name="refresh" className="size-4" /> Minta revisi AI
             </Button>
             <Button variant="secondary" onClick={() => setMode('edit')} disabled={busy}>
-              <Icon name="edit" className="size-4" /> Edit lalu setujui
+              <Icon name="edit" className="size-4" /> Ubah lalu setujui
             </Button>
             <Button onClick={() => onApprove()} loading={busy}>
               <Icon name="check" className="size-4" /> Setujui & kirim mandat

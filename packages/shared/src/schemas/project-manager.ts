@@ -200,7 +200,7 @@ export const PM_ASSIGNEES = ['hq', 'owner', 'department'] as const;
 export type PmAssignee = (typeof PM_ASSIGNEES)[number];
 export const PM_ASSIGNEE_LABELS: Record<PmAssignee, string> = {
   hq: 'HQ sendiri (riset/analisis AI)',
-  owner: 'Manual (lu)',
+  owner: 'Manual (Anda)',
   department: 'Departemen',
 };
 

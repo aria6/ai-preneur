@@ -55,7 +55,7 @@ export function executorLabel(task: Pick<PmTaskDto, 'assignee' | 'department'>):
   if (task.assignee === 'department' && task.department)
     return PM_DEPARTMENT_INFO[task.department].manager;
   if (task.assignee === 'hq') return 'HQ (AI)';
-  return 'Manual (lu)';
+  return 'Manual (Anda)';
 }
 
 export const ASSIGNEE_OPTIONS = [
@@ -218,7 +218,7 @@ export function TaskExplainer({
       )}
       {task.ownerSteps.length > 0 && (
         <div>
-          <span className="block text-xs text-slate-500">Yang perlu lu lakukan</span>
+          <span className="block text-xs text-slate-500">Yang perlu anda lakukan</span>
           <ol className="mt-0.5 list-decimal space-y-0.5 pl-5 text-slate-800">
             {task.ownerSteps.map((step, index) => (
               <li key={index}>{step}</li>
