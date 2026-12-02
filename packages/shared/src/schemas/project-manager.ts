@@ -482,7 +482,7 @@ export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   delegation: 'Menyusun rencana delegasi',
   task: 'Mengerjakan tugas',
   report: 'Menyusun laporan akhir',
-  sync: 'Menyesuaikan instruksi AI dengan perubahan lu',
+  sync: 'Menyesuaikan instruksi AI dengan perubahan anda',
 };
 export const PM_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type PmJobStatus = (typeof PM_JOB_STATUSES)[number];

@@ -335,7 +335,7 @@ export function PmProjectDetailPage() {
             <Spinner className="size-4" />
             {project.activeJob?.kind === 'sync' && project.activeJob.status === 'queued'
               ? jobText(project.activeJob)
-              : 'Menyesuaikan instruksi AI dengan perubahan lu…'}
+              : 'Menyesuaikan instruksi AI dengan perubahan anda…'}
           </div>
         ) : (
           <Alert>
@@ -609,7 +609,7 @@ export function PmProjectDetailPage() {
             {project.command && <Field label="Perintah asli">{project.command}</Field>}
             <Field label="Sasaran">{project.goal}</Field>
             <Field label="Objektif">{project.objective || '—'}</Field>
-            <Field label="Durasi dari lu">
+            <Field label="Durasi dari anda">
               {project.durationDays ? `${project.durationDays} hari` : '— (diusulkan AI)'}
             </Field>
             {project.ideaSnapshot && (

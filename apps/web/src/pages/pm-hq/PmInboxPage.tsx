@@ -92,7 +92,7 @@ export function PmInboxPage() {
           title={status === 'open' ? 'Tidak ada yang menunggu keputusan' : 'Belum ada riwayat'}
           description={
             status === 'open'
-              ? 'Kalau AI selesai menyusun sesuatu yang perlu lu konfirmasi, muncul di sini.'
+              ? 'Kalau AI selesai menyusun sesuatu yang perlu anda konfirmasi, muncul di sini.'
               : undefined
           }
         />

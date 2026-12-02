@@ -177,7 +177,7 @@ export function TaskPanel({
       )}
       {task.instructionStale && task.status !== 'cancelled' && (
         <Alert variant="info">
-          AI sedang menyesuaikan instruksi tugas ini dengan perubahan lu. Tugas mulai setelah itu
+          AI sedang menyesuaikan instruksi tugas ini dengan perubahan anda. Tugas mulai setelah itu
           selesai.
         </Alert>
       )}

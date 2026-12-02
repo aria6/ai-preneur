@@ -33,7 +33,7 @@ export function DelegationView({ content }: { content: PmDelegationContent }) {
         <h3 className="mb-2 text-sm font-semibold text-slate-900">Departemen yang dilibatkan</h3>
         {content.departments.length === 0 ? (
           <p className="text-sm text-slate-500">
-            Tidak ada — semua dikerjakan HQ dan/atau manual oleh lu.
+            Tidak ada — semua dikerjakan HQ dan/atau manual oleh anda.
           </p>
         ) : (
           <ul className="space-y-2">
@@ -331,7 +331,7 @@ function DelegationForm({
         <h3 className="text-sm font-semibold text-slate-900">Tugas</h3>
         <p className="text-xs text-slate-500">
           Klik “Ubah” di task yang mau diganti. Instruksi untuk AI pelaksana disesuaikan otomatis
-          dengan perubahan lu setelah disetujui.
+          dengan perubahan anda setelah disetujui.
         </p>
         {form.tasks.map((task, index) => {
           const isOpen = open.has(task.ref);
