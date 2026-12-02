@@ -52,13 +52,14 @@ function ProjectRow({ project }: { project: PmProjectSummaryDto }) {
       </div>
       <p className="mt-1 line-clamp-2 text-sm text-slate-600">{project.goal}</p>
       <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-        {project.ideaTitle && <span>Ide: {project.ideaTitle}</span>}
-        {project.taskCounts.total > 0 && (
-          <span>
-            · {project.taskCounts.done}/{project.taskCounts.total} task selesai
-          </span>
-        )}
-        <span>· Dibuat {formatDateTime(project.createdAt)}</span>
+        {[
+          project.ideaTitle && `Ide: ${project.ideaTitle}`,
+          project.taskCounts.total > 0 &&
+            `${project.taskCounts.done}/${project.taskCounts.total} task selesai`,
+          `Dibuat ${formatDateTime(project.createdAt)}`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         {project.activeJob && (
           <span className="inline-flex items-center gap-1 text-violet-700">
             · <Spinner className="size-3" /> {jobText(project.activeJob)}
@@ -128,7 +129,7 @@ export function PmProjectListPage() {
       />
 
       <div
-        className="mb-5 flex w-fit flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
+        className="mb-5 ml-auto flex w-fit flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
         role="group"
         aria-label="Filter project"
       >
@@ -141,7 +142,7 @@ export function PmProjectListPage() {
               setSearchParams(key === 'running' ? {} : { lihat: key }, { replace: true })
             }
             className={cn(
-              'h-8 rounded-md px-3 text-sm',
+              'h-8 rounded-md px-4 text-sm',
               view === key
                 ? 'bg-primary-600 font-medium text-white'
                 : 'text-slate-600 hover:bg-slate-100',

@@ -56,7 +56,7 @@ export function PmInboxPage() {
       />
 
       <div
-        className="mb-5 flex w-fit rounded-lg border border-slate-300 bg-white p-0.5"
+        className="mb-5 ml-auto flex w-fit rounded-lg border border-slate-300 bg-white p-0.5"
         role="group"
         aria-label="Filter keputusan"
       >
