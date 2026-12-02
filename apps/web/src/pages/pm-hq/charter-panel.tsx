@@ -51,10 +51,21 @@ function CharterForm({
 }) {
   const [form, setForm] = useState(() => ({
     ...initial,
+    // A local id per criterion so opening/deleting one never mixes them up.
+    successCriteria: initial.successCriteria.map((item, index) => ({ ...item, uid: index })),
     durationText: initial.durationDays ? String(initial.durationDays) : '',
     assumptionsText: initial.assumptions.join('\n'),
   }));
   const [error, setError] = useState<string | null>(null);
+  /** Criteria expanded for editing (the rest stay collapsed, like tasks in the plan). */
+  const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const toggle = (uid: number) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (next.has(uid)) next.delete(uid);
+      else next.add(uid);
+      return next;
+    });
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const setCriterion = (
     index: number,
@@ -72,7 +83,9 @@ function CharterForm({
       scope: form.scope,
       outputForm: form.outputForm,
       durationDays: form.durationText.trim() ? Number(form.durationText) : null,
-      successCriteria: form.successCriteria.filter((item) => item.metric.trim()),
+      successCriteria: form.successCriteria
+        .filter((item) => item.metric.trim())
+        .map(({ uid: _uid, ...item }) => item),
       assumptions: form.assumptionsText
         .split('\n')
         .map((line) => line.trim())
@@ -116,50 +129,81 @@ function CharterForm({
       />
       <div className="space-y-2">
         <p className="text-sm font-medium text-slate-700">Ukuran sukses</p>
-        {form.successCriteria.map((item, index) => (
-          <div key={index} className="space-y-2 rounded-lg border border-slate-200 p-3">
-            <div className="grid gap-2 sm:grid-cols-2">
-              <TextField
-                label="Ukuran"
-                value={item.metric}
-                onChange={(e) => setCriterion(index, { metric: e.target.value })}
-              />
-              <TextField
-                label="Target"
-                value={item.target}
-                onChange={(e) => setCriterion(index, { target: e.target.value })}
-              />
+        {form.successCriteria.map((item, index) => {
+          const isOpen = open.has(item.uid);
+          return (
+            <div key={item.uid} className="rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0 text-sm">
+                  <span className="block truncate font-medium text-slate-900">
+                    {item.metric || '(belum diisi)'}
+                  </span>
+                  {item.target && (
+                    <span className="block truncate text-xs text-slate-500">
+                      Target: {item.target}
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={isOpen}
+                    onClick={() => toggle(item.uid)}
+                  >
+                    <Icon name={isOpen ? 'chevronUp' : 'edit'} className="size-4" />{' '}
+                    {isOpen ? 'Tutup' : 'Ubah'}
+                  </Button>
+                  <Button
+                    variant="dangerGhost"
+                    size="sm"
+                    aria-label={`Hapus ${item.metric || 'ukuran'}`}
+                    onClick={() =>
+                      set({ successCriteria: form.successCriteria.filter((_, i) => i !== index) })
+                    }
+                  >
+                    <Icon name="trash" className="size-4" />
+                  </Button>
+                </span>
+              </div>
+              {isOpen && (
+                <div className="space-y-2 border-t border-slate-100 p-3">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <TextField
+                      label="Ukuran"
+                      value={item.metric}
+                      onChange={(e) => setCriterion(index, { metric: e.target.value })}
+                    />
+                    <TextField
+                      label="Target"
+                      value={item.target}
+                      onChange={(e) => setCriterion(index, { target: e.target.value })}
+                    />
+                  </div>
+                  <TextField
+                    label="Cara mengukur"
+                    value={item.howMeasured}
+                    onChange={(e) => setCriterion(index, { howMeasured: e.target.value })}
+                  />
+                </div>
+              )}
             </div>
-            <TextField
-              label="Cara mengukur"
-              value={item.howMeasured}
-              onChange={(e) => setCriterion(index, { howMeasured: e.target.value })}
-            />
-            <div className="flex justify-end">
-              <Button
-                variant="dangerGhost"
-                size="sm"
-                onClick={() =>
-                  set({ successCriteria: form.successCriteria.filter((_, i) => i !== index) })
-                }
-              >
-                <Icon name="trash" className="size-4" /> Hapus
-              </Button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
         {form.successCriteria.length < 10 && (
           <Button
             variant="secondary"
             size="sm"
-            onClick={() =>
+            onClick={() => {
+              const uid = Math.max(-1, ...form.successCriteria.map((c) => c.uid)) + 1;
               set({
                 successCriteria: [
                   ...form.successCriteria,
-                  { metric: '', target: '', howMeasured: '' },
+                  { metric: '', target: '', howMeasured: '', uid },
                 ],
-              })
-            }
+              });
+              setOpen((current) => new Set(current).add(uid));
+            }}
           >
             <Icon name="plus" className="size-4" /> Tambah ukuran
           </Button>
