@@ -106,7 +106,7 @@ export function CommandDraft({
         maxLength={PM_COMMAND_MAX_LENGTH}
         disabled={disabled || active}
         placeholder="Contoh: Cek exposure-nya di Instagram, buatin akun. Bikin konten campaign 28 hari, lihat bagus nggak ketertarikan penonton terhadap materi ini, dan kalau ada ketertarikan, di mana."
-        hint="Tulis bebas. AI mengubahnya jadi judul, sasaran, objektif, dan durasi yang bisa lu edit. Perintah ini juga ikut dibaca AI saat menyusun charter."
+        hint="Tulis bebas. AI mengubahnya jadi judul, sasaran, objektif, dan durasi yang bisa anda ubah. Perintah ini juga ikut dibaca AI saat menyusun charter."
         onChange={(event) => onCommandChange(event.target.value)}
       />
       <div className="flex flex-wrap items-center gap-2">

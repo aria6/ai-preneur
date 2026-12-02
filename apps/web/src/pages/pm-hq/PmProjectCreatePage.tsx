@@ -92,7 +92,7 @@ export function PmProjectCreatePage() {
       </Link>
       <PageHeader
         title={bankIdeaId ? 'Tindak lanjuti ide' : 'Project baru'}
-        description="Tulis perintah lalu generate sasaran & objektif, atau isi sasaran langsung. HQ menyusun charter dulu, lalu lu konfirmasi sebelum lanjut."
+        description="Tulis perintah lalu generate sasaran & objektif, atau isi sasaran langsung. HQ menyusun charter dulu, lalu anda konfirmasi sebelum dilanjutkan."
       />
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -150,7 +150,7 @@ export function PmProjectCreatePage() {
               max={365}
               value={form.duration}
               error={errors.durationDays}
-              hint="Kosongkan kalau mau HQ yang mengusulkan."
+              hint="Kosongkan jika ingin PM HQ yang mengusulkan."
               onChange={(e) => set({ duration: e.target.value })}
             />
             {submitError && <Alert>{submitError}</Alert>}
