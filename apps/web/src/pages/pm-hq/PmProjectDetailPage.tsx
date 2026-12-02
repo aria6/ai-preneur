@@ -308,7 +308,7 @@ export function PmProjectDetailPage() {
         <ReviewCard
           title={`Rencana delegasi v${pendingPlan.version} menunggu konfirmasi`}
           text={
-            'Pilihan departemen, pembagian task, dan draf mandat — mandat baru dikirim setelah disetujui.'
+            'Pilihan departemen, pembagian tugas, dan draf mandat — mandat baru dikirim setelah disetujui.'
           }
           onOpen={() => setPanel({ kind: 'delegation' })}
         />
@@ -360,7 +360,7 @@ export function PmProjectDetailPage() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                Berjalan · {done}/{active} task selesai
+                Berjalan · {done}/{active} tugas selesai
               </p>
               <p className="text-xs text-slate-500">
                 {project.startedAt ? `Mulai ${formatDateTime(project.startedAt)}. ` : ''}
@@ -384,7 +384,7 @@ export function PmProjectDetailPage() {
           {syncBanner}
           {reviewTasks.length > 0 && (
             <div className="space-y-1.5 rounded-lg bg-amber-50 p-3">
-              <p className="text-xs font-medium text-amber-900">Hasil task menunggu review:</p>
+              <p className="text-xs font-medium text-amber-900">Hasil tugas menunggu review:</p>
               {reviewTasks.map((task) => (
                 <button
                   key={task.id}
@@ -509,7 +509,7 @@ export function PmProjectDetailPage() {
 
           {tasks.length > 0 && (
             <Card className="p-5">
-              <h2 className="mb-3 font-semibold text-slate-900">Task</h2>
+              <h2 className="mb-3 font-semibold text-slate-900">Tugas</h2>
               <ul className="divide-y divide-slate-100">
                 {tasks.map((task) => (
                   <li key={task.id}>
@@ -597,7 +597,7 @@ export function PmProjectDetailPage() {
           panel?.kind === 'task'
             ? selectedTask
               ? `${selectedTask.ref} · ${selectedTask.title}`
-              : 'Task'
+              : 'Tugas'
             : panel
               ? PANEL_TITLES[panel.kind]
               : ''
@@ -704,7 +704,7 @@ export function PmProjectDetailPage() {
               actions={taskActions(selectedTask)}
             />
           ) : (
-            <p className="text-sm text-slate-500">Task tidak ditemukan.</p>
+            <p className="text-sm text-slate-500">Tugas tidak ditemukan.</p>
           ))}
         {panel?.kind === 'history' && (
           <div className="space-y-6">
@@ -783,7 +783,7 @@ export function PmProjectDetailPage() {
       <ConfirmDialog
         open={confirm === 'cancel'}
         title="Batalkan project ini?"
-        message="Proses AI yang antre/berjalan dihentikan, task yang belum selesai dibatalkan, dan keputusan yang menunggu ditutup. Hasil yang sudah ada tetap tersimpan."
+        message="Proses AI yang antre/berjalan dihentikan, tugas yang belum selesai dibatalkan, dan keputusan yang menunggu ditutup. Hasil yang sudah ada tetap tersimpan."
         confirmLabel="Batalkan project"
         loading={busy === 'cancel'}
         onClose={() => setConfirm(null)}
@@ -797,7 +797,7 @@ export function PmProjectDetailPage() {
         title="Susun laporan akhir sekarang?"
         message={
           <>
-            Masih ada {openTasks.length} task yang belum selesai (
+            Masih ada {openTasks.length} tugas yang belum selesai (
             {openTasks.map((t) => t.ref).join(', ')}). Laporan akan menyebutkan bahwa buktinya belum
             lengkap. Lanjut?
           </>
@@ -815,7 +815,7 @@ export function PmProjectDetailPage() {
         title="Hapus project permanen?"
         message={
           <>
-            <strong>{project.title}</strong> beserta charter, rencana, task, mandat, dan laporannya
+            <strong>{project.title}</strong> beserta charter, rencana, tugas, mandat, dan laporannya
             akan dihapus dan tidak bisa dikembalikan.
           </>
         }

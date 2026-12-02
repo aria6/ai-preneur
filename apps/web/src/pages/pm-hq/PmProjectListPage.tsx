@@ -55,7 +55,7 @@ function ProjectRow({ project }: { project: PmProjectSummaryDto }) {
         {[
           project.ideaTitle && `Ide: ${project.ideaTitle}`,
           project.taskCounts.total > 0 &&
-            `${project.taskCounts.done}/${project.taskCounts.total} task selesai`,
+            `${project.taskCounts.done}/${project.taskCounts.total} tugas selesai`,
           `Dibuat ${formatDateTime(project.createdAt)}`,
         ]
           .filter(Boolean)

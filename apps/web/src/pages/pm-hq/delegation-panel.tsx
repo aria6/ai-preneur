@@ -48,7 +48,7 @@ export function DelegationView({ content }: { content: PmDelegationContent }) {
       </section>
 
       <section>
-        <h3 className="mb-2 text-sm font-semibold text-slate-900">Pembagian task</h3>
+        <h3 className="mb-2 text-sm font-semibold text-slate-900">Pembagian tugas</h3>
         <ul className="space-y-2">
           {content.tasks.map((task) => (
             <li key={task.ref} className="rounded-lg border border-slate-200 p-3">
@@ -328,7 +328,7 @@ function DelegationForm({
       </section>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-slate-900">Task</h3>
+        <h3 className="text-sm font-semibold text-slate-900">Tugas</h3>
         <p className="text-xs text-slate-500">
           Klik “Ubah” di task yang mau diganti. Instruksi untuk AI pelaksana disesuaikan otomatis
           dengan perubahan lu setelah disetujui.
@@ -440,7 +440,7 @@ function DelegationForm({
                         )}
                     </SelectField>
                     <TextField
-                      label="Setelah task (mis. T1, T2)"
+                      label="Setelah tugas (mis. T1, T2)"
                       value={task.dependsOn.join(', ')}
                       onChange={(e) =>
                         setTask(index, {
@@ -493,7 +493,7 @@ function DelegationForm({
               setOpen((current) => new Set(current).add(ref));
             }}
           >
-            <Icon name="plus" className="size-4" /> Tambah task
+            <Icon name="plus" className="size-4" /> Tambah tugas
           </Button>
         )}
       </section>

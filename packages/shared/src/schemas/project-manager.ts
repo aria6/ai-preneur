@@ -205,12 +205,12 @@ export const PM_ASSIGNEE_LABELS: Record<PmAssignee, string> = {
 };
 
 export const PM_TASK_REF_PATTERN = /^T\d{1,3}$/;
-const taskRef = z.string().regex(PM_TASK_REF_PATTERN, 'Kode task harus seperti T1, T2, …');
+const taskRef = z.string().regex(PM_TASK_REF_PATTERN, 'Kode tugas harus seperti T1, T2, …');
 const departmentKey = z.enum(PM_DEPARTMENTS, { error: 'Departemen tidak dikenal' });
 
 export const pmPlanTaskSchema = z.object({
   ref: taskRef,
-  title: requiredText(PM_TITLE_MAX_LENGTH, 'Judul task'),
+  title: requiredText(PM_TITLE_MAX_LENGTH, 'Judul tugas'),
   // ---- For the owner (plain, human language) ----
   /** What is done, in everyday words. */
   summary: text(1_000, 'Apa yang dikerjakan').default(''),
@@ -284,7 +284,7 @@ export function pmDelegationProblems(plan: {
       else if (!departments.has(task.department))
         problems.push({
           path: ['tasks', index, 'department'],
-          message: 'Departemen task ini belum dipilih di daftar departemen.',
+          message: 'Departemen tugas ini belum dipilih di daftar departemen.',
         });
     }
   });
@@ -293,12 +293,12 @@ export function pmDelegationProblems(plan: {
       if (dep === task.ref)
         problems.push({
           path: ['tasks', index, 'dependsOn'],
-          message: 'Task tidak bisa bergantung pada dirinya sendiri.',
+          message: 'Tugas tidak bisa bergantung pada dirinya sendiri.',
         });
       else if (!refs.has(dep))
         problems.push({
           path: ['tasks', index, 'dependsOn'],
-          message: `Task ${dep} tidak ada.`,
+          message: `Tugas ${dep} tidak ada.`,
         });
     }
   });
@@ -317,7 +317,7 @@ export function pmDelegationProblems(plan: {
     state.set(ref, 'done');
   };
   for (const ref of refs.keys()) visit(ref);
-  if (cycle) problems.push({ path: ['tasks'], message: 'Ketergantungan antar task berputar.' });
+  if (cycle) problems.push({ path: ['tasks'], message: 'Ketergantungan antar tugas berputar.' });
 
   const mandated = new Set<string>();
   plan.mandates.forEach((mandate, index) => {
@@ -351,7 +351,7 @@ export function pmDelegationProblems(plan: {
 export const pmDelegationContentSchema = z
   .object({
     departments: z.array(pmPlanDepartmentSchema).max(PM_DEPARTMENTS.length),
-    tasks: z.array(pmPlanTaskSchema).min(1, 'Minimal 1 task').max(30, 'Maksimal 30 task'),
+    tasks: z.array(pmPlanTaskSchema).min(1, 'Minimal 1 tugas').max(30, 'Maksimal 30 tugas'),
     mandates: z.array(pmMandateDraftSchema).max(PM_DEPARTMENTS.length),
   })
   .superRefine((plan, ctx) => {
@@ -461,7 +461,7 @@ export type PmDecisionKind = (typeof PM_DECISION_KINDS)[number];
 export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
   charter_review: 'Review charter',
   delegation_review: 'Review rencana delegasi',
-  task_review: 'Review hasil task',
+  task_review: 'Review hasil tugas',
   report_review: 'Review laporan akhir',
 };
 export const PM_DECISION_RESOLUTIONS = ['approved', 'revised', 'cancelled'] as const;
@@ -480,7 +480,7 @@ export type PmJobKind = (typeof PM_JOB_KINDS)[number];
 export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   charter: 'Menyusun charter',
   delegation: 'Menyusun rencana delegasi',
-  task: 'Mengerjakan task',
+  task: 'Mengerjakan tugas',
   report: 'Menyusun laporan akhir',
   sync: 'Menyesuaikan instruksi AI dengan perubahan lu',
 };

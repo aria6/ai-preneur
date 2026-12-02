@@ -116,7 +116,7 @@ function OwnerTaskForm({
                 onClick={() => actions.updateOwner('cancelled', note)}
                 disabled={busy}
               >
-                Batalkan task
+                Batalkan tugas
               </Button>
             )}
             {task.status === 'cancelled' && (
@@ -171,13 +171,13 @@ export function TaskPanel({
         <div className="flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-800">
           <Spinner className="size-4" />
           {task.status === 'running'
-            ? 'AI sedang mengerjakan task ini (biasanya 2–10 menit).'
+            ? 'AI sedang mengerjakan tugas ini (biasanya 2–10 menit).'
             : 'Menunggu giliran AI.'}
         </div>
       )}
       {task.instructionStale && task.status !== 'cancelled' && (
         <Alert variant="info">
-          AI sedang menyesuaikan instruksi task ini dengan perubahan lu. Task mulai setelah itu
+          AI sedang menyesuaikan instruksi tugas ini dengan perubahan lu. Tugas mulai setelah itu
           selesai.
         </Alert>
       )}
@@ -236,7 +236,7 @@ export function TaskPanel({
         task.status !== 'cancelled' && (
           <div className="flex justify-end">
             <Button variant="dangerGhost" size="sm" onClick={actions.cancel} disabled={busy}>
-              Batalkan task
+              Batalkan tugas
             </Button>
           </div>
         )}

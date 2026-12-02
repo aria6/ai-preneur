@@ -52,7 +52,7 @@ export function PmInboxPage() {
     <>
       <PageHeader
         title="Inbox Keputusan"
-        description="Semua yang menunggu konfirmasi lu dari seluruh project: charter, rencana delegasi, hasil task, dan laporan akhir."
+        description="Semua yang menunggu konfirmasi lu dari seluruh project: charter, rencana delegasi, hasil tugas, dan laporan akhir."
       />
 
       <div

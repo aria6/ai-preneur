@@ -68,6 +68,7 @@ const HUMAN_STYLE = `Gaya bahasa untuk teks yang DIBACA OWNER (manusia, bukan si
 - Hindari istilah abstrak dan singkatan. Kalau terpaksa memakai istilah (ER, CTR, HPP, niche, benchmark), jelaskan singkat saat pertama muncul, misalnya "engagement rate (persentase penonton yang like/komentar)".
 - Setiap angka diberi konteks: dibanding apa, artinya apa. Contoh: "target margin 30% — artinya dari harga jual Rp100 ribu, untung kotornya minimal Rp30 ribu".
 - Jelaskan apa yang harus dilakukan pembaca kalau memang ada.
+- Di teks untuk owner, sebut "tugas" (bukan "task").
 - Jangan menulis seperti perintah ke mesin (contoh buruk: "Analisis benchmark ER niche ID, output tabel").`;
 
 const RULES = `Aturan umum:

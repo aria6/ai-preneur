@@ -214,7 +214,7 @@ export function createPmService(deps: {
 
   async function requireTask(tx: DatabaseExecutor, projectId: string, taskId: string) {
     const task = await createPmRepository(tx).findTaskForUpdate(taskId);
-    if (!task || task.projectId !== projectId) throw notFound('Task tidak ditemukan.');
+    if (!task || task.projectId !== projectId) throw notFound('Tugas tidak ditemukan.');
     return task;
   }
 
@@ -525,10 +525,10 @@ export function createPmService(deps: {
 
     async approveTask(auth: AuthContext, id: string, taskId: string): Promise<PmProjectDto> {
       await withProject(id, async (tx, project) => {
-        requireStatus(project, 'running', 'Menerima hasil task');
+        requireStatus(project, 'running', 'Menerima hasil tugas');
         const task = await requireTask(tx, id, taskId);
         if (task.status !== 'review')
-          throw conflict('Hasil task ini tidak sedang menunggu review.');
+          throw conflict('Hasil tugas ini tidak sedang menunggu review.');
         const txRepo = createPmRepository(tx);
         await txRepo.updateTask(taskId, { status: 'done', completedAt: new Date() });
         await txRepo.resolveDecision(taskId, 'approved', auth.user.id);
@@ -544,10 +544,10 @@ export function createPmService(deps: {
       note: string,
     ): Promise<PmProjectDto> {
       await withProject(id, async (tx, project) => {
-        requireStatus(project, 'running', 'Revisi hasil task');
+        requireStatus(project, 'running', 'Revisi hasil tugas');
         const task = await requireTask(tx, id, taskId);
         if (task.status !== 'review')
-          throw conflict('Hasil task ini tidak sedang menunggu review.');
+          throw conflict('Hasil tugas ini tidak sedang menunggu review.');
         const txRepo = createPmRepository(tx);
         await txRepo.resolveDecision(taskId, 'revised', auth.user.id);
         await txRepo.updateTask(taskId, { status: 'queued', errorMessage: null });
@@ -564,10 +564,10 @@ export function createPmService(deps: {
 
     async retryTask(auth: AuthContext, id: string, taskId: string): Promise<PmProjectDto> {
       await withProject(id, async (tx, project) => {
-        requireStatus(project, 'running', 'Mengulang task');
+        requireStatus(project, 'running', 'Mengulang tugas');
         const task = await requireTask(tx, id, taskId);
         if (task.assignee !== 'hq' || task.status !== 'failed')
-          throw conflict('Hanya task HQ yang gagal yang bisa diulang.');
+          throw conflict('Hanya tugas HQ yang gagal yang bisa diulang.');
         const txRepo = createPmRepository(tx);
         const last = await txRepo.lastTaskJob(taskId);
         await txRepo.updateTask(taskId, { status: 'queued', errorMessage: null });
@@ -584,10 +584,10 @@ export function createPmService(deps: {
 
     async cancelTask(auth: AuthContext, id: string, taskId: string): Promise<PmProjectDto> {
       const running = await withProject(id, async (tx, project) => {
-        requireStatus(project, 'running', 'Membatalkan task');
+        requireStatus(project, 'running', 'Membatalkan tugas');
         const task = await requireTask(tx, id, taskId);
         if (task.status === 'done' || task.status === 'cancelled')
-          throw conflict('Task ini sudah selesai atau dibatalkan.');
+          throw conflict('Tugas ini sudah selesai atau dibatalkan.');
         const txRepo = createPmRepository(tx);
         const job = await txRepo.cancelQueuedJobs(id, taskId);
         await txRepo.updateTask(taskId, { status: 'cancelled' });
@@ -606,10 +606,10 @@ export function createPmService(deps: {
       input: OwnerTaskInput,
     ): Promise<PmProjectDto> {
       await withProject(id, async (tx, project) => {
-        requireStatus(project, 'running', 'Mengubah task');
+        requireStatus(project, 'running', 'Mengubah tugas');
         const task = await requireTask(tx, id, taskId);
         if (task.assignee !== 'owner')
-          throw conflict('Hanya task manual yang bisa diubah di sini.');
+          throw conflict('Hanya tugas manual yang bisa diubah di sini.');
         await createPmRepository(tx).updateTask(taskId, {
           status: input.status,
           note: input.note,
@@ -627,9 +627,9 @@ export function createPmService(deps: {
         requireStatus(project, 'running', 'Menyusun laporan akhir');
         const tasks = await createPmRepository(tx).listTasks(id);
         if (tasks.some((task) => task.status === 'queued' || task.status === 'running'))
-          throw conflict('Tunggu task yang sedang dikerjakan AI selesai dulu.');
+          throw conflict('Tunggu tugas yang sedang dikerjakan AI selesai dulu.');
         if (tasks.some((task) => task.status === 'review'))
-          throw conflict('Review dulu hasil task yang masih menunggu keputusan.');
+          throw conflict('Review dulu hasil tugas yang masih menunggu keputusan.');
         const sync = await createPmRepository(tx).lastJob(id, 'sync');
         if (sync && (sync.status === 'queued' || sync.status === 'running'))
           throw conflict('Tunggu AI selesai menyesuaikan instruksi dulu.');
