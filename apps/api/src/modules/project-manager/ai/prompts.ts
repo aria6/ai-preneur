@@ -117,9 +117,10 @@ ${RULES}
 ${projectBlock(project)}
 ${revisionBlock(revision, 'charter')}
 Isi charter:
-- hypothesis: hipotesis yang diuji, HANYA jika goal berupa validasi/pembuktian (contoh: "Topik X punya demand organik di Instagram Indonesia"). Jika goal bukan validasi (misal "hitung HPP"), isi "".
-- scope: apa yang termasuk dan tidak termasuk dalam project ini (2–5 kalimat).
-- outputForm: bentuk output akhir yang akan diterima owner (contoh: "Laporan keputusan Go/Pivot/Kill dengan bukti per ukuran sukses", "Tabel HPP + harga jual usulan").
+Untuk hypothesis, scope, dan outputForm: tulis seperti menjelaskan project ini ke owner secara langsung — kalimat yang mengalir, profesional tapi tidak kaku, mudah dipahami. BUKAN daftar persyaratan teknis, bukan format "Termasuk: …; Tidak termasuk: …", tanpa poin-poin, tanpa singkatan. Tetap konkret: sebut platform, pasar/kelompok sasaran, frekuensi, durasi, dan batasan yang memang relevan.
+- hypothesis: dugaan yang mau dibuktikan, 1–2 kalimat (contoh gaya: "Kami menduga banyak orang Indonesia di Instagram penasaran dengan akuaponik rumahan, cukup banyak sampai sebagian mau membeli starter kit."). HANYA jika sasaran berupa validasi/pembuktian; jika bukan (misal "hitung HPP"), isi "".
+- scope: apa yang akan dikerjakan dan apa yang sengaja tidak dikerjakan beserta alasannya, 2–4 kalimat (contoh gaya: "Selama 28 hari kita jalankan campaign organik di Instagram, kira-kira tiga postingan per minggu, lalu kita lihat seberapa banyak penonton yang merespons lewat like, komentar, dan DM. Supaya hasilnya jujur, kita sengaja nggak pakai iklan berbayar dan belum menyentuh platform lain.").
+- outputForm: apa yang akan diterima owner di akhir project dan pertanyaan apa yang dijawabnya, 1–2 kalimat (contoh gaya: "Di akhir project lu dapat laporan singkat yang menjawab: lanjut, ubah arah, atau berhenti, lengkap dengan angka respons penonton dan dari kelompok mana minat paling besar datang.").
 - durationDays: durasi dalam hari. Pakai durasi dari owner jika ada; jika tidak, usulkan yang realistis.
 - successCriteria: ukuran keberhasilan. Pakai angka/target HANYA jika goal memang terukur; jika tidak, tulis kriteria kualitatif yang bisa dicek, atau kosongkan []. Maksimal 6. Tiap item: metric, target, howMeasured.
 - assumptions: asumsi penting (maksimal 5).
