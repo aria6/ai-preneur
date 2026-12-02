@@ -23,6 +23,8 @@ export const PERMISSIONS = {
   BANK_IDEA_VIEW: 'bank_idea.view',
   BANK_IDEA_MANAGE: 'bank_idea.manage',
   BANK_IDEA_RESEARCH: 'bank_idea.research',
+  PM_HQ_VIEW: 'pm_hq.view',
+  PM_HQ_MANAGE: 'pm_hq.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -135,6 +137,19 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     label: 'Riset ide dengan AI',
     description:
       'Merapikan ide mentah dan menjalankan riset AI (memakai kuota Claude yang terhubung di server).',
+  },
+  {
+    key: PERMISSIONS.PM_HQ_VIEW,
+    category: 'Project Manager HQ',
+    label: 'Lihat Project Manager HQ',
+    description: 'Melihat project, charter, rencana delegasi, task, laporan, dan Inbox Keputusan.',
+  },
+  {
+    key: PERMISSIONS.PM_HQ_MANAGE,
+    category: 'Project Manager HQ',
+    label: 'Kelola Project Manager HQ',
+    description:
+      'Membuat project, menyetujui/merevisi charter, rencana delegasi, hasil task, dan laporan akhir (menjalankan AI dengan kuota Claude di server).',
   },
 ];
 

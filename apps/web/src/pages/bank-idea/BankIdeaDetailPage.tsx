@@ -4,6 +4,7 @@ import {
   PERMISSIONS,
   type BankIdeaDetailResponse,
   type BankIdeaRunDto,
+  type PmProjectSummaryDto,
 } from '@ai-preneur/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -17,6 +18,8 @@ import { useAuth } from '../../hooks/use-auth';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bankIdeaService from '../../services/bank-idea.service';
+import * as pmService from '../../services/pm-hq.service';
+import { ProjectStatusBadge } from '../pm-hq/pm-ui';
 import { ActiveRunBadge, formatDuration, StageBadge } from './bank-idea-ui';
 import {
   CompetitorsPanel,
@@ -78,6 +81,10 @@ export function BankIdeaDetailPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.BANK_IDEA_MANAGE);
   const canResearch = can(PERMISSIONS.BANK_IDEA_RESEARCH);
+  const canViewPm = can(PERMISSIONS.PM_HQ_VIEW);
+  const canFollowUp = can(PERMISSIONS.PM_HQ_MANAGE);
+  /** Project Manager HQ projects that follow up this idea (null = not loaded / no access). */
+  const [projects, setProjects] = useState<PmProjectSummaryDto[] | null>(null);
 
   const [detail, setDetail] = useState<BankIdeaDetailResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -129,6 +136,18 @@ export function BankIdeaDetailPage() {
       });
     return () => controller.abort();
   }, [id]);
+
+  useEffect(() => {
+    if (!canViewPm) return;
+    const controller = new AbortController();
+    Promise.all([
+      pmService.listProjects('active', { bankIdeaId: id, signal: controller.signal }),
+      pmService.listProjects('archived', { bankIdeaId: id, signal: controller.signal }),
+    ])
+      .then(([active, archived]) => setProjects([...active, ...archived]))
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [id, canViewPm]);
 
   const activeRun = detail?.idea.activeRun ?? null;
 
@@ -291,6 +310,15 @@ export function BankIdeaDetailPage() {
               {succeeded.length > 0 ? 'Riset ulang' : 'Riset sekarang'}
             </Button>
           )}
+          {canFollowUp && !archived && (
+            <Button
+              variant="secondary"
+              onClick={() => navigate(`/pm-hq/projects/baru?bankIdeaId=${idea.id}`)}
+              disabled={busy !== null}
+            >
+              <Icon name="briefcase" className="size-4" /> Tindak lanjuti ke PM HQ
+            </Button>
+          )}
           {canManage && (
             <Button
               variant="secondary"
@@ -409,6 +437,28 @@ export function BankIdeaDetailPage() {
               ))}
             </nav>
           </Card>
+
+          {projects && projects.length > 0 && (
+            <Card className="p-5">
+              <h2 className="mb-3 font-semibold text-slate-900">Ditindaklanjuti di</h2>
+              <ul className="space-y-2">
+                {projects.map((project) => (
+                  <li key={project.id}>
+                    <Link
+                      to={`/pm-hq/projects/${project.id}`}
+                      className="block rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50"
+                    >
+                      <span className="block font-medium text-slate-800">{project.title}</span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <ProjectStatusBadge status={project.status} />
+                        {project.archivedAt && <Badge>Diarsip</Badge>}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
 
           <Card className="p-5">
             <h2 className="mb-3 font-semibold text-slate-900">Riwayat riset</h2>

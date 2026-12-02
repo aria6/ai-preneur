@@ -1,6 +1,7 @@
 import type { DatabaseClient } from '@ai-preneur/database';
 
 import type { AppConfig } from '../config/env.js';
+import type { AiSlot } from './ai/ai-slot.js';
 import type { Logger } from './logger.js';
 
 /**
@@ -19,4 +20,8 @@ export interface AppDependencies {
   socialPublisher: { wake(): void } | null;
   /** Bank Idea research worker; null when BANK_IDEA_WORKER_ENABLED=false. */
   bankIdeaWorker: { wake(): void; cancel(runId: string): boolean } | null;
+  /** The platform's single AI slot (shared by every AI worker and interactive AI request). */
+  aiSlot: AiSlot;
+  /** Project Manager HQ AI worker; null when PM_HQ_WORKER_ENABLED=false. */
+  pmHqWorker: { wake(): void; cancel(jobId: string): boolean } | null;
 }

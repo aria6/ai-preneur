@@ -9,7 +9,9 @@ export type NavIcon =
   | 'chart'
   | 'search'
   | 'settings'
-  | 'lightbulb';
+  | 'lightbulb'
+  | 'briefcase'
+  | 'inbox';
 
 export interface NavLinkItem {
   type: 'link';
@@ -18,6 +20,8 @@ export interface NavLinkItem {
   icon: NavIcon;
   /** Shown only to users holding this permission. */
   permission: Permission;
+  /** Live counter shown next to the label (see Sidebar). */
+  badge?: 'pm-inbox';
 }
 
 export interface NavGroupItem {
@@ -46,6 +50,29 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     label: 'Bank Idea',
     icon: 'lightbulb',
     permission: PERMISSIONS.BANK_IDEA_VIEW,
+  },
+  {
+    type: 'group',
+    id: 'pm-hq',
+    label: 'Project Manager HQ',
+    icon: 'briefcase',
+    children: [
+      {
+        type: 'link',
+        to: '/pm-hq/projects',
+        label: 'Projects',
+        icon: 'briefcase',
+        permission: PERMISSIONS.PM_HQ_VIEW,
+      },
+      {
+        type: 'link',
+        to: '/pm-hq/inbox',
+        label: 'Inbox Keputusan',
+        icon: 'inbox',
+        permission: PERMISSIONS.PM_HQ_VIEW,
+        badge: 'pm-inbox',
+      },
+    ],
   },
   {
     type: 'group',

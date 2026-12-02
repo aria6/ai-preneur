@@ -1,0 +1,79 @@
+/**
+ * Public API of the Project Manager HQ module: follows up a goal (from a Bank Idea or
+ * on its own) through an AI charter, an AI delegation plan (departments, tasks,
+ * mandates), HQ research tasks, owner tasks and a final report — every AI step waits
+ * for the owner's confirmation in the Inbox Keputusan. See docs/project-manager-hq.md.
+ */
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import type { Database } from '@ai-preneur/database';
+import type { Router } from 'express';
+
+import type { AiSlot } from '../../core/ai/ai-slot.js';
+import { createClaudeCliRunner } from '../../core/ai/claude-cli.runner.js';
+import type { Logger } from '../../core/logger.js';
+import { createBankIdeaLookup } from '../bank-idea/index.js';
+import { createPmAi, type PmAi } from './ai/pm-ai.js';
+import { createPmDrafts } from './pm.drafts.js';
+import { createPmRouter } from './pm.routes.js';
+import { createPmService } from './pm.service.js';
+import { createPmWorker, type PmWorker } from './pm.worker.js';
+
+/** Settings the module needs, supplied by the composition root. */
+export interface PmModuleConfig {
+  workerIntervalMs: number;
+  taskTimeoutMs: number;
+  /** Same Claude Code CLI as Bank Idea (BANK_IDEA_CLAUDE_BIN / _MODEL). */
+  claudeBin: string;
+  claudeModel: string | null;
+}
+
+interface PmDeps {
+  db: Database;
+  logger: Logger;
+  config: PmModuleConfig;
+}
+
+function createAi(deps: PmDeps): PmAi {
+  const runner = createClaudeCliRunner({
+    bin: deps.config.claudeBin,
+    model: deps.config.claudeModel,
+    // Empty folder: the CLI has nothing of the app to read or change.
+    workDir: join(tmpdir(), 'ai-preneur-pm-hq'),
+    logger: deps.logger,
+  });
+  return createPmAi({ runner, logger: deps.logger, taskTimeoutMs: deps.config.taskTimeoutMs });
+}
+
+export function createPmModuleRouter(
+  deps: PmDeps & {
+    /** The running worker, or null when PM_HQ_WORKER_ENABLED=false. */
+    worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
+    /** Shared AI slot: command drafts wait for it (with priority). */
+    slot: AiSlot;
+  },
+): Router {
+  return createPmRouter({
+    service: createPmService({
+      db: deps.db,
+      logger: deps.logger,
+      ideas: createBankIdeaLookup(deps.db),
+      worker: deps.worker,
+      drafts: createPmDrafts({ ai: createAi(deps), slot: deps.slot, logger: deps.logger }),
+    }),
+  });
+}
+
+/** Background AI job runner. Started by server.ts when PM_HQ_WORKER_ENABLED=true. */
+export function createPmHqWorker(deps: PmDeps & { slot: AiSlot }): PmWorker {
+  return createPmWorker({
+    db: deps.db,
+    logger: deps.logger,
+    ai: createAi(deps),
+    slot: deps.slot,
+    intervalMs: deps.config.workerIntervalMs,
+  });
+}
+
+export type { PmWorker as PmHqWorker } from './pm.worker.js';

@@ -1,0 +1,199 @@
+import type {
+  PmCharterContent,
+  PmDelegationContent,
+  PmDraftResult,
+  PmIdeaSnapshot,
+  PmReportContent,
+  PmSource,
+} from '@ai-preneur/shared';
+
+import { AiError, type LlmRunner, type LlmRunOptions } from '../../../core/ai/llm-runner.js';
+import type { Logger } from '../../../core/logger.js';
+import {
+  OutputError,
+  parseCharter,
+  parseDelegation,
+  parseDraft,
+  parseReport,
+  parseSync,
+  parseTaskResult,
+} from './output.js';
+import {
+  charterPrompt,
+  delegationPrompt,
+  draftPrompt,
+  repairPrompt,
+  reportPrompt,
+  syncPrompt,
+  taskPrompt,
+  type ProjectContext,
+  type ReportPromptInput,
+  type Revision,
+  type SyncItem,
+  type TaskPromptInput,
+} from './prompts.js';
+
+const REPAIR_TIMEOUT_MS = 3 * 60_000;
+const REPAIR_INPUT_MAX = 40_000;
+const PLAN_TIMEOUT_MS = 6 * 60_000;
+const REPORT_TIMEOUT_MS = 8 * 60_000;
+
+type Meta = Record<string, unknown>;
+
+export interface PmAi {
+  /** Command → title, goal, objective, duration. Quick, no tools. */
+  draft(command: string, idea: PmIdeaSnapshot | null, signal: AbortSignal): Promise<PmDraftResult>;
+  charter(
+    project: ProjectContext,
+    revision: Revision<PmCharterContent> | null,
+    signal: AbortSignal,
+  ): Promise<{ content: PmCharterContent; meta: Meta }>;
+  delegation(
+    project: ProjectContext,
+    charter: PmCharterContent,
+    revision: Revision<PmDelegationContent> | null,
+    signal: AbortSignal,
+  ): Promise<{ content: PmDelegationContent; meta: Meta }>;
+  task(
+    input: TaskPromptInput,
+    signal: AbortSignal,
+  ): Promise<{ result: { summary: string; content: string; sources: PmSource[] }; meta: Meta }>;
+  report(
+    input: ReportPromptInput,
+    signal: AbortSignal,
+  ): Promise<{ content: PmReportContent; meta: Meta }>;
+  /** Rewrites the AI instructions of items the owner edited. key → instruction. */
+  sync(
+    project: ProjectContext,
+    charter: PmCharterContent | null,
+    items: SyncItem[],
+    signal: AbortSignal,
+  ): Promise<{ instructions: Map<string, string>; meta: Meta }>;
+}
+
+function todayInJakarta(): string {
+  return new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'long',
+    timeZone: 'Asia/Jakarta',
+  }).format(new Date());
+}
+
+const DRAFT_TIMEOUT_MS = 3 * 60_000;
+
+const SHAPES = {
+  sync: '{ "items": [{ "key": "T1", "instruction": "" }] }',
+  draft: '{ "title": "", "goal": "", "objective": "", "durationDays": null, "notes": [""] }',
+  charter:
+    '{ "hypothesis": "", "scope": "", "outputForm": "", "durationDays": 28, "successCriteria": [{ "metric": "", "target": "", "howMeasured": "" }], "assumptions": [""] }',
+  delegation:
+    '{ "departments": [{ "key": "", "reason": "" }], "tasks": [{ "ref": "T1", "title": "", "summary": "", "why": "", "outcome": "", "ownerSteps": [], "description": "", "assignee": "hq", "department": null, "dependsOn": [], "dueDay": null }], "mandates": [{ "department": "", "summary": "", "scope": "", "deliverables": [""], "successCriteria": [""], "deadlineDay": null }] }',
+  task: '{ "summary": "", "content": "Markdown", "sources": [{ "title": "", "url": "" }] }',
+  report:
+    '{ "verdict": null, "answer": "", "criteria": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "content": "Markdown", "nextSteps": [""] }',
+} as const;
+
+export function createPmAi(deps: {
+  runner: LlmRunner;
+  logger: Logger;
+  /** Upper bound for web-research jobs (charter, HQ tasks). */
+  taskTimeoutMs: number;
+}): PmAi {
+  const { runner, logger, taskTimeoutMs } = deps;
+
+  /** Runs a prompt and parses it; one cheap repair pass (no tools) if the JSON is unusable. */
+  async function runParsed<T>(
+    kind: keyof typeof SHAPES,
+    prompt: string,
+    options: LlmRunOptions,
+    parse: (text: string) => T,
+  ): Promise<{ value: T; meta: Meta }> {
+    const started = Date.now();
+    const first = await runner.run(prompt, options);
+    try {
+      return { value: parse(first.text), meta: { ...first.meta, repaired: false } };
+    } catch (error) {
+      if (!(error instanceof OutputError)) throw error;
+      logger.warn('PM HQ AI output invalid, asking for a repair', { kind, problem: error.message });
+      const remaining = Math.max(60_000, options.timeoutMs - (Date.now() - started));
+      const fixed = await runner.run(
+        repairPrompt(first.text.slice(0, REPAIR_INPUT_MAX), error.message, SHAPES[kind]),
+        {
+          tools: 'none',
+          timeoutMs: Math.min(REPAIR_TIMEOUT_MS, remaining),
+          maxTurns: 3,
+          ...(options.signal ? { signal: options.signal } : {}),
+        },
+      );
+      try {
+        return { value: parse(fixed.text), meta: { ...first.meta, repaired: true } };
+      } catch (again) {
+        if (again instanceof OutputError)
+          throw new AiError(`Jawaban AI tidak bisa dibaca (${again.message}). Coba lagi.`);
+        throw again;
+      }
+    }
+  }
+
+  return {
+    async draft(command, idea, signal) {
+      const { value } = await runParsed(
+        'draft',
+        draftPrompt(command, idea, todayInJakarta()),
+        { tools: 'none', timeoutMs: DRAFT_TIMEOUT_MS, maxTurns: 3, signal },
+        parseDraft,
+      );
+      return value;
+    },
+
+    async charter(project, revision, signal) {
+      const { value, meta } = await runParsed(
+        'charter',
+        charterPrompt(project, revision, todayInJakarta()),
+        { tools: 'web', timeoutMs: Math.min(taskTimeoutMs, 10 * 60_000), maxTurns: 15, signal },
+        parseCharter,
+      );
+      return { content: value, meta };
+    },
+
+    async delegation(project, charter, revision, signal) {
+      const { value, meta } = await runParsed(
+        'delegation',
+        delegationPrompt(project, charter, revision, todayInJakarta()),
+        { tools: 'none', timeoutMs: PLAN_TIMEOUT_MS, maxTurns: 3, signal },
+        parseDelegation,
+      );
+      return { content: value, meta };
+    },
+
+    async task(input, signal) {
+      const { value, meta } = await runParsed(
+        'task',
+        taskPrompt(input, todayInJakarta()),
+        { tools: 'web', timeoutMs: taskTimeoutMs, maxTurns: 40, signal },
+        parseTaskResult,
+      );
+      return { result: value, meta };
+    },
+
+    async sync(project, charter, items, signal) {
+      const keys = items.map((item) => item.key);
+      const { value, meta } = await runParsed(
+        'sync',
+        syncPrompt(project, charter, items, todayInJakarta()),
+        { tools: 'none', timeoutMs: PLAN_TIMEOUT_MS, maxTurns: 3, signal },
+        (text) => parseSync(text, keys),
+      );
+      return { instructions: value, meta };
+    },
+
+    async report(input, signal) {
+      const { value, meta } = await runParsed(
+        'report',
+        reportPrompt(input, todayInJakarta()),
+        { tools: 'none', timeoutMs: REPORT_TIMEOUT_MS, maxTurns: 3, signal },
+        parseReport,
+      );
+      return { content: value, meta };
+    },
+  };
+}

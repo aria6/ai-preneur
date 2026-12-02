@@ -61,6 +61,11 @@ const envSchema = z.object({
   BANK_IDEA_CLAUDE_MODEL: z.string().trim().optional(),
   /** A research is stopped (and marked failed) after this long. */
   BANK_IDEA_RESEARCH_TIMEOUT_MINUTES: z.coerce.number().int().min(2).max(60).default(15),
+  /** Runs queued Project Manager HQ AI jobs (charter, delegation, HQ tasks, final report). */
+  PM_HQ_WORKER_ENABLED: booleanString.default(true),
+  PM_HQ_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(2).max(600).default(10),
+  /** An HQ research task is stopped (and marked failed) after this long. Uses the BANK_IDEA_CLAUDE_* CLI settings. */
+  PM_HQ_TASK_TIMEOUT_MINUTES: z.coerce.number().int().min(2).max(60).default(15),
 });
 
 export interface AuthConfig {
@@ -85,6 +90,13 @@ export interface AppConfig {
   auth: AuthConfig;
   social: SocialConfig;
   bankIdea: BankIdeaConfig;
+  pmHq: PmHqConfig;
+}
+
+export interface PmHqConfig {
+  workerEnabled: boolean;
+  workerIntervalMs: number;
+  taskTimeoutMs: number;
 }
 
 export interface BankIdeaConfig {
@@ -176,6 +188,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       claudeBin: env.BANK_IDEA_CLAUDE_BIN,
       claudeModel: env.BANK_IDEA_CLAUDE_MODEL || null,
       researchTimeoutMs: env.BANK_IDEA_RESEARCH_TIMEOUT_MINUTES * 60_000,
+    },
+    pmHq: {
+      workerEnabled: env.PM_HQ_WORKER_ENABLED,
+      workerIntervalMs: env.PM_HQ_WORKER_INTERVAL_SECONDS * 1000,
+      taskTimeoutMs: env.PM_HQ_TASK_TIMEOUT_MINUTES * 60_000,
     },
   });
 }

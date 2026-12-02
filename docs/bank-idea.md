@@ -72,7 +72,7 @@ perhitungan dilakukan backend** (`domain/scoring.ts`), jadi deterministik.
 
 ## AI provider: Claude Code CLI
 
-`ai/claude-cli.runner.ts` menjalankan:
+`apps/api/src/core/ai/claude-cli.runner.ts` (dipakai bersama Project Manager HQ) menjalankan:
 
 ```text
 claude -p "<prompt>" --output-format json --max-turns N [--allowedTools=WebSearch,WebFetch] [--model X]

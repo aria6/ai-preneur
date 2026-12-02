@@ -17,52 +17,23 @@ import {
 } from '@ai-preneur/shared';
 import { z } from 'zod';
 
+import { extractJson, OutputError, safeUrl } from '../../../core/ai/json-output.js';
+
+export { extractJson, OutputError, safeUrl };
+
 /**
  * Turning the AI's text into trusted data: extract the JSON, validate it leniently,
  * then normalize (clamp scores, keep only http(s) links, cut long text). Anything
  * that cannot be trusted fails with OutputError so the caller can ask for a repair.
  */
-export class OutputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'OutputError';
-  }
-}
-
 const MAX_REASON = 1_500;
 const MAX_SOURCES = 6;
 const MAX_COMPETITORS = 8;
 const MAX_LIST_ITEMS = 5;
 const MAX_ITEM = 500;
 
-/** The first JSON object in the text: a ```json fence, else first `{` to last `}`. */
-export function extractJson(text: string): unknown {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
-  const candidate = fenced?.[1] ?? text;
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new OutputError('tidak ada objek JSON');
-  try {
-    return JSON.parse(candidate.slice(start, end + 1));
-  } catch (error) {
-    throw new OutputError(`JSON tidak valid (${(error as Error).message})`);
-  }
-}
-
 const cut = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.replace(/\s+\n/g, '\n').trim().slice(0, max) : '';
-
-/** Only absolute http(s) URLs are kept — they are rendered as links in the browser. */
-export function safeUrl(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  try {
-    const url = new URL(value.trim());
-    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
-    return url.toString().slice(0, 1_000);
-  } catch {
-    return null;
-  }
-}
 
 // ---- Structure ("Rapikan dengan AI") -------------------------------------------------
 

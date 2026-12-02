@@ -2,8 +2,10 @@ import { createDatabaseClient } from '@ai-preneur/database';
 
 import { createApp } from './app.js';
 import { loadConfig, loadEnvFile } from './config/env.js';
+import { createAiSlot } from './core/ai/ai-slot.js';
 import { createLogger } from './core/logger.js';
 import { createBankIdeaWorker } from './modules/bank-idea/index.js';
+import { createPmHqWorker } from './modules/project-manager/index.js';
 import { createSocialPublisherWorker } from './modules/social-media/index.js';
 
 /**
@@ -26,9 +28,27 @@ const publisherWorker = config.social.publisherEnabled
   ? createSocialPublisherWorker({ db: database.db, logger, config: config.social })
   : null;
 
+// One Claude account and quota: Bank Idea and PM HQ AI jobs never run at the same time.
+const aiSlot = createAiSlot();
+
 // Bank Idea researches (Claude CLI, one at a time). On by default: BANK_IDEA_WORKER_ENABLED.
 const bankIdeaWorker = config.bankIdea.workerEnabled
-  ? createBankIdeaWorker({ db: database.db, logger, config: config.bankIdea })
+  ? createBankIdeaWorker({ db: database.db, logger, config: config.bankIdea, slot: aiSlot })
+  : null;
+
+// Project Manager HQ AI jobs (same Claude CLI). On by default: PM_HQ_WORKER_ENABLED.
+const pmHqWorker = config.pmHq.workerEnabled
+  ? createPmHqWorker({
+      db: database.db,
+      logger,
+      config: {
+        workerIntervalMs: config.pmHq.workerIntervalMs,
+        taskTimeoutMs: config.pmHq.taskTimeoutMs,
+        claudeBin: config.bankIdea.claudeBin,
+        claudeModel: config.bankIdea.claudeModel,
+      },
+      slot: aiSlot,
+    })
   : null;
 
 const app = createApp({
@@ -37,9 +57,12 @@ const app = createApp({
   database,
   socialPublisher: publisherWorker,
   bankIdeaWorker,
+  pmHqWorker,
+  aiSlot,
 });
 publisherWorker?.start();
 bankIdeaWorker?.start();
+pmHqWorker?.start();
 
 const server = app.listen(config.server.port, config.server.host, (error?: Error) => {
   if (error) {
@@ -71,6 +94,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
     });
     await publisherWorker?.stop();
     await bankIdeaWorker?.stop();
+    await pmHqWorker?.stop();
     await database.close();
     logger.info('Shutdown complete');
     process.exit(exitCode);
