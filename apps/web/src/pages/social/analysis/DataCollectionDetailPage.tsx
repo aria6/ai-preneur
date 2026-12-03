@@ -1,14 +1,13 @@
-import { SOCIAL_PLATFORM_LABELS, type AnalysisIdeaDto } from '@ai-preneur/shared';
+import type { AnalysisAccountDto } from '@ai-preneur/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { Alert, EmptyState } from '../../../components/ui/feedback';
+import { Alert } from '../../../components/ui/feedback';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
 import { errorMessage } from '../../../lib/errors';
 import * as analysisService from '../../../services/social-analysis.service';
-import { IdeaDetailHeader } from '../components/IdeaDetailHeader';
-import { usePlatformParam } from '../components/PlatformTabs';
+import { AccountDetailHeader } from '../accounts/AccountDetailHeader';
 import { InstagramCollectionPanel } from './InstagramCollectionPanel';
 
 const BackLink = () => (
@@ -20,24 +19,24 @@ const BackLink = () => (
   </Link>
 );
 
+/** Comments and DMs collected from one account (Akun Sosial Media). */
 export function DataCollectionDetailPage() {
   const { id = '' } = useParams();
-  const [platform, selectPlatform] = usePlatformParam();
-  const [idea, setIdea] = useState<AnalysisIdeaDto | null>(null);
+  const [account, setAccount] = useState<AnalysisAccountDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .getAnalysisIdea(id, controller.signal)
-      .then(setIdea)
+      .getAnalysisAccount(id, controller.signal)
+      .then(setAccount)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setLoadError(errorMessage(error));
       });
     return () => controller.abort();
   }, [id]);
 
-  if (loadError && !idea) {
+  if (loadError && !account) {
     return (
       <div className="space-y-4">
         <BackLink />
@@ -45,39 +44,21 @@ export function DataCollectionDetailPage() {
       </div>
     );
   }
-
-  if (!idea) {
+  if (!account) {
     return (
       <div className="flex justify-center py-16 text-slate-400">
         <Spinner className="size-7" />
       </div>
     );
   }
-
   return (
     <>
-      <IdeaDetailHeader
+      <AccountDetailHeader
         backTo="/social/analysis/collection"
         backLabel="Data Collection AIgent"
-        idea={idea}
-        platform={platform}
-        onPlatformChange={selectPlatform}
+        account={account}
       />
-
-      <div role="tabpanel">
-        {platform === 'instagram' ? (
-          <InstagramCollectionPanel
-            ideaId={idea.id}
-            account={idea.accounts.find((account) => account.platform === 'instagram')}
-          />
-        ) : (
-          <EmptyState
-            icon="search"
-            title={`${SOCIAL_PLATFORM_LABELS[platform]} segera hadir`}
-            description="Komentar dan DM platform ini bisa dikumpulkan setelah koneksi akunnya didukung."
-          />
-        )}
-      </div>
+      <InstagramCollectionPanel accountId={account.id} account={account} />
     </>
   );
 }

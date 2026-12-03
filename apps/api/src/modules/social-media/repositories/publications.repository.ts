@@ -39,8 +39,8 @@ export interface PublishedItemRef {
 export function createPublicationsRepository(db: DatabaseExecutor) {
   return {
     /** Queue rows of an idea published as these platform media IDs (Performance AIgent). */
+    /** Publisher rows behind these posts (media ids are unique per platform). */
     async findPublishedByMediaIds(
-      batchId: string,
       platform: Platform,
       mediaIds: readonly string[],
     ): Promise<PublishedItemRef[]> {
@@ -56,7 +56,6 @@ export function createPublicationsRepository(db: DatabaseExecutor) {
         .innerJoin(smQueueItems, eq(smPublications.itemId, smQueueItems.id))
         .where(
           and(
-            eq(smQueueItems.batchId, batchId),
             eq(smPublications.platform, platform),
             inArray(smPublications.externalMediaId, [...mediaIds]),
           ),

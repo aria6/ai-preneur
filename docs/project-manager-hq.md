@@ -46,18 +46,21 @@ Departemen media sosial PM HQ. Menu: **Social Media AIgency → Social Media Man
 Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/social` · Kontrak:
 `packages/shared/src/schemas/pm-social.ts` · Tabel: `pm_sm_campaigns`, `pm_sm_contents`.
 
-1. **Mulai campaign** (owner): pilih akun Instagram (= ide Publisher yang akun IG-nya terhubung; satu akun
-   hanya satu campaign aktif — dijaga unique index), bahasa konten (Indonesia/Inggris), hari pertama
-   (paling cepat besok, saran ±1 minggu). Mandat → `in_progress`.
+1. **Mulai campaign** (owner): bahasa konten (Indonesia/Inggris), hari pertama (paling cepat besok,
+   saran ±1 minggu), dan **akun Instagram opsional** (dari Akun Sosial Media; bisa ditambah langsung di
+   situ). Akun yang dipilih direservasi (`sm_account_holds`): satu akun hanya untuk satu campaign/jadwal
+   Publisher aktif. Mandat → `in_progress`.
 2. **Riset + Strategi & Kalender** (AI, job `sm_strategy`, web search, membaca ±12 postingan terbaru akun
-   langsung dari Instagram): arah, target penonton, temuan riset, pilar, ritme, ukuran sukses, dan kalender
+   langsung dari Instagram bila akun sudah dipilih): arah, target penonton, temuan riset, pilar, ritme, ukuran sukses, dan kalender
    lengkap (topik setiap konten: hari, jam WIB, pilar, gaya video `poin`/`daftar`/`kutipan`, brief untuk
    Creator). Disimpan sebagai `pm_documents` kind `sm_strategy` → Inbox (`sm_strategy_review`).
 3. ✅ **Approval awal** owner: Setujui / Ubah lalu setujui (hanya teks owner, jadwal, pilar, gaya video;
    konten yang diubah/ditambah ditandai `owner_edited` — topik owner jadi pegangan utama Creator) / Minta
    revisi. Saat disetujui: `pm_sm_contents` dibuat (jadwal dihitung dari hari pertama, WIB); konten yang
-   jadwalnya < 1 jam lagi ditolak. Campaign → `running`.
-4. Batalkan campaign (atau batalkan project) → akun dilepas, mandat kembali `awaiting_department`.
+   jadwalnya < 1 jam lagi ditolak. Campaign → `running`, atau **`waiting_account`** bila akun belum
+   dipilih: produksi menunggu; saat akun dipasang owner bisa memilih hari pertama baru dan seluruh
+   kalender ikut bergeser. Akun juga bisa dipilih/diganti kapan saja selama campaign aktif.
+4. Batalkan campaign (atau batalkan/hapus project) → akun dilepas, mandat kembali `awaiting_department`.
 
 Berikutnya (fase 2A): template video + render worker + TTS, produksi mingguan oleh Creator, review sebelum
 tayang (pengingat H-3, batas 30 menit), Publisher, evaluasi mingguan, laporan ke HQ, Sistem → Penyimpanan
@@ -106,5 +109,5 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 
 ## Setup
 
-`pnpm db:migrate` (migrasi `0013`–`0017`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
+`pnpm db:migrate` (migrasi `0013`–`0018`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
 mendapatkannya).

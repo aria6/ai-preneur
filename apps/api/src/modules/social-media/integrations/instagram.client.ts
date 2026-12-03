@@ -88,7 +88,7 @@ function toApiError(status: number, body: unknown, action: string): InstagramApi
   const error = parsed.success ? parsed.data.error : undefined;
   if (error?.code === 190 || status === 401) {
     return new InstagramApiError(
-      'Access token Instagram tidak valid atau sudah kedaluwarsa. Hubungkan ulang akun Instagram untuk ide ini.',
+      'Access token Instagram tidak valid atau sudah kedaluwarsa. Perbarui token akunnya di menu Akun Sosial Media.',
       { tokenInvalid: true },
     );
   }

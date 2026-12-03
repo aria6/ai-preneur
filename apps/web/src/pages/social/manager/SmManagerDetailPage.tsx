@@ -3,7 +3,6 @@ import {
   PM_JOB_KIND_LABELS,
   SM_LANGUAGE_LABELS,
   SM_LANGUAGES,
-  type SmAccountOptionDto,
   type SmLanguage,
   type SmMandateDetailResponse,
 } from '@ai-preneur/shared';
@@ -19,7 +18,6 @@ import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
 import { notifyPmHqChanged } from '../../../hooks/use-pm-inbox-count';
 import { errorMessage } from '../../../lib/errors';
-import { formatDateTime } from '../../../lib/format';
 import * as smService from '../../../services/pm-social.service';
 import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
@@ -31,6 +29,7 @@ import {
   templateLabel,
   tomorrowWib,
 } from './sm-ui';
+import { AccountPicker } from '../accounts/AccountPicker';
 import { StrategyPanel } from './strategy-panel';
 
 const POLL_MS = 5_000;
@@ -44,122 +43,130 @@ const BackLink = () => (
   </Link>
 );
 
-function accountLabel(account: SmAccountOptionDto): string {
-  const name = account.username ? `@${account.username}` : 'Akun tanpa nama';
-  const note = account.lockedBy
-    ? ` — dipakai campaign "${account.lockedBy.projectTitle}"${account.lockedBy.until ? ` s.d. ${formatDateTime(account.lockedBy.until)}` : ''}`
-    : account.accountStatus !== 'connected'
-      ? ' — perlu dihubungkan ulang'
-      : '';
-  return `${name} (Ide #${account.ideaNumber} ${account.title})${note}`;
-}
-
-const usable = (account: SmAccountOptionDto) =>
-  !account.lockedBy && account.accountStatus === 'connected';
-
-/** Step 1 of a campaign: account, content language and start date. */
+/** Step 1 of a campaign: content language, start date and (optionally) the account. */
 function StartForm({
+  projectId,
   busy,
   onStart,
 }: {
+  projectId: string;
   busy: boolean;
-  onStart: (input: { publisherBatchId: string; language: SmLanguage; startDate: string }) => void;
+  onStart: (input: { accountId: string | null; language: SmLanguage; startDate: string }) => void;
 }) {
-  const [accounts, setAccounts] = useState<SmAccountOptionDto[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [batchId, setBatchId] = useState('');
+  const [accountId, setAccountId] = useState('');
   const [language, setLanguage] = useState<SmLanguage>('id');
   const [startDate, setStartDate] = useState(nextWeekWib);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    smService
-      .listAccounts(controller.signal)
-      .then((items) => setAccounts(items.filter((item) => !item.archived)))
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setLoadError(errorMessage(error));
-      });
-    return () => controller.abort();
-  }, []);
+  const load = useCallback(
+    (signal: AbortSignal) => smService.listAccounts(projectId, signal),
+    [projectId],
+  );
 
   return (
     <Card className="space-y-4 p-5">
       <div>
         <h2 className="font-semibold text-slate-900">Mulai campaign</h2>
         <p className="text-sm text-slate-600">
-          Pilih akun Instagram yang dipakai, bahasa kontennya, dan hari pertama campaign. Setelah
-          itu AI meriset lalu menyusun strategi dan kalender konten untuk anda setujui.
+          Pilih bahasa konten dan hari pertama campaign. AI lalu meriset dan menyusun strategi serta
+          kalender konten untuk anda setujui. Akun Instagram boleh dipilih nanti, tapi produksi baru
+          berjalan setelah akunnya dipasang.
         </p>
       </div>
-      {loadError && <Alert>{loadError}</Alert>}
-      {!accounts && !loadError && <Spinner className="size-5 text-slate-400" />}
-      {accounts && (
-        <>
-          {accounts.length === 0 ? (
-            <Alert variant="info">
-              Belum ada akun Instagram yang terhubung. Buat ide di{' '}
-              <Link to="/social/publisher" className="font-medium underline">
-                Publisher AIgent
-              </Link>{' '}
-              lalu hubungkan akun Instagram-nya, kemudian kembali ke sini.
-            </Alert>
-          ) : (
-            <SelectField
-              label="Akun Instagram"
-              value={batchId}
-              onChange={(e) => setBatchId(e.target.value)}
-              hint={
-                <>
-                  Satu akun hanya untuk satu campaign aktif. Akun baru? Hubungkan dulu lewat ide di{' '}
-                  <Link to="/social/publisher" className="underline">
-                    Publisher AIgent
-                  </Link>
-                  .
-                </>
-              }
-            >
-              <option value="">Pilih akun…</option>
-              {accounts.map((account) => (
-                <option key={account.batchId} value={account.batchId} disabled={!usable(account)}>
-                  {accountLabel(account)}
-                </option>
-              ))}
-            </SelectField>
-          )}
-          <div className="grid gap-3 sm:grid-cols-2">
-            <SelectField
-              label="Bahasa konten"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as SmLanguage)}
-              hint="Bahasa naskah, teks di layar, caption, dan suara narasi."
-            >
-              {SM_LANGUAGES.map((key) => (
-                <option key={key} value={key}>
-                  {SM_LANGUAGE_LABELS[key]}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              label="Hari pertama campaign"
-              type="date"
-              min={tomorrowWib()}
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              hint="Disarankan ±1 minggu lagi, supaya konten minggu pertama sempat diproduksi dan direview."
-            />
-          </div>
-          <div className="flex justify-end">
-            <Button
-              onClick={() => onStart({ publisherBatchId: batchId, language, startDate })}
-              disabled={!batchId || !startDate}
-              loading={busy}
-            >
-              <Icon name="sparkles" className="size-4" /> Mulai & susun strategi
-            </Button>
-          </div>
-        </>
-      )}
+      <AccountPicker
+        load={load}
+        value={accountId}
+        onChange={setAccountId}
+        blockBusy
+        label="Akun Instagram (opsional)"
+        placeholder="Pilih nanti"
+        hint="Satu akun hanya bisa dipakai satu campaign atau jadwal Publisher yang aktif."
+      />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <SelectField
+          label="Bahasa konten"
+          value={language}
+          onChange={(e) => setLanguage(e.target.value as SmLanguage)}
+          hint="Bahasa naskah, teks di layar, caption, dan suara narasi."
+        >
+          {SM_LANGUAGES.map((key) => (
+            <option key={key} value={key}>
+              {SM_LANGUAGE_LABELS[key]}
+            </option>
+          ))}
+        </SelectField>
+        <TextField
+          label="Hari pertama campaign"
+          type="date"
+          min={tomorrowWib()}
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+          hint="Disarankan ±1 minggu lagi, supaya konten minggu pertama sempat diproduksi dan direview."
+        />
+      </div>
+      <div className="flex justify-end">
+        <Button
+          onClick={() => onStart({ accountId: accountId || null, language, startDate })}
+          disabled={!startDate}
+          loading={busy}
+        >
+          <Icon name="sparkles" className="size-4" /> Mulai & susun strategi
+        </Button>
+      </div>
     </Card>
+  );
+}
+
+/** Attach or change the campaign's account; with a calendar, optionally move day 1. */
+function AccountForm({
+  projectId,
+  currentAccountId,
+  currentStart,
+  withDate,
+  busy,
+  submitLabel,
+  onSubmit,
+}: {
+  projectId: string;
+  currentAccountId: string | null;
+  currentStart: string;
+  withDate: boolean;
+  busy: boolean;
+  submitLabel: string;
+  onSubmit: (input: { accountId: string; startDate?: string }) => void;
+}) {
+  const [accountId, setAccountId] = useState(currentAccountId ?? '');
+  const [startDate, setStartDate] = useState(currentStart);
+  const load = useCallback(
+    (signal: AbortSignal) => smService.listAccounts(projectId, signal),
+    [projectId],
+  );
+  return (
+    <div className="space-y-3">
+      <AccountPicker load={load} value={accountId} onChange={setAccountId} blockBusy />
+      {withDate && (
+        <TextField
+          label="Hari pertama campaign"
+          type="date"
+          min={tomorrowWib()}
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+          hint={`Sekarang ${formatDay(currentStart)}. Mengubahnya menggeser seluruh kalender konten.`}
+        />
+      )}
+      <div className="flex justify-end">
+        <Button
+          onClick={() =>
+            onSubmit({
+              accountId,
+              ...(withDate && startDate !== currentStart ? { startDate } : {}),
+            })
+          }
+          disabled={!accountId}
+          loading={busy}
+        >
+          {submitLabel}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -176,6 +183,7 @@ export function SmManagerDetailPage() {
   const [strategyOpen, setStrategyOpen] = useState(() => searchParams.get('buka') === 'strategi');
   const [mandateOpen, setMandateOpen] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   // The Inbox link is used once; drop it so a refresh does not reopen it.
   useEffect(() => {
@@ -259,7 +267,8 @@ export function SmManagerDetailPage() {
   const approved = strategies.find((s) => s.status === 'approved');
   const projectRunning = project.status === 'running';
   const active =
-    open !== null && ['strategy_drafting', 'strategy_review', 'running'].includes(open.status);
+    open !== null &&
+    ['strategy_drafting', 'strategy_review', 'waiting_account', 'running'].includes(open.status);
   const planned = contents.filter((item) => item.status === 'planned');
 
   const step = (() => {
@@ -279,6 +288,7 @@ export function SmManagerDetailPage() {
           )}
           {canManage ? (
             <StartForm
+              projectId={projectId}
               busy={busy === 'start'}
               onStart={(input) =>
                 void act('start', () => smService.startCampaign(projectId, input))
@@ -341,6 +351,33 @@ export function SmManagerDetailPage() {
           </Button>
         </Card>
       );
+    if (open.status === 'waiting_account')
+      return (
+        <Card className="space-y-3 border-amber-200 bg-amber-50 p-4">
+          <div>
+            <p className="text-sm font-semibold text-amber-900">
+              Strategi disetujui · menunggu akun Instagram
+            </p>
+            <p className="text-xs text-amber-800">
+              {planned.length} konten sudah terjadwal di kalender. Pilih akun dan pastikan hari
+              pertama campaign masih ke depan; produksi berjalan setelah akun dipasang.
+            </p>
+          </div>
+          {canManage && (
+            <AccountForm
+              projectId={projectId}
+              currentAccountId={null}
+              currentStart={open.startDate}
+              withDate
+              busy={busy === 'account'}
+              submitLabel="Pasang akun & jalankan"
+              onSubmit={(input) =>
+                void act('account', () => smService.attachAccount(projectId, input))
+              }
+            />
+          )}
+        </Card>
+      );
     if (open.status === 'running')
       return (
         <Card className="space-y-3 p-4">
@@ -377,7 +414,18 @@ export function SmManagerDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{project.goal}</p>
           {open && (
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
-              <span>Akun: {open.accountUsername ? `@${open.accountUsername}` : '—'}</span>
+              <span>
+                Akun: {open.accountUsername ? `@${open.accountUsername}` : 'belum dipilih'}
+                {canManage && active && open.status !== 'waiting_account' && (
+                  <button
+                    type="button"
+                    className="ml-1 font-medium text-primary-700 hover:underline"
+                    onClick={() => setAccountOpen(true)}
+                  >
+                    {open.accountId ? 'Ganti' : 'Pilih'}
+                  </button>
+                )}
+              </span>
               <span>Bahasa: {SM_LANGUAGE_LABELS[open.language]}</span>
               <span>Mulai: {formatDay(open.startDate)}</span>
             </p>
@@ -460,7 +508,37 @@ export function SmManagerDetailPage() {
         {actionError && <Alert className="mt-3">{actionError}</Alert>}
       </Modal>
 
-      <Modal open={mandateOpen} onClose={() => setMandateOpen(false)} title="Mandat dari HQ">
+      <Modal
+        open={accountOpen && open !== null}
+        onClose={() => setAccountOpen(false)}
+        title={open?.accountId ? 'Ganti akun Instagram' : 'Pilih akun Instagram'}
+        size="lg"
+        busy={busy === 'account'}
+      >
+        {open && (
+          <AccountForm
+            projectId={projectId}
+            currentAccountId={open.accountId}
+            currentStart={open.startDate}
+            withDate={open.status === 'running'}
+            busy={busy === 'account'}
+            submitLabel="Simpan akun"
+            onSubmit={(input) =>
+              void act('account', () => smService.attachAccount(projectId, input)).then(
+                (ok) => ok && setAccountOpen(false),
+              )
+            }
+          />
+        )}
+        {actionError && <Alert className="mt-3">{actionError}</Alert>}
+      </Modal>
+
+      <Modal
+        open={mandateOpen}
+        onClose={() => setMandateOpen(false)}
+        title="Mandat dari HQ"
+        size="lg"
+      >
         <MandateCard mandate={mandate} />
       </Modal>
 

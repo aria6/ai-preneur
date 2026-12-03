@@ -1,24 +1,36 @@
 import {
   AVAILABLE_SOCIAL_PLATFORMS,
-  connectInstagramRequestSchema,
   SOCIAL_PLATFORM_LABELS,
   SOCIAL_PLATFORMS,
   type BatchDetailDto,
-  type InstagramAccountOption,
   type SocialAccountDto,
   type SocialPlatform,
 } from '@ai-preneur/shared';
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '../../../components/ui/Button';
-import { PasswordField, SelectField } from '../../../components/ui/fields';
 import { Alert, Badge, Card } from '../../../components/ui/feedback';
 import { ConfirmDialog } from '../../../components/ui/Modal';
+import { Spinner } from '../../../components/ui/Spinner';
 import { cn } from '../../../lib/cn';
-import { apiFieldErrors, errorMessage, zodFieldErrors } from '../../../lib/errors';
+import { apiFieldErrors, errorMessage } from '../../../lib/errors';
+import * as accountsService from '../../../services/social-accounts.service';
 import * as socialService from '../../../services/social.service';
+import { AccountPicker, type AccountChoice } from '../accounts/AccountPicker';
 import { PLATFORM_SHORT } from './PlatformChip';
 
+const loadChoices = async (signal: AbortSignal): Promise<AccountChoice[]> =>
+  (await accountsService.listAccounts(signal))
+    .filter((account) => account.platform === 'instagram')
+    .map((account) => ({
+      id: account.id,
+      username: account.username,
+      status: account.status,
+      busyReason: account.usage.busyReason,
+    }));
+
+/** The idea's Instagram account: chosen from Akun Sosial Media (or added there). */
 function InstagramAccountPanel({
   batch,
   account,
@@ -32,193 +44,113 @@ function InstagramAccountPanel({
   onChange: (batch: BatchDetailDto) => void;
   onNotice: (message: string) => void;
 }) {
-  const [token, setToken] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const [disconnecting, setDisconnecting] = useState(false);
-  /** Accounts of a token that reaches several (business portfolio); null = not tested yet. */
-  const [options, setOptions] = useState<InstagramAccountOption[] | null>(null);
-  const [selectedId, setSelectedId] = useState('');
+  const [confirmUnlink, setConfirmUnlink] = useState(false);
 
-  const changeToken = (value: string) => {
-    setToken(value);
-    setOptions(null);
-    setSelectedId('');
-  };
-
-  const finishConnect = async (accessToken: string, instagramAccountId?: string) => {
-    const updated = await socialService.connectInstagram(batch.id, accessToken, instagramAccountId);
-    setToken('');
-    setOptions(null);
-    setSelectedId('');
-    onChange(updated);
-    onNotice('Akun Instagram terhubung.');
-  };
-
-  const connect = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const parsed = connectInstagramRequestSchema.safeParse({ accessToken: token });
-    if (!parsed.success) {
-      setError(zodFieldErrors(parsed.error).accessToken ?? 'Access token tidak valid.');
-      return;
-    }
-    if (options && !selectedId) {
-      setError('Pilih akun Instagram yang akan dihubungkan.');
-      return;
-    }
+  const link = async (accountId: string) => {
+    if (!accountId) return;
     setError(null);
     setSaving(true);
     try {
-      const { accessToken } = parsed.data;
-      if (options) {
-        await finishConnect(accessToken, selectedId);
-        return;
-      }
-      const accounts = await socialService.lookupInstagramAccounts(batch.id, accessToken);
-      const [only] = accounts;
-      if (accounts.length === 1 && only) {
-        await finishConnect(accessToken, only.id);
-        return;
-      }
-      setOptions(accounts);
-      setSelectedId(accounts.find((option) => !option.usedByOtherBatch)?.id ?? '');
+      onChange(await socialService.linkAccount(batch.id, 'instagram', accountId));
+      setPicking(false);
+      onNotice('Akun Instagram ide ini diperbarui.');
     } catch (err) {
-      const fields = apiFieldErrors(err);
-      setError(fields.accessToken ?? fields.instagramAccountId ?? errorMessage(err));
+      setError(apiFieldErrors(err).accountId ?? errorMessage(err));
     } finally {
       setSaving(false);
     }
   };
 
-  const disconnect = async () => {
-    setDisconnecting(true);
+  const unlink = async () => {
+    setSaving(true);
     try {
-      onChange(await socialService.disconnectAccount(batch.id, 'instagram'));
-      onNotice('Akun Instagram diputus.');
-      setConfirmDisconnect(false);
+      onChange(await socialService.unlinkAccount(batch.id, 'instagram'));
+      onNotice('Akun Instagram dilepas dari ide ini.');
     } catch (err) {
       setError(errorMessage(err));
-      setConfirmDisconnect(false);
     } finally {
-      setDisconnecting(false);
+      setSaving(false);
+      setConfirmUnlink(false);
     }
   };
 
-  if (account) {
-    return (
-      <div className="mt-3 flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="truncate font-medium text-slate-900">
-            @{account.username ?? account.externalAccountId}
-          </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-            <Badge color={account.status === 'connected' ? 'green' : 'red'}>
-              {account.status === 'connected' ? 'Terhubung' : 'Bermasalah'}
-            </Badge>
-            {account.accountType && (
-              <span>Akun {account.accountType.toLowerCase().replace('_', ' ')}</span>
-            )}
-          </p>
-          {account.lastError && <p className="mt-1 text-xs text-red-600">{account.lastError}</p>}
-          {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-        </div>
-        {editable && (
-          <Button variant="dangerGhost" size="sm" onClick={() => setConfirmDisconnect(true)}>
-            Putuskan
-          </Button>
-        )}
-        <ConfirmDialog
-          open={confirmDisconnect}
-          title="Putuskan akun Instagram?"
-          message="Token akun akan dihapus dari ide ini. Akun lalu bisa dipakai untuk ide lain."
-          confirmLabel="Putuskan"
-          loading={disconnecting}
-          onConfirm={() => void disconnect()}
-          onClose={() => setConfirmDisconnect(false)}
-        />
-      </div>
-    );
-  }
-
-  if (!editable) {
-    return <p className="mt-3 text-sm text-slate-500">Belum ada akun Instagram yang terhubung.</p>;
-  }
-
-  return (
-    <form
-      onSubmit={connect}
-      noValidate
-      className="mt-3 space-y-3 rounded-lg border border-slate-200 p-3"
-    >
-      <PasswordField
-        label="Access token Instagram"
-        autoComplete="off"
-        value={token}
-        onChange={(event) => changeToken(event.target.value)}
-        error={options ? undefined : (error ?? undefined)}
-        hint="Token disimpan terenkripsi dan tidak pernah ditampilkan lagi. Satu akun hanya untuk satu ide."
+  const picker = (
+    <div className="mt-3 space-y-2 rounded-lg border border-slate-200 p-3">
+      <AccountPicker
+        load={loadChoices}
+        value=""
+        onChange={(accountId) => void link(accountId)}
+        blockBusy={false}
+        placeholder="Pilih akun untuk ide ini…"
+        hint={
+          <>
+            Akun dikelola di{' '}
+            <Link to="/social/accounts" className="underline">
+              Akun Sosial Media
+            </Link>
+            .
+          </>
+        }
       />
-      {options && (
-        <SelectField
-          label="Akun Instagram"
-          value={selectedId}
-          onChange={(event) => setSelectedId(event.target.value)}
-          error={error ?? undefined}
-          hint="Token ini bisa mengakses beberapa akun. Pilih akun untuk ide ini."
-        >
-          <option value="" disabled>
-            Pilih akun…
-          </option>
-          {options.map((option) => (
-            <option key={option.id} value={option.id} disabled={option.usedByOtherBatch}>
-              @{option.username}
-              {option.usedByOtherBatch ? ' — sudah dipakai ide lain' : ''}
-            </option>
-          ))}
-        </SelectField>
-      )}
-      <details className="text-xs text-slate-600">
-        <summary className="cursor-pointer font-medium text-primary-700">
-          Cara mendapatkan access token
-        </summary>
-        <ol className="mt-2 list-decimal space-y-1 pl-5">
-          <li>Pastikan akun Instagram berjenis Profesional (Bisnis atau Kreator).</li>
-          <li>
-            Buat business portfolio di Meta Business Suite, lalu tambahkan akun Instagram ke
-            portfolio tersebut.
-          </li>
-          <li>
-            Di Meta for Developers, buat app dengan kasus penggunaan &quot;Kelola pesan &amp; konten
-            di Instagram&quot; dan hubungkan ke business portfolio.
-          </li>
-          <li>
-            Buka Kasus penggunaan → Sesuaikan → API setup with Unified login, lalu buat konfigurasi
-            (token pengguna sistem, tidak kedaluwarsa, aset akun Instagram, izin instagram_basic dan
-            instagram_content_publish).
-          </li>
-          <li>
-            Tambahkan akun sebagai Penguji Instagram di Peran aplikasi, lalu terima undangannya di
-            instagram.com/accounts/manage_access.
-          </li>
-          <li>Di langkah &quot;Buat token akses&quot;, klik Tambahkan akun lalu buat token.</li>
-          <li>
-            Salin token (berawalan EAA…), tempel di sini, lalu klik Tes & hubungkan. Token lama dari
-            &quot;API dengan login Instagram&quot; (berawalan IG…) juga tetap bisa dipakai.
-          </li>
-        </ol>
-      </details>
-      <div className="flex justify-end gap-2">
-        {options && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => changeToken(token)}>
+      {saving && <Spinner className="size-4 text-slate-400" />}
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      {account && (
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => setPicking(false)}>
             Batal
           </Button>
-        )}
-        <Button type="submit" size="sm" loading={saving}>
-          {options ? 'Hubungkan' : 'Tes & hubungkan'}
-        </Button>
+        </div>
+      )}
+    </div>
+  );
+
+  if (!account) {
+    if (!editable)
+      return <p className="mt-3 text-sm text-slate-500">Belum ada akun Instagram untuk ide ini.</p>;
+    return picker;
+  }
+  if (picking && editable) return picker;
+
+  return (
+    <div className="mt-3 flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <p className="truncate font-medium text-slate-900">
+          @{account.username ?? account.externalAccountId}
+        </p>
+        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+          <Badge color={account.status === 'connected' ? 'green' : 'red'}>
+            {account.status === 'connected' ? 'Terhubung' : 'Perlu token baru'}
+          </Badge>
+          {account.accountType && (
+            <span>Akun {account.accountType.toLowerCase().replace('_', ' ')}</span>
+          )}
+        </p>
+        {account.lastError && <p className="mt-1 text-xs text-red-600">{account.lastError}</p>}
+        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
       </div>
-    </form>
+      {editable && (
+        <div className="flex gap-1">
+          <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
+            Ganti akun
+          </Button>
+          <Button variant="dangerGhost" size="sm" onClick={() => setConfirmUnlink(true)}>
+            Lepas
+          </Button>
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirmUnlink}
+        title="Lepas akun Instagram dari ide ini?"
+        message="Akunnya tetap tersimpan di Akun Sosial Media; hanya ide ini yang tidak lagi memakainya."
+        confirmLabel="Lepas"
+        loading={saving}
+        onConfirm={() => void unlink()}
+        onClose={() => setConfirmUnlink(false)}
+      />
+    </div>
   );
 }
 
@@ -268,7 +200,7 @@ export function PlatformsCard({
       <div className="border-b border-slate-100 px-5 py-4">
         <h2 className="text-base font-semibold">Media sosial</h2>
         <p className="text-sm text-slate-500">
-          Pilih tujuan unggah. Setiap media sosial memakai satu akun khusus untuk ide ini.
+          Pilih tujuan unggah dan akun yang dipakai untuk setiap media sosial.
         </p>
       </div>
       <div className="space-y-3 px-5 py-4">
@@ -330,7 +262,7 @@ export function PlatformsCard({
       <ConfirmDialog
         open={confirmRemove !== null}
         title="Hapus media sosial ini?"
-        message="Akun yang terhubung untuk media sosial ini akan diputus dari ide ini."
+        message="Akun media sosial ini dilepas dari ide ini (akunnya tetap tersimpan di Akun Sosial Media)."
         confirmLabel="Hapus"
         loading={saving !== null}
         onConfirm={() => confirmRemove && void setPlatform(confirmRemove, false)}

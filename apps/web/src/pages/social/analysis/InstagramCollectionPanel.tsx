@@ -204,10 +204,10 @@ function StatusCard({
 }
 
 export function InstagramCollectionPanel({
-  ideaId,
+  accountId,
   account,
 }: {
-  ideaId: string;
+  accountId: string;
   account: PerformanceAccountDto | undefined;
 }) {
   const { can } = useAuth();
@@ -231,7 +231,7 @@ export function InstagramCollectionPanel({
   const load = useCallback(
     (signal?: AbortSignal) =>
       analysisService
-        .getCollectionStatus(ideaId, signal)
+        .getCollectionStatus(accountId, signal)
         .then((next) => {
           applyStatus(next);
           setLoadError(null);
@@ -239,19 +239,19 @@ export function InstagramCollectionPanel({
         .catch((error: unknown) => {
           if (!signal?.aborted) setLoadError(errorMessage(error));
         }),
-    [ideaId, applyStatus],
+    [accountId, applyStatus],
   );
 
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .getCollectionStatus(ideaId, controller.signal)
+      .getCollectionStatus(accountId, controller.signal)
       .then(applyStatus)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setLoadError(errorMessage(error));
       });
     return () => controller.abort();
-  }, [ideaId, applyStatus]);
+  }, [accountId, applyStatus]);
 
   const running = status?.currentRun !== null && status?.currentRun !== undefined;
   useEffect(() => {
@@ -264,7 +264,7 @@ export function InstagramCollectionPanel({
     setStarting(true);
     setStartError(null);
     try {
-      applyStatus(await analysisService.startCollection(ideaId));
+      applyStatus(await analysisService.startCollection(accountId));
     } catch (error) {
       setStartError(errorMessage(error));
       void load();
@@ -320,15 +320,17 @@ export function InstagramCollectionPanel({
             ))}
           </div>
           <div role="tabpanel">
-            {view === 'comments' && <CommentsTab ideaId={ideaId} version={dataVersion} />}
+            {view === 'comments' && <CommentsTab accountId={accountId} version={dataVersion} />}
             {view === 'dm' && (
               <DmTab
-                ideaId={ideaId}
+                accountId={accountId}
                 version={dataVersion}
                 dmCollected={status.summary?.dmCollected ?? false}
               />
             )}
-            {view === 'runs' && <RunsTab ideaId={ideaId} version={dataVersion} running={running} />}
+            {view === 'runs' && (
+              <RunsTab accountId={accountId} version={dataVersion} running={running} />
+            )}
           </div>
         </div>
       )}

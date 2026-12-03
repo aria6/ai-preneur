@@ -1,14 +1,13 @@
-import { SOCIAL_PLATFORM_LABELS, type PerformanceIdeaDto } from '@ai-preneur/shared';
+import type { SocialAccountItemDto } from '@ai-preneur/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
-import { Alert, EmptyState } from '../../../components/ui/feedback';
+import { Alert } from '../../../components/ui/feedback';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
 import { errorMessage } from '../../../lib/errors';
-import * as performanceService from '../../../services/social-performance.service';
-import { IdeaDetailHeader } from '../components/IdeaDetailHeader';
-import { usePlatformParam } from '../components/PlatformTabs';
+import * as accountsService from '../../../services/social-accounts.service';
+import { AccountDetailHeader } from '../accounts/AccountDetailHeader';
 import { InstagramPanel } from './InstagramPanel';
 
 const BackLink = () => (
@@ -20,25 +19,24 @@ const BackLink = () => (
   </Link>
 );
 
+/** Performance of one account (Akun Sosial Media), read live from the platform. */
 export function PerformanceDetailPage() {
   const { id = '' } = useParams();
-  const [platform, selectPlatform] = usePlatformParam();
-
-  const [idea, setIdea] = useState<PerformanceIdeaDto | null>(null);
+  const [account, setAccount] = useState<SocialAccountItemDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    performanceService
-      .getPerformanceIdea(id, controller.signal)
-      .then(setIdea)
+    accountsService
+      .getAccount(id, controller.signal)
+      .then(setAccount)
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setLoadError(errorMessage(error));
       });
     return () => controller.abort();
   }, [id]);
 
-  if (loadError && !idea) {
+  if (loadError && !account) {
     return (
       <div className="space-y-4">
         <BackLink />
@@ -46,39 +44,21 @@ export function PerformanceDetailPage() {
       </div>
     );
   }
-
-  if (!idea) {
+  if (!account) {
     return (
       <div className="flex justify-center py-16 text-slate-400">
         <Spinner className="size-7" />
       </div>
     );
   }
-
   return (
     <>
-      <IdeaDetailHeader
+      <AccountDetailHeader
         backTo="/social/performance"
         backLabel="Performance AIgent"
-        idea={idea}
-        platform={platform}
-        onPlatformChange={selectPlatform}
+        account={account}
       />
-
-      <div role="tabpanel">
-        {platform === 'instagram' ? (
-          <InstagramPanel
-            ideaId={idea.id}
-            account={idea.accounts.find((account) => account.platform === 'instagram')}
-          />
-        ) : (
-          <EmptyState
-            icon="chart"
-            title={`${SOCIAL_PLATFORM_LABELS[platform]} segera hadir`}
-            description="Data performa platform ini akan tersedia setelah koneksi akunnya didukung."
-          />
-        )}
-      </div>
+      <InstagramPanel accountId={account.id} account={account} />
     </>
   );
 }

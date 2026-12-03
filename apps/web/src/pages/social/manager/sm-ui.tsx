@@ -12,6 +12,7 @@ type BadgeColor = 'gray' | 'green' | 'red' | 'amber' | 'violet';
 const CAMPAIGN_STATUS_COLORS: Record<SmCampaignStatus, BadgeColor> = {
   strategy_drafting: 'violet',
   strategy_review: 'amber',
+  waiting_account: 'amber',
   running: 'green',
   completed: 'gray',
   cancelled: 'red',

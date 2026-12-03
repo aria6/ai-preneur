@@ -91,15 +91,12 @@ export const smBatches = pgTable(
   ],
 );
 
-// ---- Accounts (one per idea per platform; one account never serves two ideas) ------
+// ---- Accounts ("Akun Sosial Media": one registry, used by ideas and campaigns) -----
 
 export const smAccounts = pgTable(
   'sm_accounts',
   {
     id: uuid().primaryKey().defaultRandom(),
-    batchId: uuid()
-      .notNull()
-      .references(() => smBatches.id, { onDelete: 'cascade' }),
     platform: smPlatform().notNull(),
     /** The platform's own account ID (e.g. Instagram professional account ID). */
     externalAccountId: varchar({ length: 128 }).notNull(),
@@ -107,6 +104,12 @@ export const smAccounts = pgTable(
     accountType: varchar({ length: 50 }),
     /** AES-256-GCM encrypted JSON (tokens). Never returned by the API. */
     encryptedCredentials: text().notNull(),
+    /**
+     * Additional authenticated data of the encryption (with the platform). The account's
+     * own id for accounts added to the registry; the former idea id for accounts that
+     * were connected to an idea before the registry existed.
+     */
+    credentialsScope: varchar({ length: 64 }).notNull(),
     status: smAccountStatus().notNull().default('connected'),
     lastError: varchar({ length: 500 }),
     tokenExpiresAt: timestamp({ withTimezone: true }),
@@ -115,11 +118,44 @@ export const smAccounts = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
-    uniqueIndex('sm_accounts_batch_platform_unique').on(t.batchId, t.platform),
-    // Enforces "one social account belongs to exactly one idea".
+    // One registry entry per platform account.
     uniqueIndex('sm_accounts_platform_external_unique').on(t.platform, t.externalAccountId),
   ],
 );
+
+/** The account an idea (batch) publishes to, per platform. */
+export const smBatchAccounts = pgTable(
+  'sm_batch_accounts',
+  {
+    batchId: uuid()
+      .notNull()
+      .references(() => smBatches.id, { onDelete: 'cascade' }),
+    platform: smPlatform().notNull(),
+    accountId: uuid()
+      .notNull()
+      .references(() => smAccounts.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('sm_batch_accounts_batch_platform_unique').on(t.batchId, t.platform),
+    index('sm_batch_accounts_account_idx').on(t.accountId),
+  ],
+);
+
+/**
+ * An account reserved by another feature (a PM HQ social campaign): it cannot be used
+ * by a running Publisher schedule nor by another campaign until released.
+ */
+export const smAccountHolds = pgTable('sm_account_holds', {
+  accountId: uuid()
+    .primaryKey()
+    .references(() => smAccounts.id, { onDelete: 'cascade' }),
+  /** Who holds it, e.g. "pm-campaign:<id>". */
+  holderRef: varchar({ length: 100 }).notNull().unique(),
+  /** Shown to the owner: why the account is busy. */
+  label: varchar({ length: 300 }).notNull(),
+  createdAt: createdAt(),
+});
 
 // ---- Queue items -------------------------------------------------------------------
 
@@ -212,14 +248,14 @@ export const smCollectionRunStatus = pgEnum('sm_collection_run_status', [
   'failed',
 ]);
 
-/** One collected account of one idea, with the watermarks of the incremental fetch. */
+/** One collected account, with the watermarks of the incremental fetch. */
 export const smCollectionSources = pgTable(
   'sm_collection_sources',
   {
     id: uuid().primaryKey().defaultRandom(),
-    batchId: uuid()
+    accountId: uuid()
       .notNull()
-      .references(() => smBatches.id, { onDelete: 'cascade' }),
+      .references(() => smAccounts.id, { onDelete: 'cascade' }),
     platform: smPlatform().notNull(),
     externalAccountId: varchar({ length: 128 }).notNull(),
     username: varchar({ length: 150 }),
@@ -233,13 +269,7 @@ export const smCollectionSources = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    uniqueIndex('sm_collection_sources_account_unique').on(
-      t.batchId,
-      t.platform,
-      t.externalAccountId,
-    ),
-  ],
+  (t) => [uniqueIndex('sm_collection_sources_account_unique').on(t.accountId)],
 );
 
 /** One press of "Ambil data" / "Perbarui data": progress, result and errors. */
@@ -397,6 +427,7 @@ export const smDmMessages = pgTable(
 export type SmBatchRow = typeof smBatches.$inferSelect;
 export type SmQueueItemRow = typeof smQueueItems.$inferSelect;
 export type SmAccountRow = typeof smAccounts.$inferSelect;
+export type SmAccountHoldRow = typeof smAccountHolds.$inferSelect;
 export type SmPublicationRow = typeof smPublications.$inferSelect;
 export type SmCollectionSourceRow = typeof smCollectionSources.$inferSelect;
 export type SmCollectionRunRow = typeof smCollectionRuns.$inferSelect;

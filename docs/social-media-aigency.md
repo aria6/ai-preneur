@@ -72,8 +72,9 @@ Backend module: `apps/api/src/modules/social-media` · tables: `packages/databas
 4. **Jadwalkan semua**: start time + interval (6 h … 7 days) fills the schedule of every editable,
    active row in queue order.
 5. **Media sosial**: Instagram, TikTok, Facebook Reels, YouTube Shorts. Only Instagram is available
-   now; the others show "Segera hadir". **One account per platform per idea, and one account can never
-   serve two ideas** (unique index on platform + account ID).
+   now; the others show "Segera hadir". Each platform of an idea **uses an account from Akun Sosial
+   Media** (see below). An account serves one running schedule or campaign at a time: Konfirmasi jadwal
+   is refused while the account is used by another idea's running schedule or held by a PM HQ campaign.
 6. **Konfirmasi jadwal** (Draft → Terjadwal) only schedules; each row uploads at its own time.
 7. **Batalkan jadwal** returns the batch to Draft; uploaded rows stay recorded.
 8. **Selesai** only means "every video has been uploaded" — not final. The idea can still get new
@@ -262,10 +263,10 @@ apps use **Unified login**:
 5. Back in step 2 of that page ("Buat token akses") → **Add account** → generate the token (`EAA…`).
    Check it with
    `curl "https://graph.facebook.com/v25.0/me/assigned_instagram_accounts?fields=id,username&access_token=TOKEN"`.
-6. In the batch: tick Instagram, paste the token, click **Tes & hubungkan**. The API lists the
-   accounts the token can reach (`POST …/accounts/instagram/lookup`, nothing stored). One account →
-   connected right away; several (one portfolio token, many accounts) → pick one in the dropdown,
-   then **Hubungkan**. Accounts already used by another idea are disabled in the list.
+6. In **Akun Sosial Media** (or "Akun baru" next to any account picker): paste the token, click
+   **Tes & simpan**. The API lists the accounts the token can reach (`POST /accounts/instagram/lookup`,
+   nothing stored). One account → saved right away; several (one portfolio token, many accounts) →
+   pick one. An account that already exists only gets the new token. Then pick it in the idea.
 
 When the app has a public HTTPS domain, this can be replaced by a "Login dengan Instagram" button.
 
@@ -287,31 +288,40 @@ permission automatically.
 
 All under `/api/social`; responses use the standard envelope. Mutations return the full batch.
 
-| Method & path                                                                    | Permission                                          |
-| -------------------------------------------------------------------------------- | --------------------------------------------------- |
-| `GET /settings` · `PUT /settings`                                                | publisher.view or settings.manage · settings.manage |
-| `GET /batches?filter=active\|archived` · `POST /batches`                         | publisher.view · publisher.manage                   |
-| `GET /batches/:id` · `PATCH /batches/:id` · `DELETE /batches/:id`                | view · manage · manage                              |
-| `POST /batches/:id/scan`                                                         | manage — Generate antrean konten                    |
-| `POST /batches/:id/auto-schedule`                                                | manage — Jadwalkan semua                            |
-| `PUT /batches/:id/order`                                                         | manage — drag & drop (`{ itemIds }`)                |
-| `POST /batches/:id/confirm` · `POST /batches/:id/cancel`                         | manage                                              |
-| `POST /batches/:id/archive` · `POST /batches/:id/unarchive`                      | manage — Arsipkan (Draft/Selesai) · Buka arsip      |
-| `POST /batches/:id/items` · `PATCH`/`DELETE /batches/:id/items/:itemId`          | manage                                              |
-| `POST /batches/:id/items/:itemId/pause` · `/resume`                              | manage                                              |
-| `POST /batches/:id/items/:itemId/publish-now`                                    | manage — Unggah sekarang (`{ platform }`)           |
-| `POST /batches/:id/accounts/instagram/lookup`                                    | manage — Tes token (`{ accessToken }` → accounts)   |
-| `PUT /batches/:id/accounts/instagram` · `DELETE /batches/:id/accounts/:platform` | manage (`{ accessToken, instagramAccountId? }`)     |
-| `GET /performance/ideas?filter=active\|archived` · `GET /performance/ideas/:id`  | performance.view                                    |
-| `GET /performance/ideas/:id/instagram/overview?days=7\|14\|30&refresh=true`      | performance.view — profile, totals, daily charts    |
-| `GET /performance/ideas/:id/instagram/media?after=<cursor>&refresh=true`         | performance.view — posts with metrics (20/page)     |
-| `GET /analysis/ideas?filter=active\|archived` · `GET /analysis/ideas/:id`        | analysis.view — ideas with collected counts         |
-| `GET /analysis/ideas/:id/instagram/status`                                       | analysis.view — summary, running/last run           |
-| `POST /analysis/ideas/:id/instagram/collect`                                     | analysis.collect — Ambil data / Perbarui data (202) |
-| `GET /analysis/ideas/:id/instagram/runs`                                         | analysis.view — Riwayat (last 20)                   |
-| `GET /analysis/ideas/:id/instagram/posts`                                        | analysis.view — collected posts (filter list)       |
-| `GET /analysis/ideas/:id/instagram/comments?page&q&postId&author`                | analysis.view — 50/page                             |
-| `GET /analysis/ideas/:id/instagram/conversations?page&q` · `…/:conversationId`   | analysis.view — 30/page · messages                  |
+| Method & path                                                                                    | Permission                                                                          |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| `GET /settings` · `PUT /settings`                                                                | publisher.view or settings.manage · settings.manage                                 |
+| `GET /batches?filter=active\|archived` · `POST /batches`                                         | publisher.view · publisher.manage                                                   |
+| `GET /batches/:id` · `PATCH /batches/:id` · `DELETE /batches/:id`                                | view · manage · manage                                                              |
+| `POST /batches/:id/scan`                                                                         | manage — Generate antrean konten                                                    |
+| `POST /batches/:id/auto-schedule`                                                                | manage — Jadwalkan semua                                                            |
+| `PUT /batches/:id/order`                                                                         | manage — drag & drop (`{ itemIds }`)                                                |
+| `POST /batches/:id/confirm` · `POST /batches/:id/cancel`                                         | manage                                                                              |
+| `POST /batches/:id/archive` · `POST /batches/:id/unarchive`                                      | manage — Arsipkan (Draft/Selesai) · Buka arsip                                      |
+| `POST /batches/:id/items` · `PATCH`/`DELETE /batches/:id/items/:itemId`                          | manage                                                                              |
+| `POST /batches/:id/items/:itemId/pause` · `/resume`                                              | manage                                                                              |
+| `POST /batches/:id/items/:itemId/publish-now`                                                    | manage — Unggah sekarang (`{ platform }`)                                           |
+| `PUT /batches/:id/accounts/:platform` · `DELETE /batches/:id/accounts/:platform`                 | manage — the idea's account (`{ accountId }`) / release it                          |
+| `GET /accounts` · `GET /accounts/:id`                                                            | publisher/performance/analysis.view, pm_hq.view — accounts with usage & busy reason |
+| `POST /accounts/instagram/lookup` · `POST /accounts/instagram`                                   | publisher.manage or pm_hq.manage — Tes token / add (or new token)                   |
+| `DELETE /accounts/:id`                                                                           | publisher.manage or pm_hq.manage — only when no idea uses it and nothing holds it   |
+| `GET /performance/accounts/:id/instagram/overview?days=7\|14\|30&refresh=true`                   | performance.view — profile, totals, daily                                           |
+| `GET /performance/accounts/:id/instagram/media?after=<cursor>&refresh=true`                      | performance.view — posts with metrics                                               |
+| `GET /analysis/accounts` · `GET /analysis/accounts/:id`                                          | analysis.view — accounts with collected counts                                      |
+| `GET /analysis/accounts/:id/instagram/status` · `POST …/collect`                                 | analysis.view / analysis.collect — Ambil data / Perbarui data                       |
+| `GET /analysis/accounts/:id/instagram/runs` · `…/posts` · `…/comments` · `…/conversations[/:id]` | analysis.view                                                                       |
+
+## Akun Sosial Media (account registry)
+
+Menu **Social Media AIgency → Akun Sosial Media** (`/social/accounts`). One registry of platform
+accounts (`sm_accounts`, unique platform + account ID); tokens encrypted with AES-256-GCM, associated
+data = `credentials_scope` + platform (the account id; the former idea id for accounts connected before
+migration `0018`, so no reconnect was needed). Ideas link to an account per platform
+(`sm_batch_accounts`); Performance and Data Collection work **per account**; PM HQ campaigns reserve an
+account with `sm_account_holds`. **Busy** = linked to an idea whose schedule runs (Terjadwal) or held
+by an active campaign — such an account cannot be taken by another schedule/campaign until it is
+finished or cancelled. An account can be deleted only when no idea uses it (its collected comments/DMs
+go with it).
 
 ## Upload engine (worker)
 

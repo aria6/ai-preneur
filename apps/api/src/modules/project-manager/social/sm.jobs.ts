@@ -34,13 +34,16 @@ export function createSmJobs(deps: {
   const pm = createPmRepository(db);
   const sm = createSmRepository(db);
 
-  async function recentPosts(batchId: string): Promise<{ posts: string[] } | { error: string }> {
+  async function recentPosts(
+    accountId: string | null,
+  ): Promise<{ posts: string[] } | { error: string }> {
+    if (!accountId) return { error: 'akun belum dipilih — susun strategi dari riset saja' };
     try {
-      const posts = await social.recentInstagramPosts(batchId, RECENT_POSTS);
+      const posts = await social.recentInstagramPosts(accountId, RECENT_POSTS);
       return { posts: posts.map(describePost) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      logger.warn('Social campaign: recent posts unavailable', { batchId, message });
+      logger.warn('Social campaign: recent posts unavailable', { accountId, message });
       return { error: message.slice(0, 300) };
     }
   }
@@ -77,7 +80,7 @@ export function createSmJobs(deps: {
             startDate: campaign.startDate,
             accountUsername: campaign.accountUsername,
           },
-          recentPosts: await recentPosts(campaign.publisherBatchId),
+          recentPosts: await recentPosts(campaign.accountId),
           revision:
             job.revisionNote && previous
               ? { previous: previous.content as SmStrategyContent, note: job.revisionNote }

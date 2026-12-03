@@ -1,6 +1,7 @@
 import type { DatabaseExecutor } from '@ai-preneur/database';
 import type { SmCalendarItem } from '@ai-preneur/shared';
 
+import type { SocialMediaLookup } from '../../social-media/index.js';
 import { createPmRepository } from '../pm.repository.js';
 import { createSmRepository } from './sm.repository.js';
 
@@ -22,6 +23,9 @@ export function todayWib(now = new Date()): string {
 
 export type CalendarItem = SmCalendarItem;
 
+/** The campaign's reservation of its account in Akun Sosial Media. */
+export const campaignHolderRef = (campaignId: string) => `pm-campaign:${campaignId}`;
+
 /**
  * Cancels the project's open campaign (project cancelled, or the owner stops the
  * campaign): its account is released, its review closed, planned content dropped.
@@ -29,6 +33,7 @@ export type CalendarItem = SmCalendarItem;
  */
 export async function cancelOpenCampaign(
   tx: DatabaseExecutor,
+  social: Pick<SocialMediaLookup, 'release'>,
   projectId: string,
   userId: string | null,
 ): Promise<{ runningJobId: string | null; cancelled: boolean }> {
@@ -43,6 +48,18 @@ export async function cancelOpenCampaign(
   await pm.supersedePending(projectId, 'sm_strategy');
   await sm.cancelContents(campaign.id);
   await sm.updateCampaign(campaign.id, { status: 'cancelled' });
+  await social.release(tx, campaignHolderRef(campaign.id));
   await pm.updateMandate(campaign.mandateId, { status: 'awaiting_department' });
   return { runningJobId: running?.id ?? null, cancelled: true };
+}
+
+/** Releases the accounts of all the project's campaigns (project deleted). */
+export async function releaseProjectAccounts(
+  tx: DatabaseExecutor,
+  social: Pick<SocialMediaLookup, 'release'>,
+  projectId: string,
+): Promise<void> {
+  const sm = createSmRepository(tx);
+  for (const campaign of await sm.campaignsOfProject(projectId))
+    await social.release(tx, campaignHolderRef(campaign.id));
 }

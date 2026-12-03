@@ -2,7 +2,6 @@ import {
   type IdeaListFilter,
   batchListResponseSchema,
   batchResponseSchema,
-  instagramAccountsResponseSchema,
   scanResponseSchema,
   socialSettingsResponseSchema,
   type AutoScheduleRequest,
@@ -10,9 +9,7 @@ import {
   type BatchSummaryDto,
   type CreateBatchRequest,
   type CreateItemRequest,
-  type ConnectInstagramRequest,
-  type InstagramAccountOption,
-  type LookupInstagramAccountsRequest,
+  type LinkBatchAccountRequest,
   type ResumeItemRequest,
   type PublishNowRequest,
   type ScanResponse,
@@ -171,41 +168,22 @@ export function publishNow(
   );
 }
 
-// ---- Accounts ----
+// ---- Idea → account (Akun Sosial Media) ----
 
-/** "Tes token": the Instagram accounts a token can publish to (nothing is stored). */
-export async function lookupInstagramAccounts(
+export function linkAccount(
   batchId: string,
-  accessToken: string,
-): Promise<InstagramAccountOption[]> {
-  return (
-    await apiClient.post(`${batchUrl(batchId)}/accounts/instagram/lookup`, {
-      body: { accessToken } satisfies LookupInstagramAccountsRequest,
-      schema: instagramAccountsResponseSchema,
-    })
-  ).accounts;
-}
-
-export function connectInstagram(
-  batchId: string,
-  accessToken: string,
-  instagramAccountId?: string,
+  platform: SocialPlatform,
+  accountId: string,
 ): Promise<BatchDetailDto> {
-  const body: ConnectInstagramRequest = instagramAccountId
-    ? { accessToken, instagramAccountId }
-    : { accessToken };
   return batchCall(
-    apiClient.put(`${batchUrl(batchId)}/accounts/instagram`, {
-      body,
+    apiClient.put(`${batchUrl(batchId)}/accounts/${encodeURIComponent(platform)}`, {
+      body: { accountId } satisfies LinkBatchAccountRequest,
       schema: batchResponseSchema,
     }),
   );
 }
 
-export function disconnectAccount(
-  batchId: string,
-  platform: SocialPlatform,
-): Promise<BatchDetailDto> {
+export function unlinkAccount(batchId: string, platform: SocialPlatform): Promise<BatchDetailDto> {
   return batchCall(
     apiClient.delete(`${batchUrl(batchId)}/accounts/${encodeURIComponent(platform)}`, {
       schema: batchResponseSchema,

@@ -1,5 +1,4 @@
 import {
-  isUniqueViolation,
   type Database,
   type DatabaseExecutor,
   type PmDocumentRow,
@@ -24,13 +23,17 @@ import type { z } from 'zod';
 import { conflict, notFound } from '../../../core/errors.js';
 import type { Logger } from '../../../core/logger.js';
 import type { AuthContext } from '../../iam/index.js';
-import type { SocialMediaLookup } from '../../social-media/index.js';
+import {
+  AccountUnavailableError,
+  type SocialAccountOption,
+  type SocialMediaLookup,
+} from '../../social-media/index.js';
 import { toActiveJobDto, toMandateDto } from '../pm.mappers.js';
 import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
-import { cancelOpenCampaign, scheduledAt, todayWib } from './sm.workflow.js';
+import { campaignHolderRef, cancelOpenCampaign, scheduledAt, todayWib } from './sm.workflow.js';
 
 type StartInput = z.output<typeof startSmCampaignRequestSchema>;
 
@@ -43,7 +46,7 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
   return {
     id: campaign.id,
     status: campaign.status,
-    publisherBatchId: campaign.publisherBatchId,
+    accountId: campaign.accountId,
     accountUsername: campaign.accountUsername,
     language: campaign.language as SmLanguage,
     startDate: campaign.startDate,
@@ -152,6 +155,28 @@ export function createSmService(deps: {
     return row;
   }
 
+  /** Reserves the Instagram account for the campaign (one active user per account). */
+  async function holdAccount(
+    tx: DatabaseExecutor,
+    campaignId: string,
+    projectTitle: string,
+    accountId: string,
+  ): Promise<SocialAccountOption> {
+    try {
+      const account = await social.hold(tx, {
+        accountId,
+        holderRef: campaignHolderRef(campaignId),
+        label: `campaign "${projectTitle}"`,
+      });
+      if (account.status !== 'connected')
+        throw conflict('Akun ini perlu token baru. Perbarui di menu Akun Sosial Media.');
+      return account;
+    } catch (error) {
+      if (error instanceof AccountUnavailableError) throw conflict(error.message);
+      throw error;
+    }
+  }
+
   /** Runs `action` holding the project's row lock (same lock as PM HQ itself). */
   async function withMandate<T>(
     projectId: string,
@@ -211,26 +236,11 @@ export function createSmService(deps: {
 
     detail,
 
-    async accountOptions(): Promise<SmAccountOptionDto[]> {
-      const [ideas, active] = await Promise.all([social.instagramIdeas(), sm.activeCampaigns()]);
-      return ideas.map((idea) => {
-        const holder = active.find((entry) => entry.campaign.publisherBatchId === idea.batchId);
-        return {
-          batchId: idea.batchId,
-          ideaNumber: idea.ideaNumber,
-          title: idea.title,
-          username: idea.username,
-          accountStatus: idea.status,
-          archived: idea.archived,
-          lockedBy: holder
-            ? {
-                campaignId: holder.campaign.id,
-                projectTitle: holder.projectTitle,
-                until: iso(holder.lastContentAt),
-              }
-            : null,
-        };
-      });
+    /** Instagram accounts; the campaign's own reservation does not count as busy. */
+    async accountOptions(projectId: string): Promise<SmAccountOptionDto[]> {
+      const row = await requireMandate(projectId);
+      const campaign = await sm.openCampaignOfMandate(row.mandate.id);
+      return social.instagramAccounts(campaign ? campaignHolderRef(campaign.id) : undefined);
     },
 
     async start(
@@ -240,46 +250,89 @@ export function createSmService(deps: {
     ): Promise<SmMandateDetailResponse> {
       if (input.startDate <= todayWib())
         throw conflict('Tanggal mulai paling cepat besok, supaya ada waktu menyusun strategi.');
-      const account = (await social.instagramIdeas()).find(
-        (idea) => idea.batchId === input.publisherBatchId,
-      );
-      if (!account) throw conflict('Akun Instagram ini tidak ditemukan di Publisher.');
-      if (account.archived) throw conflict('Ide Publisher akun ini diarsip. Pulihkan dulu.');
-      if (account.status !== 'connected')
-        throw conflict('Akun Instagram ini perlu dihubungkan ulang di Publisher AIgent.');
 
-      try {
-        await withMandate(projectId, async (tx, row, project) => {
-          if (project.archivedAt) throw conflict('Project diarsip.');
-          if (project.status !== 'running')
-            throw conflict('Campaign hanya bisa dimulai saat project sedang berjalan.');
-          const txSm = createSmRepository(tx);
-          if (await txSm.openCampaignOfMandate(row.mandate.id))
-            throw conflict('Campaign untuk mandat ini sudah dimulai.');
-          await txSm.insertCampaign({
-            projectId: project.id,
-            mandateId: row.mandate.id,
-            publisherBatchId: account.batchId,
-            accountUsername: account.username,
-            language: input.language,
-            startDate: input.startDate,
-            createdById: auth.user.id,
-          });
-          await createPmRepository(tx).updateMandate(row.mandate.id, { status: 'in_progress' });
-          await queueJob(tx, {
-            projectId: project.id,
-            kind: 'sm_strategy',
-            requestedById: auth.user.id,
-          });
+      await withMandate(projectId, async (tx, row, project) => {
+        if (project.archivedAt) throw conflict('Project diarsip.');
+        if (project.status !== 'running')
+          throw conflict('Campaign hanya bisa dimulai saat project sedang berjalan.');
+        const txSm = createSmRepository(tx);
+        if (await txSm.openCampaignOfMandate(row.mandate.id))
+          throw conflict('Campaign untuk mandat ini sudah dimulai.');
+        const campaign = await txSm.insertCampaign({
+          projectId: project.id,
+          mandateId: row.mandate.id,
+          language: input.language,
+          startDate: input.startDate,
+          createdById: auth.user.id,
         });
-      } catch (error) {
-        if (isUniqueViolation(error))
-          throw conflict(
-            'Akun ini sedang dipakai campaign lain yang masih aktif. Pilih akun lain.',
+        if (input.accountId) {
+          const account = await holdAccount(tx, campaign.id, project.title, input.accountId);
+          await txSm.updateCampaign(campaign.id, {
+            accountId: account.id,
+            accountUsername: account.username,
+          });
+        }
+        await createPmRepository(tx).updateMandate(row.mandate.id, { status: 'in_progress' });
+        await queueJob(tx, {
+          projectId: project.id,
+          kind: 'sm_strategy',
+          requestedById: auth.user.id,
+        });
+      });
+      logger.info('Social campaign started', { projectId, accountId: input.accountId ?? null });
+      return detail(projectId);
+    },
+
+    /**
+     * Attaches (or changes) the campaign's account. A new start date moves the whole
+     * calendar; a campaign waiting for its account starts running.
+     */
+    async attachAccount(
+      auth: AuthContext,
+      projectId: string,
+      input: { accountId: string; startDate?: string | undefined },
+    ): Promise<SmMandateDetailResponse> {
+      if (input.startDate !== undefined && input.startDate <= todayWib())
+        throw conflict('Tanggal mulai paling cepat besok.');
+      await withMandate(projectId, async (tx, row, project) => {
+        if (project.archivedAt || project.status !== 'running')
+          throw conflict('Project tidak sedang berjalan.');
+        const txSm = createSmRepository(tx);
+        const campaign = await txSm.openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        const startDate = input.startDate ?? campaign.startDate;
+        if (campaign.status === 'waiting_account' || campaign.status === 'running') {
+          // The calendar exists: every planned content must still be ahead.
+          const shiftDays = Math.round(
+            (Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${campaign.startDate}T00:00:00Z`)) /
+              86_400_000,
           );
-        throw error;
-      }
-      logger.info('Social campaign started', { projectId, batchId: account.batchId });
+          const first = (await txSm.listContents(campaign.id)).find(
+            (item) => item.status === 'planned',
+          );
+          if (
+            first &&
+            first.scheduledAt.getTime() + shiftDays * 86_400_000 < Date.now() + MIN_LEAD_MS
+          )
+            throw conflict(
+              'Jadwal konten pertama sudah lewat atau terlalu dekat. Pilih tanggal mulai baru supaya seluruh kalender ikut bergeser.',
+            );
+          await txSm.shiftContents(campaign.id, shiftDays);
+        }
+        const account = await holdAccount(tx, campaign.id, project.title, input.accountId);
+        await txSm.updateCampaign(campaign.id, {
+          accountId: account.id,
+          accountUsername: account.username,
+          startDate,
+          ...(campaign.status === 'waiting_account' ? { status: 'running' as const } : {}),
+        });
+      });
+      logger.info('Social campaign account attached', {
+        projectId,
+        accountId: input.accountId,
+        userId: auth.user.id,
+      });
       return detail(projectId);
     },
 
@@ -304,7 +357,10 @@ export function createSmService(deps: {
           index,
           at: scheduledAt(campaign.startDate, item.day, item.time),
         }));
-        const tooSoon = items.filter((item) => item.at.getTime() < now + MIN_LEAD_MS);
+        // Without an account the start date is chosen again when it is attached.
+        const tooSoon = campaign.accountId
+          ? items.filter((item) => item.at.getTime() < now + MIN_LEAD_MS)
+          : [];
         if (tooSoon.length > 0)
           throw conflict(
             `Jadwal ${tooSoon.map((item) => item.ref).join(', ')} sudah lewat atau kurang dari 1 jam lagi. Geser hari/jamnya lewat "Ubah", atau minta revisi.`,
@@ -344,7 +400,9 @@ export function createSmService(deps: {
               ownerEdited: changed.has(item.ref),
             })),
         );
-        await txSm.updateCampaign(campaign.id, { status: 'running' });
+        await txSm.updateCampaign(campaign.id, {
+          status: campaign.accountId ? 'running' : 'waiting_account',
+        });
       });
       logger.info('Social campaign strategy approved', { projectId, edited: Boolean(edited) });
       return detail(projectId);
@@ -394,7 +452,7 @@ export function createSmService(deps: {
         const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
         if (!campaign || campaign.status === 'completed')
           throw conflict('Tidak ada campaign aktif untuk dibatalkan.');
-        return cancelOpenCampaign(tx, project.id, auth.user.id);
+        return cancelOpenCampaign(tx, social, project.id, auth.user.id);
       });
       if (result.runningJobId) worker?.cancel(result.runningJobId);
       logger.info('Social campaign cancelled', { projectId, userId: auth.user.id });

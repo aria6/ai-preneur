@@ -1,15 +1,13 @@
-import type { Database, SmAccountRow, SmBatchRow } from '@ai-preneur/database';
+import type { Database } from '@ai-preneur/database';
 import {
   ERROR_CODES,
   type InstagramMediaDto,
   type InstagramMediaPageDto,
-  type IdeaListFilter,
   type InstagramOverviewDto,
-  type PerformanceIdeaDto,
   type PerformanceRangeDays,
 } from '@ai-preneur/shared';
 
-import { AppError, conflict, notFound } from '../../../core/errors.js';
+import { AppError, conflict } from '../../../core/errors.js';
 import type { Logger } from '../../../core/logger.js';
 import {
   getAccountDaily,
@@ -20,8 +18,6 @@ import {
   listPosts,
 } from '../integrations/instagram-insights.client.js';
 import { InstagramApiError, instagramTokenKind } from '../integrations/instagram.client.js';
-import { createAccountsRepository } from '../repositories/accounts.repository.js';
-import { createBatchesRepository } from '../repositories/batches.repository.js';
 import { createPublicationsRepository } from '../repositories/publications.repository.js';
 import type { CredentialsCipher } from '../security/credentials-cipher.js';
 import { createInstagramAccess } from './instagram-access.js';
@@ -80,25 +76,6 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-export function toIdeaDto(
-  batch: SmBatchRow,
-  accounts: readonly SmAccountRow[],
-): PerformanceIdeaDto {
-  return {
-    id: batch.id,
-    ideaNumber: batch.ideaNumber,
-    title: batch.title,
-    description: batch.description,
-    archivedAt: batch.archivedAt?.toISOString() ?? null,
-    accounts: accounts.map((account) => ({
-      platform: account.platform,
-      username: account.username,
-      status: account.status,
-      lastError: account.lastError,
-    })),
-  };
-}
-
 /** Instagram failure → message the page can show (and what the user should do). */
 function instagramError(error: unknown, accessToken: string): unknown {
   if (isMissingPermission(error)) {
@@ -107,7 +84,7 @@ function instagramError(error: unknown, accessToken: string): unknown {
         ? 'instagram_manage_insights'
         : 'instagram_business_manage_insights';
     return conflict(
-      `Token Instagram ide ini belum punya izin membaca insight. Buat ulang token dengan izin ${permission}, lalu hubungkan ulang akun Instagram di Publisher AIgent.`,
+      `Token akun Instagram ini belum punya izin membaca insight. Buat ulang token dengan izin ${permission}, lalu hubungkan ulang akunnya di menu Akun Sosial Media.`,
     );
   }
   if (error instanceof InstagramApiError) {
@@ -122,8 +99,8 @@ function instagramError(error: unknown, accessToken: string): unknown {
 }
 
 /**
- * Social Media Performance AIgent: reads the performance of each idea's connected
- * accounts straight from the platform. Nothing is stored; answers are cached for a few
+ * Social Media Performance AIgent: reads the performance of each account (Akun Sosial
+ * Media) straight from the platform. Nothing is stored; answers are cached for a few
  * minutes in memory ("Perbarui" bypasses the cache).
  */
 export function createPerformanceService(deps: {
@@ -132,15 +109,13 @@ export function createPerformanceService(deps: {
   logger: Logger;
 }) {
   const { db, cipher, logger } = deps;
-  const batches = createBatchesRepository(db);
-  const accounts = createAccountsRepository(db);
   const publications = createPublicationsRepository(db);
   const cache = createCache();
   const access = createInstagramAccess({ db, cipher });
 
-  /** The idea's Instagram account and its token, cached per token version. */
-  async function instagramAccount(batchId: string) {
-    const { account, accessToken } = await access.load(batchId);
+  /** The Instagram account and its token, cached per token version. */
+  async function instagramAccount(accountId: string) {
+    const { account, accessToken } = await access.load(accountId);
     // The account (and token) can be reconnected at any time: cache per token version.
     const cacheKey = `${account.id}:${account.encryptedCredentials.slice(-16)}`;
     return { account, accessToken, cacheKey };
@@ -160,29 +135,12 @@ export function createPerformanceService(deps: {
   }
 
   return {
-    async listIdeas(filter: IdeaListFilter): Promise<PerformanceIdeaDto[]> {
-      const rows = await batches.list(filter);
-      const all = await accounts.listByBatches(rows.map((row) => row.id));
-      return rows.map((row) =>
-        toIdeaDto(
-          row,
-          all.filter((account) => account.batchId === row.id),
-        ),
-      );
-    },
-
-    async getIdea(batchId: string): Promise<PerformanceIdeaDto> {
-      const batch = await batches.findById(batchId);
-      if (!batch) throw notFound('Ide tidak ditemukan.');
-      return toIdeaDto(batch, await accounts.listByBatch(batchId));
-    },
-
     async instagramOverview(
-      batchId: string,
+      accountId: string,
       days: PerformanceRangeDays,
       refresh: boolean,
     ): Promise<InstagramOverviewDto> {
-      const { account, accessToken, cacheKey } = await instagramAccount(batchId);
+      const { account, accessToken, cacheKey } = await instagramAccount(accountId);
       return cache.get(`${cacheKey}:overview:${days}`, refresh, () =>
         withInstagram(accessToken, async () => {
           const until = Math.floor(Date.now() / 1000);
@@ -210,11 +168,11 @@ export function createPerformanceService(deps: {
     },
 
     async instagramMedia(
-      batchId: string,
+      accountId: string,
       after: string | undefined,
       refresh: boolean,
     ): Promise<InstagramMediaPageDto> {
-      const { account, accessToken, cacheKey } = await instagramAccount(batchId);
+      const { account, accessToken, cacheKey } = await instagramAccount(accountId);
       // "Perbarui" reloads the first page; older pages follow from it.
       if (refresh && !after) cache.forget(`${cacheKey}:media:`);
       return cache.get(`${cacheKey}:media:${after ?? ''}`, refresh, () =>
@@ -224,7 +182,6 @@ export function createPerformanceService(deps: {
             ...(after ? { after } : {}),
           });
           const refs = await publications.findPublishedByMediaIds(
-            batchId,
             'instagram',
             page.posts.map((post) => post.id),
           );

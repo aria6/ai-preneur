@@ -89,6 +89,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       },
       {
         type: 'link',
+        to: '/social/accounts',
+        label: 'Akun Sosial Media',
+        icon: 'users',
+        permission: PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
+      },
+      {
+        type: 'link',
         to: '/social/publisher',
         label: 'Publisher AIgent',
         icon: 'megaphone',

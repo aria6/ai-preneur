@@ -21,13 +21,14 @@ import {
   ideaListQuerySchema,
   instagramMediaQuerySchema,
   instagramOverviewQuerySchema,
-  type PerformanceIdeaListResponse,
-  type PerformanceIdeaResponse,
+  linkBatchAccountRequestSchema,
+  type SocialAccountListResponse,
+  type SocialAccountResponse,
   type ScanResponse,
   commentListQuerySchema,
   conversationListQuerySchema,
-  type AnalysisIdeaListResponse,
-  type AnalysisIdeaResponse,
+  type AnalysisAccountListResponse,
+  type AnalysisAccountResponse,
   type CollectedCommentPageDto,
   type CollectedPostListResponse,
   type CollectionRunListResponse,
@@ -58,6 +59,17 @@ const canManage = requirePermission(PERMISSIONS.SOCIAL_PUBLISHER_MANAGE);
 const canViewPerformance = requirePermission(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW);
 const canViewAnalysis = requirePermission(PERMISSIONS.SOCIAL_ANALYSIS_VIEW);
 const canCollect = requirePermission(PERMISSIONS.SOCIAL_ANALYSIS_COLLECT);
+// Akun Sosial Media serves Publisher, Performance, Data Collection and PM HQ campaigns.
+const canViewAccounts = requireAnyPermission(
+  PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
+  PERMISSIONS.SOCIAL_PERFORMANCE_VIEW,
+  PERMISSIONS.SOCIAL_ANALYSIS_VIEW,
+  PERMISSIONS.PM_HQ_VIEW,
+);
+const canManageAccounts = requireAnyPermission(
+  PERMISSIONS.SOCIAL_PUBLISHER_MANAGE,
+  PERMISSIONS.PM_HQ_MANAGE,
+);
 
 /**
  * Social Media AIgency — mounted at /api/social.
@@ -81,26 +93,29 @@ const canCollect = requirePermission(PERMISSIONS.SOCIAL_ANALYSIS_COLLECT);
  * POST   /batches/:id/items/:itemId/pause            publisher.manage  (Tunda)
  * POST   /batches/:id/items/:itemId/resume           publisher.manage
  * POST   /batches/:id/items/:itemId/publish-now      publisher.manage  (Unggah sekarang)
- * POST   /batches/:id/accounts/instagram/lookup      publisher.manage  (Tes token: daftar akun)
- * PUT    /batches/:id/accounts/instagram             publisher.manage
- * DELETE /batches/:id/accounts/:platform             publisher.manage
+ * PUT    /batches/:id/accounts/:platform           publisher.manage  ({ accountId }: akun ide)
+ * DELETE /batches/:id/accounts/:platform           publisher.manage
  *
- * Performance AIgent (read live from the platform, nothing stored):
- * GET    /performance/ideas?filter=active|archived   performance.view
- * GET    /performance/ideas/:id                      performance.view
- * GET    /performance/ideas/:id/instagram/overview   performance.view  (?days=7|14|30&refresh)
- * GET    /performance/ideas/:id/instagram/media      performance.view  (?after=cursor&refresh)
+ * Akun Sosial Media (registry used by Publisher, Performance, Data Collection, PM HQ):
+ * GET    /accounts · /accounts/:id                 publisher|performance|analysis.view, pm_hq.view
+ * POST   /accounts/instagram/lookup                publisher.manage | pm_hq.manage (Tes token)
+ * POST   /accounts/instagram                       publisher.manage | pm_hq.manage (tambah / token baru)
+ * DELETE /accounts/:id                             publisher.manage | pm_hq.manage (akun tak terpakai)
  *
- * Analysis Engine — Data Collection AIgent (comments and DMs stored in the database):
- * GET    /analysis/ideas?filter=active|archived                         analysis.view
- * GET    /analysis/ideas/:id                                            analysis.view
- * GET    /analysis/ideas/:id/instagram/status                           analysis.view   (polled while running)
- * POST   /analysis/ideas/:id/instagram/collect                          analysis.collect (Ambil data / Perbarui data)
- * GET    /analysis/ideas/:id/instagram/runs                             analysis.view   (Riwayat)
- * GET    /analysis/ideas/:id/instagram/posts                            analysis.view
- * GET    /analysis/ideas/:id/instagram/comments                         analysis.view   (?page&q&postId&author)
- * GET    /analysis/ideas/:id/instagram/conversations                    analysis.view   (?page&q)
- * GET    /analysis/ideas/:id/instagram/conversations/:conversationId    analysis.view
+ * Performance AIgent (per account, read live from the platform, nothing stored):
+ * GET    /performance/accounts/:id/instagram/overview   performance.view  (?days=7|14|30&refresh)
+ * GET    /performance/accounts/:id/instagram/media      performance.view  (?after=cursor&refresh)
+ *
+ * Analysis Engine — Data Collection AIgent (per account; comments and DMs stored):
+ * GET    /analysis/accounts                                                analysis.view
+ * GET    /analysis/accounts/:id                                            analysis.view
+ * GET    /analysis/accounts/:id/instagram/status                           analysis.view   (polled while running)
+ * POST   /analysis/accounts/:id/instagram/collect                          analysis.collect (Ambil data / Perbarui data)
+ * GET    /analysis/accounts/:id/instagram/runs                             analysis.view   (Riwayat)
+ * GET    /analysis/accounts/:id/instagram/posts                            analysis.view
+ * GET    /analysis/accounts/:id/instagram/comments                         analysis.view   (?page&q&postId&author)
+ * GET    /analysis/accounts/:id/instagram/conversations                    analysis.view   (?page&q)
+ * GET    /analysis/accounts/:id/instagram/conversations/:conversationId    analysis.view
  */
 export function createSocialRouter(deps: {
   batches: BatchesService;
@@ -261,50 +276,66 @@ export function createSocialRouter(deps: {
     });
   });
 
-  // ---- Accounts ----
-  router.post('/batches/:id/accounts/instagram/lookup', canManage, async (req, res) => {
-    const { id } = parseInput(batchParams, req.params);
-    const input = parseInput(lookupInstagramAccountsRequestSchema, req.body);
-    sendSuccess<InstagramAccountsResponse>(res, {
-      accounts: await accounts.lookupInstagramAccounts(requireAuthContext(req), id, input),
-    });
-  });
-
-  router.put('/batches/:id/accounts/instagram', canManage, async (req, res) => {
-    const { id } = parseInput(batchParams, req.params);
-    const input = parseInput(connectInstagramRequestSchema, req.body);
+  // ---- Publisher idea → account ----
+  router.put('/batches/:id/accounts/:platform', canManage, async (req, res) => {
+    const { id, platform } = parseInput(accountParams, req.params);
+    const { accountId } = parseInput(linkBatchAccountRequestSchema, req.body);
     sendSuccess<BatchResponse>(res, {
-      batch: await accounts.connectInstagram(requireAuthContext(req), id, input),
+      batch: await accounts.linkToBatch(requireAuthContext(req), id, platform, accountId),
     });
   });
 
   router.delete('/batches/:id/accounts/:platform', canManage, async (req, res) => {
     const { id, platform } = parseInput(accountParams, req.params);
     sendSuccess<BatchResponse>(res, {
-      batch: await accounts.disconnect(requireAuthContext(req), id, platform),
+      batch: await accounts.unlinkFromBatch(requireAuthContext(req), id, platform),
     });
   });
 
-  // ---- Performance AIgent ----
-  router.get('/performance/ideas', canViewPerformance, async (req, res) => {
-    const { filter } = parseInput(ideaListQuerySchema, req.query);
-    sendSuccess<PerformanceIdeaListResponse>(res, { items: await performance.listIdeas(filter) });
+  // ---- Akun Sosial Media ----
+  router.get('/accounts', canViewAccounts, async (_req, res) => {
+    sendSuccess<SocialAccountListResponse>(res, { items: await accounts.list() });
   });
 
-  router.get('/performance/ideas/:id', canViewPerformance, async (req, res) => {
+  router.get('/accounts/:id', canViewAccounts, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
-    sendSuccess<PerformanceIdeaResponse>(res, { idea: await performance.getIdea(id) });
+    sendSuccess<SocialAccountResponse>(res, { account: await accounts.get(id) });
   });
 
-  router.get('/performance/ideas/:id/instagram/overview', canViewPerformance, async (req, res) => {
-    const { id } = parseInput(batchParams, req.params);
-    const query = parseInput(instagramOverviewQuerySchema, req.query);
-    sendSuccess<InstagramOverviewResponse>(res, {
-      overview: await performance.instagramOverview(id, query.days, query.refresh),
+  router.post('/accounts/instagram/lookup', canManageAccounts, async (req, res) => {
+    const { accessToken } = parseInput(lookupInstagramAccountsRequestSchema, req.body);
+    sendSuccess<InstagramAccountsResponse>(res, {
+      accounts: await accounts.lookupInstagram(accessToken),
     });
   });
 
-  router.get('/performance/ideas/:id/instagram/media', canViewPerformance, async (req, res) => {
+  router.post('/accounts/instagram', canManageAccounts, async (req, res) => {
+    const input = parseInput(connectInstagramRequestSchema, req.body);
+    sendSuccess<SocialAccountResponse>(res, {
+      account: await accounts.connectInstagram(requireAuthContext(req), input),
+    });
+  });
+
+  router.delete('/accounts/:id', canManageAccounts, async (req, res) => {
+    const { id } = parseInput(batchParams, req.params);
+    await accounts.remove(requireAuthContext(req), id);
+    sendNoContent(res);
+  });
+
+  // ---- Performance AIgent (per account) ----
+  router.get(
+    '/performance/accounts/:id/instagram/overview',
+    canViewPerformance,
+    async (req, res) => {
+      const { id } = parseInput(batchParams, req.params);
+      const query = parseInput(instagramOverviewQuerySchema, req.query);
+      sendSuccess<InstagramOverviewResponse>(res, {
+        overview: await performance.instagramOverview(id, query.days, query.refresh),
+      });
+    },
+  );
+
+  router.get('/performance/accounts/:id/instagram/media', canViewPerformance, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
     const query = parseInput(instagramMediaQuerySchema, req.query);
     sendSuccess<InstagramMediaPageDto>(
@@ -314,22 +345,21 @@ export function createSocialRouter(deps: {
   });
 
   // ---- Analysis Engine: Data Collection AIgent ----
-  router.get('/analysis/ideas', canViewAnalysis, async (req, res) => {
-    const { filter } = parseInput(ideaListQuerySchema, req.query);
-    sendSuccess<AnalysisIdeaListResponse>(res, { items: await collection.listIdeas(filter) });
+  router.get('/analysis/accounts', canViewAnalysis, async (_req, res) => {
+    sendSuccess<AnalysisAccountListResponse>(res, { items: await collection.listAccounts() });
   });
 
-  router.get('/analysis/ideas/:id', canViewAnalysis, async (req, res) => {
+  router.get('/analysis/accounts/:id', canViewAnalysis, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
-    sendSuccess<AnalysisIdeaResponse>(res, { idea: await collection.getIdea(id) });
+    sendSuccess<AnalysisAccountResponse>(res, { account: await collection.getAccount(id) });
   });
 
-  router.get('/analysis/ideas/:id/instagram/status', canViewAnalysis, async (req, res) => {
+  router.get('/analysis/accounts/:id/instagram/status', canViewAnalysis, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
     sendSuccess<CollectionStatusResponse>(res, { status: await collection.status(id) });
   });
 
-  router.post('/analysis/ideas/:id/instagram/collect', canCollect, async (req, res) => {
+  router.post('/analysis/accounts/:id/instagram/collect', canCollect, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
     sendSuccess<CollectionStatusResponse>(
       res,
@@ -338,30 +368,34 @@ export function createSocialRouter(deps: {
     );
   });
 
-  router.get('/analysis/ideas/:id/instagram/runs', canViewAnalysis, async (req, res) => {
+  router.get('/analysis/accounts/:id/instagram/runs', canViewAnalysis, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
     sendSuccess<CollectionRunListResponse>(res, { items: await collection.runs(id) });
   });
 
-  router.get('/analysis/ideas/:id/instagram/posts', canViewAnalysis, async (req, res) => {
+  router.get('/analysis/accounts/:id/instagram/posts', canViewAnalysis, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
     sendSuccess<CollectedPostListResponse>(res, { items: await collection.posts(id) });
   });
 
-  router.get('/analysis/ideas/:id/instagram/comments', canViewAnalysis, async (req, res) => {
+  router.get('/analysis/accounts/:id/instagram/comments', canViewAnalysis, async (req, res) => {
     const { id } = parseInput(batchParams, req.params);
     const query = parseInput(commentListQuerySchema, req.query);
     sendSuccess<CollectedCommentPageDto>(res, await collection.comments(id, query));
   });
 
-  router.get('/analysis/ideas/:id/instagram/conversations', canViewAnalysis, async (req, res) => {
-    const { id } = parseInput(batchParams, req.params);
-    const query = parseInput(conversationListQuerySchema, req.query);
-    sendSuccess<DmConversationPageDto>(res, await collection.conversations(id, query));
-  });
+  router.get(
+    '/analysis/accounts/:id/instagram/conversations',
+    canViewAnalysis,
+    async (req, res) => {
+      const { id } = parseInput(batchParams, req.params);
+      const query = parseInput(conversationListQuerySchema, req.query);
+      sendSuccess<DmConversationPageDto>(res, await collection.conversations(id, query));
+    },
+  );
 
   router.get(
-    '/analysis/ideas/:id/instagram/conversations/:conversationId',
+    '/analysis/accounts/:id/instagram/conversations/:conversationId',
     canViewAnalysis,
     async (req, res) => {
       const { id, conversationId } = parseInput(conversationParams, req.params);

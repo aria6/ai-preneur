@@ -77,8 +77,9 @@ export function createSocialPublisherWorker(deps: SocialMediaDeps): PublisherWor
 
 export type { PublisherWorker } from './publishers/publisher.worker.js';
 export {
+  AccountUnavailableError,
   createSocialMediaLookup,
-  type SocialInstagramIdea,
+  type SocialAccountOption,
   type SocialMediaLookup,
   type SocialPostSummary,
 } from './lookup.js';

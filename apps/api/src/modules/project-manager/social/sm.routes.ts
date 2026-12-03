@@ -1,5 +1,6 @@
 import {
   approveSmStrategyRequestSchema,
+  attachSmAccountRequestSchema,
   PERMISSIONS,
   pmReviseRequestSchema,
   startSmCampaignRequestSchema,
@@ -29,9 +30,10 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * its project (one social media mandate per project).
  *
  * GET  /mandates                                 social media mandates + campaign status
- * GET  /accounts                                 Instagram accounts (Publisher ideas) + lock
  * GET  /projects/:projectId                      mandate detail (campaign, strategy, calendar)
- * POST /projects/:projectId/start                account + language + start date → AI strategy
+ * GET  /projects/:projectId/accounts             Instagram accounts (Akun Sosial Media) + busy
+ * POST /projects/:projectId/account              { accountId, startDate? } attach / change account
+ * POST /projects/:projectId/start                language + start date (+ account) → AI strategy
  * POST /projects/:projectId/strategy/approve     (optional edited content) → calendar created
  * POST /projects/:projectId/strategy/revise      { note }
  * POST /projects/:projectId/strategy/retry       re-run a failed strategy job
@@ -45,13 +47,20 @@ export function createSmRouter(deps: { service: SmService }): Router {
     sendSuccess<SmMandateListResponse>(res, { items: await service.list() });
   });
 
-  router.get('/accounts', canView, async (_req, res) => {
-    sendSuccess<SmAccountOptionsResponse>(res, { items: await service.accountOptions() });
-  });
-
   router.get('/projects/:projectId', canView, async (req, res) => {
     const { projectId } = parseInput(params, req.params);
     await detail(res, service.detail(projectId));
+  });
+
+  router.get('/projects/:projectId/accounts', canView, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    sendSuccess<SmAccountOptionsResponse>(res, { items: await service.accountOptions(projectId) });
+  });
+
+  router.post('/projects/:projectId/account', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    const input = parseInput(attachSmAccountRequestSchema, req.body);
+    await detail(res, service.attachAccount(requireAuthContext(req), projectId, input));
   });
 
   router.post('/projects/:projectId/start', canManage, async (req, res) => {

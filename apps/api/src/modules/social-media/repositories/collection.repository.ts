@@ -77,59 +77,26 @@ export function createCollectionRepository(db: DatabaseExecutor) {
   return {
     // ---- Sources ----
 
-    async findSource(
-      batchId: string,
-      platform: Platform,
-      externalAccountId: string,
-    ): Promise<SmCollectionSourceRow | undefined> {
+    /** The collection of an account (one per account). */
+    async findSource(accountId: string): Promise<SmCollectionSourceRow | undefined> {
       const [row] = await db
         .select()
         .from(smCollectionSources)
-        .where(
-          and(
-            eq(smCollectionSources.batchId, batchId),
-            eq(smCollectionSources.platform, platform),
-            eq(smCollectionSources.externalAccountId, externalAccountId),
-          ),
-        )
+        .where(eq(smCollectionSources.accountId, accountId))
         .limit(1);
       return row;
     },
 
-    /** The most recently collected account of the idea on a platform (any account). */
-    async findLatestSource(
-      batchId: string,
-      platform: Platform,
-    ): Promise<SmCollectionSourceRow | undefined> {
-      const [row] = await db
-        .select()
-        .from(smCollectionSources)
-        .where(
-          and(eq(smCollectionSources.batchId, batchId), eq(smCollectionSources.platform, platform)),
-        )
-        .orderBy(desc(smCollectionSources.updatedAt))
-        .limit(1);
-      return row;
-    },
-
-    async listSources(
-      batchIds: readonly string[],
-      platform: Platform,
-    ): Promise<SmCollectionSourceRow[]> {
-      if (batchIds.length === 0) return [];
+    async listSources(accountIds: readonly string[]): Promise<SmCollectionSourceRow[]> {
+      if (accountIds.length === 0) return [];
       return db
         .select()
         .from(smCollectionSources)
-        .where(
-          and(
-            inArray(smCollectionSources.batchId, [...batchIds]),
-            eq(smCollectionSources.platform, platform),
-          ),
-        );
+        .where(inArray(smCollectionSources.accountId, [...accountIds]));
     },
 
     async ensureSource(values: {
-      batchId: string;
+      accountId: string;
       platform: Platform;
       externalAccountId: string;
       username: string | null;
@@ -138,12 +105,8 @@ export function createCollectionRepository(db: DatabaseExecutor) {
         .insert(smCollectionSources)
         .values(values)
         .onConflictDoUpdate({
-          target: [
-            smCollectionSources.batchId,
-            smCollectionSources.platform,
-            smCollectionSources.externalAccountId,
-          ],
-          set: { username: values.username },
+          target: [smCollectionSources.accountId],
+          set: { username: values.username, externalAccountId: values.externalAccountId },
         })
         .returning();
       if (!row) throw new Error('Collection source upsert returned nothing');

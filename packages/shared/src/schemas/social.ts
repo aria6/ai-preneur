@@ -182,6 +182,8 @@ export const ITEM_LOCK_REASONS = ['published', 'processing', 'imminent'] as cons
 export type ItemLockReason = (typeof ITEM_LOCK_REASONS)[number];
 
 export const socialAccountSchema = z.object({
+  /** Akun Sosial Media id. */
+  id: z.string(),
   platform: socialPlatformSchema,
   username: z.string().nullable(),
   externalAccountId: z.string(),
@@ -433,8 +435,8 @@ export const instagramAccountOptionSchema = z.object({
   /** Instagram professional account ID. */
   id: z.string(),
   username: z.string(),
-  /** Already connected to another idea (one account serves one idea). */
-  usedByOtherBatch: z.boolean(),
+  /** Already in Akun Sosial Media: connecting again only replaces its token. */
+  existingAccountId: z.string().nullable(),
 });
 export type InstagramAccountOption = z.infer<typeof instagramAccountOptionSchema>;
 
@@ -456,3 +458,44 @@ export const connectInstagramRequestSchema = z.object({
     .optional(),
 });
 export type ConnectInstagramRequest = z.infer<typeof connectInstagramRequestSchema>;
+
+// ---- Akun Sosial Media (registry) ----------------------------------------------------
+
+/** Where an account is used, and whether something holds it right now. */
+export const socialAccountUsageSchema = z.object({
+  ideas: z.array(
+    z.object({
+      id: z.string(),
+      ideaNumber: z.number().int(),
+      title: z.string(),
+      status: z.enum(BATCH_STATUSES),
+      archived: z.boolean(),
+    }),
+  ),
+  /**
+   * Why the account is busy (a running Publisher schedule or an active campaign), or
+   * null when it is free. A busy account cannot be taken by another schedule/campaign.
+   */
+  busyReason: z.string().nullable(),
+});
+export type SocialAccountUsageDto = z.infer<typeof socialAccountUsageSchema>;
+
+export const socialAccountItemSchema = socialAccountSchema.extend({
+  tokenExpiresAt: z.string().nullable(),
+  usage: socialAccountUsageSchema,
+});
+export type SocialAccountItemDto = z.infer<typeof socialAccountItemSchema>;
+
+export const socialAccountListResponseSchema = z.object({
+  items: z.array(socialAccountItemSchema),
+});
+export type SocialAccountListResponse = z.infer<typeof socialAccountListResponseSchema>;
+
+export const socialAccountResponseSchema = z.object({ account: socialAccountItemSchema });
+export type SocialAccountResponse = z.infer<typeof socialAccountResponseSchema>;
+
+/** Publisher: which registry account an idea publishes to on a platform. */
+export const linkBatchAccountRequestSchema = z.object({
+  accountId: z.uuid('Pilih akun dari daftar'),
+});
+export type LinkBatchAccountRequest = z.infer<typeof linkBatchAccountRequestSchema>;

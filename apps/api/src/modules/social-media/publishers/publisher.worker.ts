@@ -92,7 +92,7 @@ export function createPublisherWorker(deps: {
   function decrypt(account: SmAccountRow): unknown {
     return cipher.decrypt(
       account.encryptedCredentials,
-      credentialsContext(account.batchId, account.platform),
+      credentialsContext(account.credentialsScope, account.platform),
     );
   }
 
@@ -156,7 +156,8 @@ export function createPublisherWorker(deps: {
     if (account.status === 'error') {
       await fail(
         attempt,
-        account.lastError ?? 'Akun media sosial bermasalah. Hubungkan ulang akun untuk ide ini.',
+        account.lastError ??
+          'Akun media sosial bermasalah. Perbarui token akunnya di menu Akun Sosial Media.',
         null,
       );
       return;
@@ -296,12 +297,12 @@ export function createPublisherWorker(deps: {
             account.encryptedCredentials,
             cipher.encrypt(
               refreshed.credentials,
-              credentialsContext(account.batchId, account.platform),
+              credentialsContext(account.credentialsScope, account.platform),
             ),
             refreshed.expiresAt,
           );
           logger.info('Social token refreshed', {
-            batchId: account.batchId,
+            accountId: account.id,
             platform: account.platform,
             expiresAt: refreshed.expiresAt,
           });
@@ -312,7 +313,7 @@ export function createPublisherWorker(deps: {
             await accounts.touch(account.id); // try again in 24 h
           }
           logger.warn('Social token refresh failed', {
-            batchId: account.batchId,
+            accountId: account.id,
             platform: account.platform,
             error,
           });

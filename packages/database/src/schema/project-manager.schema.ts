@@ -301,6 +301,8 @@ export const pmAiJobs = pgTable(
 export const pmSmCampaignStatus = pgEnum('pm_sm_campaign_status', [
   'strategy_drafting',
   'strategy_review',
+  /** Strategy approved; production waits until an account is attached. */
+  'waiting_account',
   'running',
   'completed',
   'cancelled',
@@ -308,9 +310,9 @@ export const pmSmCampaignStatus = pgEnum('pm_sm_campaign_status', [
 export const pmSmContentStatus = pgEnum('pm_sm_content_status', ['planned', 'cancelled']);
 
 /**
- * A social media mandate carried out as a campaign. `publisherBatchId` is the Publisher
- * idea whose Instagram account posts the campaign (no FK: sm_batches belongs to the
- * social-media module). One active campaign per account.
+ * A social media mandate carried out as a campaign. `accountId` is the Instagram account
+ * (Akun Sosial Media) it posts to — optional until production; no FK: sm_accounts
+ * belongs to the social-media module, which also keeps the account's reservation.
  */
 export const pmSmCampaigns = pgTable(
   'pm_sm_campaigns',
@@ -323,7 +325,7 @@ export const pmSmCampaigns = pgTable(
       .notNull()
       .references(() => pmMandates.id, { onDelete: 'cascade' }),
     status: pmSmCampaignStatus().notNull().default('strategy_drafting'),
-    publisherBatchId: uuid().notNull(),
+    accountId: uuid(),
     /** Snapshot for display (the account may be reconnected later). */
     accountUsername: varchar({ length: 150 }),
     /** Language of the content itself (scripts, captions, voice). */
@@ -340,10 +342,6 @@ export const pmSmCampaigns = pgTable(
     uniqueIndex('pm_sm_campaigns_one_open_per_mandate')
       .on(t.mandateId)
       .where(sql`${t.status} <> 'cancelled'`),
-    // "Satu akun, satu campaign aktif".
-    uniqueIndex('pm_sm_campaigns_one_active_per_account')
-      .on(t.publisherBatchId)
-      .where(sql`${t.status} in ('strategy_drafting', 'strategy_review', 'running')`),
   ],
 );
 

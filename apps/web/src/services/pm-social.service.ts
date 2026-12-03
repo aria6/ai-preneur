@@ -3,6 +3,7 @@ import {
   smMandateDetailResponseSchema,
   smMandateListResponseSchema,
   type ApproveSmStrategyRequest,
+  type AttachSmAccountRequest,
   type SmAccountOptionDto,
   type SmMandateDetailResponse,
   type SmMandateItemDto,
@@ -24,9 +25,13 @@ export async function listMandates(signal?: AbortSignal): Promise<SmMandateItemD
   ).items;
 }
 
-export async function listAccounts(signal?: AbortSignal): Promise<SmAccountOptionDto[]> {
+/** Instagram accounts for this campaign (its own reservation does not count as busy). */
+export async function listAccounts(
+  projectId: string,
+  signal?: AbortSignal,
+): Promise<SmAccountOptionDto[]> {
   return (
-    await apiClient.get(`${BASE}/accounts`, {
+    await apiClient.get(`${projectUrl(projectId)}/accounts`, {
       schema: smAccountOptionsResponseSchema,
       signal: signal ?? null,
     })
@@ -48,6 +53,8 @@ const post = (path: string, body?: unknown) =>
 
 export const startCampaign = (projectId: string, input: StartSmCampaignRequest) =>
   post(`${projectUrl(projectId)}/start`, input);
+export const attachAccount = (projectId: string, input: AttachSmAccountRequest) =>
+  post(`${projectUrl(projectId)}/account`, input);
 export const approveStrategy = (projectId: string, body: ApproveSmStrategyRequest = {}) =>
   post(`${projectUrl(projectId)}/strategy/approve`, body);
 export const reviseStrategy = (projectId: string, note: string) =>

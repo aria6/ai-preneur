@@ -25,6 +25,7 @@ import { DataCollectionDetailPage } from '../pages/social/analysis/DataCollectio
 import { DataCollectionListPage } from '../pages/social/analysis/DataCollectionListPage';
 import { BatchDetailPage } from '../pages/social/BatchDetailPage';
 import { PerformanceDetailPage } from '../pages/social/performance/PerformanceDetailPage';
+import { AccountsPage } from '../pages/social/accounts/AccountsPage';
 import { SmManagerDetailPage } from '../pages/social/manager/SmManagerDetailPage';
 import { SmManagerListPage } from '../pages/social/manager/SmManagerListPage';
 import { PerformanceListPage } from '../pages/social/performance/PerformanceListPage';
@@ -113,6 +114,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
             <PmInboxPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'social/accounts',
+        element: (
+          <RequirePermission permission={PERMISSIONS.SOCIAL_PUBLISHER_VIEW}>
+            <AccountsPage />
           </RequirePermission>
         ),
       },

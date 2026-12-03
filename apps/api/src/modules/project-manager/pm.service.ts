@@ -35,7 +35,8 @@ import { createPmRepository, type ActiveJob } from './pm.repository.js';
 import type { PmDrafts } from './pm.drafts.js';
 import type { PmWorker } from './pm.worker.js';
 import { advanceProject, queueJob } from './pm.workflow.js';
-import { cancelOpenCampaign } from './social/sm.workflow.js';
+import type { SocialMediaLookup } from '../social-media/index.js';
+import { cancelOpenCampaign, releaseProjectAccounts } from './social/sm.workflow.js';
 
 type CreateInput = z.output<typeof createPmProjectRequestSchema>;
 type OwnerTaskInput = z.output<typeof updatePmOwnerTaskRequestSchema>;
@@ -116,8 +117,10 @@ export function createPmService(deps: {
   /** Null when PM_HQ_WORKER_ENABLED=false: jobs stay queued. */
   worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
   drafts: PmDrafts;
+  /** Releases a social campaign's account when the project is cancelled/deleted. */
+  social: Pick<SocialMediaLookup, 'release'>;
 }) {
-  const { db, logger, ideas, worker, drafts } = deps;
+  const { db, logger, ideas, worker, drafts, social } = deps;
   const repo = createPmRepository(db);
 
   async function extrasFor(): Promise<(id: string) => ProjectExtras> {
@@ -394,7 +397,7 @@ export function createPmService(deps: {
         await txRepo.supersedePending(id, 'delegation');
         await txRepo.supersedePending(id, 'report');
         // The social campaign stops too and its Instagram account is released.
-        await cancelOpenCampaign(tx, id, auth.user.id);
+        await cancelOpenCampaign(tx, social, id, auth.user.id);
         await txRepo.updateProject(id, { status: 'cancelled', closedAt: new Date() });
         return job;
       });
@@ -425,6 +428,7 @@ export function createPmService(deps: {
         const txRepo = createPmRepository(tx);
         if (await txRepo.cancelQueuedJobs(id))
           throw conflict('AI masih menyelesaikan proses terakhir. Coba lagi sebentar.');
+        await releaseProjectAccounts(tx, social, id);
         await txRepo.deleteProject(id);
       });
       logger.info('PM HQ project deleted permanently', { projectId: id, userId: auth.user.id });

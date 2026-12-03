@@ -47,6 +47,7 @@ export const SM_TEMPLATE_INFO: Record<SmTemplate, { label: string; description: 
 export const SM_CAMPAIGN_STATUSES = [
   'strategy_drafting',
   'strategy_review',
+  'waiting_account',
   'running',
   'completed',
   'cancelled',
@@ -55,14 +56,16 @@ export type SmCampaignStatus = (typeof SM_CAMPAIGN_STATUSES)[number];
 export const SM_CAMPAIGN_STATUS_LABELS: Record<SmCampaignStatus, string> = {
   strategy_drafting: 'Strategi disusun AI',
   strategy_review: 'Review strategi',
+  waiting_account: 'Menunggu akun',
   running: 'Berjalan',
   completed: 'Selesai',
   cancelled: 'Dibatalkan',
 };
-/** Statuses that hold the account ("satu akun, satu campaign aktif"). */
+/** Statuses of a campaign that is still going (it holds its account, if any). */
 export const SM_ACTIVE_CAMPAIGN_STATUSES: readonly SmCampaignStatus[] = [
   'strategy_drafting',
   'strategy_review',
+  'waiting_account',
   'running',
 ];
 
@@ -174,11 +177,22 @@ export type SmStrategyContent = z.infer<typeof smStrategyContentSchema>;
 // ---- Requests ------------------------------------------------------------------------
 
 export const startSmCampaignRequestSchema = z.object({
-  publisherBatchId: z.uuid('Pilih akun dari daftar'),
+  /** Optional: the account can be attached later; production waits for it. */
+  accountId: z.uuid('Pilih akun dari daftar').nullable().optional(),
   language: z.enum(SM_LANGUAGES, { error: 'Bahasa tidak dikenal' }),
   startDate: isoDay,
 });
 export type StartSmCampaignRequest = z.input<typeof startSmCampaignRequestSchema>;
+
+/**
+ * Attach (or change, before production) the campaign's account. `startDate` moves day 1
+ * of the calendar — every planned content shifts with it.
+ */
+export const attachSmAccountRequestSchema = z.object({
+  accountId: z.uuid('Pilih akun dari daftar'),
+  startDate: isoDay.optional(),
+});
+export type AttachSmAccountRequest = z.input<typeof attachSmAccountRequestSchema>;
 
 export const approveSmStrategyRequestSchema = z.object({
   /** Present when the owner changed the strategy before approving. */
@@ -193,7 +207,7 @@ const isoDate = z.string();
 export const smCampaignSchema = z.object({
   id: z.string(),
   status: z.enum(SM_CAMPAIGN_STATUSES),
-  publisherBatchId: z.string(),
+  accountId: z.string().nullable(),
   accountUsername: z.string().nullable(),
   language: z.enum(SM_LANGUAGES),
   startDate: z.string(),
@@ -258,19 +272,14 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
 });
 export type SmMandateDetailResponse = z.infer<typeof smMandateDetailResponseSchema>;
 
-/** A Publisher idea with a connected Instagram account the campaign can post from. */
+/** An Instagram account (Akun Sosial Media) a campaign can post to. */
 export const smAccountOptionSchema = z.object({
-  batchId: z.string(),
-  ideaNumber: z.number().int(),
-  title: z.string(),
+  id: z.string(),
   username: z.string().nullable(),
-  /** Instagram account status in Publisher (connected / needs reconnect …). */
-  accountStatus: z.string(),
-  archived: z.boolean(),
-  /** Set while another active campaign holds the account. */
-  lockedBy: z
-    .object({ campaignId: z.string(), projectTitle: z.string(), until: isoDate.nullable() })
-    .nullable(),
+  /** connected / error (needs a new token in Akun Sosial Media). */
+  status: z.enum(['connected', 'error']),
+  /** Why it cannot be taken now (running Publisher schedule / another campaign). */
+  busyReason: z.string().nullable(),
 });
 export type SmAccountOptionDto = z.infer<typeof smAccountOptionSchema>;
 

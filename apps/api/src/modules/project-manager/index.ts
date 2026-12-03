@@ -66,6 +66,7 @@ export function createPmModuleRouter(
       ideas: createBankIdeaLookup(deps.db),
       worker: deps.worker,
       drafts: createPmDrafts({ ai: createAi(deps), slot: deps.slot, logger: deps.logger }),
+      social: deps.social,
     }),
     social: createSmService({
       db: deps.db,

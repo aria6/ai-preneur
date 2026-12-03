@@ -38,7 +38,7 @@ function PostThumb({ url }: { url: string | null }) {
   );
 }
 
-export function CommentsTab({ ideaId, version }: { ideaId: string; version: number }) {
+export function CommentsTab({ accountId, version }: { accountId: string; version: number }) {
   const [posts, setPosts] = useState<CollectedPostDto[]>([]);
   const [postId, setPostId] = useState('');
   const [author, setAuthor] = useState<CommentAuthorFilter>('all');
@@ -58,11 +58,11 @@ export function CommentsTab({ ideaId, version }: { ideaId: string; version: numb
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .listCollectedPosts(ideaId, controller.signal)
+      .listCollectedPosts(accountId, controller.signal)
       .then(setPosts)
       .catch(() => undefined);
     return () => controller.abort();
-  }, [ideaId, version]);
+  }, [accountId, version]);
 
   const request = `${filterKey}|${page}|${version}`;
   const data = loaded?.data ?? null;
@@ -72,7 +72,7 @@ export function CommentsTab({ ideaId, version }: { ideaId: string; version: numb
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .listCollectedComments(ideaId, {
+      .listCollectedComments(accountId, {
         page,
         author,
         ...(q ? { q } : {}),
@@ -90,7 +90,7 @@ export function CommentsTab({ ideaId, version }: { ideaId: string; version: numb
         }
       });
     return () => controller.abort();
-  }, [ideaId, page, author, q, postId, request]);
+  }, [accountId, page, author, q, postId, request]);
 
   const filtered = Boolean(q || postId || author !== 'all');
 
