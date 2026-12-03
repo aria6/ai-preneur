@@ -35,6 +35,7 @@ import { createPmRepository, type ActiveJob } from './pm.repository.js';
 import type { PmDrafts } from './pm.drafts.js';
 import type { PmWorker } from './pm.worker.js';
 import { advanceProject, queueJob } from './pm.workflow.js';
+import { cancelOpenCampaign } from './social/sm.workflow.js';
 
 type CreateInput = z.output<typeof createPmProjectRequestSchema>;
 type OwnerTaskInput = z.output<typeof updatePmOwnerTaskRequestSchema>;
@@ -392,6 +393,8 @@ export function createPmService(deps: {
         await txRepo.supersedePending(id, 'charter');
         await txRepo.supersedePending(id, 'delegation');
         await txRepo.supersedePending(id, 'report');
+        // The social campaign stops too and its Instagram account is released.
+        await cancelOpenCampaign(tx, id, auth.user.id);
         await txRepo.updateProject(id, { status: 'cancelled', closedAt: new Date() });
         return job;
       });

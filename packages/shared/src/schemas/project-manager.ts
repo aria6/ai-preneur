@@ -8,8 +8,9 @@ import { BANK_IDEA_LABELS } from './bank-idea.js';
  * mandates) → execution → final report that answers the goal. Every step the AI
  * proposes waits for the owner's confirmation (Inbox Keputusan).
  *
- * Phase 1: HQ itself runs research/analysis tasks; owner tasks are ticked by hand;
- * department mandates are recorded and wait until that department exists.
+ * HQ itself runs research/analysis tasks; owner tasks are ticked by hand; department
+ * mandates go to the department's manager (phase 2: Social Media Manager AIgent, see
+ * pm-social.ts); other departments' mandates wait until that department exists.
  */
 
 // ---- Departments ---------------------------------------------------------------------
@@ -44,8 +45,8 @@ export const PM_DEPARTMENT_INFO: Record<PmDepartment, PmDepartmentInfo> = {
     manager: 'Social Media Manager AIgent',
     description:
       'Campaign media sosial: rencana konten, brief/script per konten, posting terjadwal (Instagram dulu), membaca performa, komentar, dan DM.',
-    available: false,
-    availabilityNote: 'Segera hadir (Fase 2)',
+    available: true,
+    availabilityNote: '',
   },
   business_development: {
     label: 'Business Development Agency',
@@ -456,6 +457,7 @@ export const PM_DECISION_KINDS = [
   'delegation_review',
   'task_review',
   'report_review',
+  'sm_strategy_review',
 ] as const;
 export type PmDecisionKind = (typeof PM_DECISION_KINDS)[number];
 export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
@@ -463,6 +465,7 @@ export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
   delegation_review: 'Review rencana delegasi',
   task_review: 'Review hasil tugas',
   report_review: 'Review laporan akhir',
+  sm_strategy_review: 'Review strategi & kalender campaign',
 };
 export const PM_DECISION_RESOLUTIONS = ['approved', 'revised', 'cancelled'] as const;
 export type PmDecisionResolution = (typeof PM_DECISION_RESOLUTIONS)[number];
@@ -475,7 +478,14 @@ export const pmDecisionListQuerySchema = z.object({
 
 const isoDate = z.string();
 
-export const PM_JOB_KINDS = ['charter', 'delegation', 'task', 'report', 'sync'] as const;
+export const PM_JOB_KINDS = [
+  'charter',
+  'delegation',
+  'task',
+  'report',
+  'sync',
+  'sm_strategy',
+] as const;
 export type PmJobKind = (typeof PM_JOB_KINDS)[number];
 export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   charter: 'Menyusun charter',
@@ -483,6 +493,7 @@ export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   task: 'Mengerjakan tugas',
   report: 'Menyusun laporan akhir',
   sync: 'Menyesuaikan instruksi AI dengan perubahan anda',
+  sm_strategy: 'Riset & menyusun strategi campaign',
 };
 export const PM_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type PmJobStatus = (typeof PM_JOB_STATUSES)[number];
@@ -568,6 +579,14 @@ export type PmDelegationPlanDto = z.infer<typeof pmDelegationPlanSchema>;
 export const pmReportSchema = z.object({ ...documentBase, content: pmReportContentSchema });
 export type PmReportDto = z.infer<typeof pmReportSchema>;
 
+export const PM_MANDATE_STATUSES = ['awaiting_department', 'in_progress', 'completed'] as const;
+export type PmMandateStatus = (typeof PM_MANDATE_STATUSES)[number];
+export const PM_MANDATE_STATUS_LABELS: Record<PmMandateStatus, string> = {
+  awaiting_department: 'Menunggu departemen',
+  in_progress: 'Dikerjakan departemen',
+  completed: 'Selesai',
+};
+
 export const pmMandateSchema = z.object({
   id: z.string(),
   department: z.enum(PM_DEPARTMENTS),
@@ -578,7 +597,7 @@ export const pmMandateSchema = z.object({
   deadlineDay: z.number().int().nullable(),
   /** The owner changed it; the AI is rewriting its instruction. */
   instructionStale: z.boolean(),
-  status: z.enum(['awaiting_department']),
+  status: z.enum(PM_MANDATE_STATUSES),
   createdAt: isoDate,
 });
 export type PmMandateDto = z.infer<typeof pmMandateSchema>;

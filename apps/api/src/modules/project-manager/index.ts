@@ -14,11 +14,14 @@ import type { AiSlot } from '../../core/ai/ai-slot.js';
 import { createClaudeCliRunner } from '../../core/ai/claude-cli.runner.js';
 import type { Logger } from '../../core/logger.js';
 import { createBankIdeaLookup } from '../bank-idea/index.js';
+import type { SocialMediaLookup } from '../social-media/index.js';
 import { createPmAi, type PmAi } from './ai/pm-ai.js';
 import { createPmDrafts } from './pm.drafts.js';
 import { createPmRouter } from './pm.routes.js';
 import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
+import { createSmJobs } from './social/sm.jobs.js';
+import { createSmService } from './social/sm.service.js';
 
 /** Settings the module needs, supplied by the composition root. */
 export interface PmModuleConfig {
@@ -33,6 +36,8 @@ interface PmDeps {
   db: Database;
   logger: Logger;
   config: PmModuleConfig;
+  /** Instagram accounts and posts for the Social Media Manager AIgent. */
+  social: SocialMediaLookup;
 }
 
 function createAi(deps: PmDeps): PmAi {
@@ -62,15 +67,23 @@ export function createPmModuleRouter(
       worker: deps.worker,
       drafts: createPmDrafts({ ai: createAi(deps), slot: deps.slot, logger: deps.logger }),
     }),
+    social: createSmService({
+      db: deps.db,
+      logger: deps.logger,
+      social: deps.social,
+      worker: deps.worker,
+    }),
   });
 }
 
 /** Background AI job runner. Started by server.ts when PM_HQ_WORKER_ENABLED=true. */
 export function createPmHqWorker(deps: PmDeps & { slot: AiSlot }): PmWorker {
+  const ai = createAi(deps);
   return createPmWorker({
     db: deps.db,
     logger: deps.logger,
-    ai: createAi(deps),
+    ai,
+    social: createSmJobs({ db: deps.db, logger: deps.logger, ai, social: deps.social }),
     slot: deps.slot,
     intervalMs: deps.config.workerIntervalMs,
   });

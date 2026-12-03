@@ -1,0 +1,278 @@
+import { z } from 'zod';
+
+import {
+  PM_DOCUMENT_STATUSES,
+  PM_PROJECT_STATUSES,
+  pmActiveJobSchema,
+  pmMandateSchema,
+  pmSourceSchema,
+  pmSuccessCriterionSchema,
+} from './project-manager.js';
+
+/**
+ * Social Media Manager AIgent — the social media department of Project Manager HQ.
+ * A mandate from HQ becomes a campaign: account + language + start date → the AI
+ * researches and drafts the strategy and the content calendar (topic of every content
+ * piece) → the owner approves it once (Inbox Keputusan) → production follows the
+ * calendar (Creator, review, Publisher — later steps of phase 2).
+ */
+
+// ---- Options -------------------------------------------------------------------------
+
+export const SM_LANGUAGES = ['id', 'en'] as const;
+export type SmLanguage = (typeof SM_LANGUAGES)[number];
+export const SM_LANGUAGE_LABELS: Record<SmLanguage, string> = {
+  id: 'Indonesia',
+  en: 'Inggris',
+};
+
+/** Video styles (motion graphic templates). The AI picks one per content piece. */
+export const SM_TEMPLATES = ['poin', 'daftar', 'kutipan'] as const;
+export type SmTemplate = (typeof SM_TEMPLATES)[number];
+export const SM_TEMPLATE_INFO: Record<SmTemplate, { label: string; description: string }> = {
+  poin: {
+    label: 'Edukasi poin-poin',
+    description: 'Hook, lalu 3–5 poin penjelasan bergantian di layar, ditutup ajakan (CTA).',
+  },
+  daftar: {
+    label: 'Hook + daftar',
+    description: 'Hook kuat, lalu daftar bernomor (mis. "5 kesalahan …"), ditutup CTA.',
+  },
+  kutipan: {
+    label: 'Kutipan',
+    description: 'Satu kalimat/kutipan kuat dengan teks besar, cocok untuk konten pendek.',
+  },
+};
+
+export const SM_CAMPAIGN_STATUSES = [
+  'strategy_drafting',
+  'strategy_review',
+  'running',
+  'completed',
+  'cancelled',
+] as const;
+export type SmCampaignStatus = (typeof SM_CAMPAIGN_STATUSES)[number];
+export const SM_CAMPAIGN_STATUS_LABELS: Record<SmCampaignStatus, string> = {
+  strategy_drafting: 'Strategi disusun AI',
+  strategy_review: 'Review strategi',
+  running: 'Berjalan',
+  completed: 'Selesai',
+  cancelled: 'Dibatalkan',
+};
+/** Statuses that hold the account ("satu akun, satu campaign aktif"). */
+export const SM_ACTIVE_CAMPAIGN_STATUSES: readonly SmCampaignStatus[] = [
+  'strategy_drafting',
+  'strategy_review',
+  'running',
+];
+
+export const SM_CONTENT_STATUSES = ['planned', 'cancelled'] as const;
+export type SmContentStatus = (typeof SM_CONTENT_STATUSES)[number];
+export const SM_CONTENT_STATUS_LABELS: Record<SmContentStatus, string> = {
+  planned: 'Terjadwal',
+  cancelled: 'Dibatalkan',
+};
+
+export const SM_CAMPAIGN_MAX_DAYS = 90;
+export const SM_CONTENTS_MAX = 60;
+export const SM_PILLARS_MAX = 6;
+
+const text = (max: number, label: string) =>
+  z.string().trim().max(max, `${label} maksimal ${max} karakter`);
+const requiredText = (max: number, label: string) =>
+  text(max, label).min(1, `${label} wajib diisi`);
+
+const isoDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Tanggal harus berformat YYYY-MM-DD')
+  .refine((value) => !Number.isNaN(Date.parse(`${value}T00:00:00Z`)), 'Tanggal tidak valid');
+
+// ---- Strategy & calendar (AI document, owner-editable) --------------------------------
+
+export const smPillarSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9-]{1,30}$/, 'Kode pilar hanya huruf kecil, angka, dan tanda minus'),
+  name: requiredText(100, 'Nama pilar'),
+  description: text(500, 'Penjelasan pilar'),
+});
+export type SmPillar = z.infer<typeof smPillarSchema>;
+
+export const smCalendarItemSchema = z.object({
+  /** K1, K2 … */
+  ref: z.string().regex(/^K\d{1,3}$/, 'Kode konten tidak valid'),
+  /** Day of the campaign, 1 = start date. */
+  day: z
+    .number({ error: 'Hari harus berupa angka' })
+    .int('Hari harus bilangan bulat')
+    .min(1, 'Hari minimal 1')
+    .max(SM_CAMPAIGN_MAX_DAYS, `Hari maksimal ${SM_CAMPAIGN_MAX_DAYS}`),
+  /** Posting time, Asia/Jakarta. */
+  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Jam harus berformat HH:MM'),
+  pillar: z.string(),
+  /** For the owner: the topic. */
+  title: requiredText(200, 'Topik'),
+  /** For the owner: what the viewer gets / why this piece. */
+  summary: requiredText(1_000, 'Penjelasan konten'),
+  /** For the Creator AI (technical, may be in the campaign language). */
+  brief: text(2_000, 'Brief untuk AI'),
+  template: z.enum(SM_TEMPLATES, { error: 'Gaya video tidak dikenal' }),
+});
+export type SmCalendarItem = z.infer<typeof smCalendarItemSchema>;
+
+export const smStrategyContentSchema = z
+  .object({
+    /** The campaign direction, flowing explanation for the owner. */
+    summary: requiredText(3_000, 'Arah campaign'),
+    audience: requiredText(1_500, 'Target penonton'),
+    /** Key research findings that shaped the plan. */
+    research: z.array(requiredText(600, 'Temuan riset')).max(10, 'Maksimal 10 temuan'),
+    pillars: z
+      .array(smPillarSchema)
+      .min(1, 'Minimal 1 pilar konten')
+      .max(SM_PILLARS_MAX, `Maksimal ${SM_PILLARS_MAX} pilar`),
+    /** How often and when, e.g. "4 Reels per minggu, malam hari". */
+    cadence: requiredText(500, 'Ritme posting'),
+    contents: z
+      .array(smCalendarItemSchema)
+      .min(1, 'Minimal 1 konten')
+      .max(SM_CONTENTS_MAX, `Maksimal ${SM_CONTENTS_MAX} konten`),
+    kpis: z.array(pmSuccessCriterionSchema).max(8, 'Maksimal 8 ukuran sukses'),
+    sources: z.array(pmSourceSchema).max(20),
+  })
+  .superRefine((value, ctx) => {
+    const keys = new Set<string>();
+    value.pillars.forEach((pillar, index) => {
+      if (keys.has(pillar.key))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pillars', index, 'key'],
+          message: 'Kode pilar tidak boleh kembar',
+        });
+      keys.add(pillar.key);
+    });
+    const refs = new Set<string>();
+    value.contents.forEach((item, index) => {
+      if (refs.has(item.ref))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['contents', index, 'ref'],
+          message: 'Kode konten tidak boleh kembar',
+        });
+      refs.add(item.ref);
+      if (!keys.has(item.pillar))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['contents', index, 'pillar'],
+          message: 'Pilih pilar yang ada',
+        });
+    });
+  });
+export type SmStrategyContent = z.infer<typeof smStrategyContentSchema>;
+
+// ---- Requests ------------------------------------------------------------------------
+
+export const startSmCampaignRequestSchema = z.object({
+  publisherBatchId: z.uuid('Pilih akun dari daftar'),
+  language: z.enum(SM_LANGUAGES, { error: 'Bahasa tidak dikenal' }),
+  startDate: isoDay,
+});
+export type StartSmCampaignRequest = z.input<typeof startSmCampaignRequestSchema>;
+
+export const approveSmStrategyRequestSchema = z.object({
+  /** Present when the owner changed the strategy before approving. */
+  content: smStrategyContentSchema.optional(),
+});
+export type ApproveSmStrategyRequest = z.input<typeof approveSmStrategyRequestSchema>;
+
+// ---- DTOs ----------------------------------------------------------------------------
+
+const isoDate = z.string();
+
+export const smCampaignSchema = z.object({
+  id: z.string(),
+  status: z.enum(SM_CAMPAIGN_STATUSES),
+  publisherBatchId: z.string(),
+  accountUsername: z.string().nullable(),
+  language: z.enum(SM_LANGUAGES),
+  startDate: z.string(),
+  createdAt: isoDate,
+  completedAt: isoDate.nullable(),
+});
+export type SmCampaignDto = z.infer<typeof smCampaignSchema>;
+
+export const smStrategySchema = z.object({
+  id: z.string(),
+  version: z.number().int(),
+  status: z.enum(PM_DOCUMENT_STATUSES),
+  source: z.enum(['ai', 'edited']),
+  revisionNote: z.string().nullable(),
+  createdAt: isoDate,
+  decidedAt: isoDate.nullable(),
+  content: smStrategyContentSchema,
+});
+export type SmStrategyDto = z.infer<typeof smStrategySchema>;
+
+export const smContentSchema = z.object({
+  id: z.string(),
+  ref: z.string(),
+  scheduledAt: isoDate,
+  pillar: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  brief: z.string(),
+  template: z.enum(SM_TEMPLATES),
+  ownerEdited: z.boolean(),
+  status: z.enum(SM_CONTENT_STATUSES),
+});
+export type SmContentDto = z.infer<typeof smContentSchema>;
+
+export const smProjectRefSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  goal: z.string(),
+  status: z.enum(PM_PROJECT_STATUSES),
+  durationDays: z.number().int().nullable(),
+});
+export type SmProjectRefDto = z.infer<typeof smProjectRefSchema>;
+
+export const smMandateItemSchema = z.object({
+  mandate: pmMandateSchema,
+  project: smProjectRefSchema,
+  campaign: smCampaignSchema.nullable(),
+  openDecisions: z.number().int(),
+});
+export type SmMandateItemDto = z.infer<typeof smMandateItemSchema>;
+
+export const smMandateListResponseSchema = z.object({ items: z.array(smMandateItemSchema) });
+export type SmMandateListResponse = z.infer<typeof smMandateListResponseSchema>;
+
+export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
+  /** Newest version first. */
+  strategies: z.array(smStrategySchema),
+  contents: z.array(smContentSchema),
+  activeJob: pmActiveJobSchema.nullable(),
+  /** The last strategy job failed: its message (shown with "Coba lagi"). */
+  failure: z.object({ message: z.string(), at: isoDate }).nullable(),
+});
+export type SmMandateDetailResponse = z.infer<typeof smMandateDetailResponseSchema>;
+
+/** A Publisher idea with a connected Instagram account the campaign can post from. */
+export const smAccountOptionSchema = z.object({
+  batchId: z.string(),
+  ideaNumber: z.number().int(),
+  title: z.string(),
+  username: z.string().nullable(),
+  /** Instagram account status in Publisher (connected / needs reconnect …). */
+  accountStatus: z.string(),
+  archived: z.boolean(),
+  /** Set while another active campaign holds the account. */
+  lockedBy: z
+    .object({ campaignId: z.string(), projectTitle: z.string(), until: isoDate.nullable() })
+    .nullable(),
+});
+export type SmAccountOptionDto = z.infer<typeof smAccountOptionSchema>;
+
+export const smAccountOptionsResponseSchema = z.object({ items: z.array(smAccountOptionSchema) });
+export type SmAccountOptionsResponse = z.infer<typeof smAccountOptionsResponseSchema>;

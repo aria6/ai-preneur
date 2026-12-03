@@ -5,6 +5,7 @@ import type {
   PmIdeaSnapshot,
   PmReportContent,
   PmSource,
+  SmStrategyContent,
 } from '@ai-preneur/shared';
 
 import { AiError, type LlmRunner, type LlmRunOptions } from '../../../core/ai/llm-runner.js';
@@ -32,6 +33,13 @@ import {
   type SyncItem,
   type TaskPromptInput,
 } from './prompts.js';
+import {
+  campaignDays,
+  parseSmStrategy,
+  SM_STRATEGY_SHAPE,
+  smStrategyPrompt,
+  type SmStrategyInput,
+} from './sm-strategy.js';
 
 const REPAIR_TIMEOUT_MS = 3 * 60_000;
 const REPAIR_INPUT_MAX = 40_000;
@@ -69,6 +77,11 @@ export interface PmAi {
     items: SyncItem[],
     signal: AbortSignal,
   ): Promise<{ instructions: Map<string, string>; meta: Meta }>;
+  /** Social Media Manager: research + strategy & content calendar (web search). */
+  smStrategy(
+    input: SmStrategyInput,
+    signal: AbortSignal,
+  ): Promise<{ content: SmStrategyContent; meta: Meta }>;
 }
 
 function todayInJakarta(): string {
@@ -90,6 +103,7 @@ const SHAPES = {
   task: '{ "summary": "", "content": "Markdown", "sources": [{ "title": "", "url": "" }] }',
   report:
     '{ "verdict": null, "answer": "", "criteria": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "content": "Markdown", "nextSteps": [""] }',
+  sm_strategy: SM_STRATEGY_SHAPE,
 } as const;
 
 export function createPmAi(deps: {
@@ -184,6 +198,16 @@ export function createPmAi(deps: {
         (text) => parseSync(text, keys),
       );
       return { instructions: value, meta };
+    },
+
+    async smStrategy(input, signal) {
+      const { value, meta } = await runParsed(
+        'sm_strategy',
+        smStrategyPrompt(input, todayInJakarta()),
+        { tools: 'web', timeoutMs: taskTimeoutMs, maxTurns: 30, signal },
+        (text) => parseSmStrategy(text, campaignDays(input) ?? undefined),
+      );
+      return { content: value, meta };
     },
 
     async report(input, signal) {

@@ -459,6 +459,24 @@ export function createPmRepository(db: DatabaseExecutor) {
       return running;
     },
 
+    /** Queued jobs of one kind become cancelled; returns the running one of that kind, if any. */
+    async cancelJobsOfKind(
+      projectId: string,
+      kind: PmAiJobRow['kind'],
+    ): Promise<PmAiJobRow | undefined> {
+      const scope = and(eq(pmAiJobs.projectId, projectId), eq(pmAiJobs.kind, kind));
+      await db
+        .update(pmAiJobs)
+        .set({ status: 'cancelled', finishedAt: new Date() })
+        .where(and(scope, eq(pmAiJobs.status, 'queued')));
+      const [running] = await db
+        .select()
+        .from(pmAiJobs)
+        .where(and(scope, eq(pmAiJobs.status, 'running')))
+        .limit(1);
+      return running;
+    },
+
     async claimNext(): Promise<PmAiJobRow | null> {
       const [running] = await db
         .select({ id: pmAiJobs.id })

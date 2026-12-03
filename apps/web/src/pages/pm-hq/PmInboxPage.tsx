@@ -18,6 +18,17 @@ const RESOLUTION_TEXT = {
   cancelled: 'Dibatalkan',
 } as const;
 
+/** Where a decision is reviewed: the project, or the Social Media Manager page. */
+function decisionLink(decision: PmDecisionDto): string {
+  if (decision.kind.startsWith('sm_'))
+    return decision.status === 'open'
+      ? `/social/manager/${decision.projectId}?buka=strategi`
+      : `/social/manager/${decision.projectId}`;
+  return decision.status === 'open'
+    ? `/pm-hq/projects/${decision.projectId}?buka=${decision.kind}:${decision.refId}`
+    : `/pm-hq/projects/${decision.projectId}`;
+}
+
 export function PmInboxPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const status = searchParams.get('lihat') === 'riwayat' ? 'resolved' : 'open';
@@ -102,11 +113,7 @@ export function PmInboxPage() {
           {items.map((decision) => (
             <li key={decision.id}>
               <Link
-                to={
-                  decision.status === 'open'
-                    ? `/pm-hq/projects/${decision.projectId}?buka=${decision.kind}:${decision.refId}`
-                    : `/pm-hq/projects/${decision.projectId}`
-                }
+                to={decisionLink(decision)}
                 className="group flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs hover:border-primary-300 focus-visible:outline-2 focus-visible:outline-primary-500"
               >
                 <span className="min-w-0">

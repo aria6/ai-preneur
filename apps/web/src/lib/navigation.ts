@@ -82,6 +82,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     children: [
       {
         type: 'link',
+        to: '/social/manager',
+        label: 'Social Media Manager AIgent',
+        icon: 'briefcase',
+        permission: PERMISSIONS.PM_HQ_VIEW,
+      },
+      {
+        type: 'link',
         to: '/social/publisher',
         label: 'Publisher AIgent',
         icon: 'megaphone',

@@ -23,6 +23,7 @@ import type { ProjectContext, Revision, SyncItem } from './ai/prompts.js';
 import { ideaSnapshotOf, taskResultsOf } from './pm.mappers.js';
 import { createPmRepository, type PmDocumentKind } from './pm.repository.js';
 import { advanceProject } from './pm.workflow.js';
+import { SmJobDiscarded, type SmJobs } from './social/sm.jobs.js';
 
 const HEARTBEAT_MS = 30_000;
 /** A running row without heartbeat this long belongs to a server that stopped. */
@@ -68,10 +69,12 @@ export function createPmWorker(deps: {
   db: Database;
   logger: Logger;
   ai: PmAi;
+  /** Social Media Manager AIgent jobs (kind sm_strategy). */
+  social: SmJobs;
   slot: AiSlot;
   intervalMs: number;
 }): PmWorker {
-  const { db, logger, ai, slot, intervalMs } = deps;
+  const { db, logger, ai, social, slot, intervalMs } = deps;
   const repo = createPmRepository(db);
 
   let timer: NodeJS.Timeout | undefined;
@@ -402,6 +405,8 @@ export function createPmWorker(deps: {
       else if (job.kind === 'delegation') await runDelegation(job, project, controller.signal);
       else if (job.kind === 'task') await runTask(job, project, controller.signal);
       else if (job.kind === 'sync') await runSync(job, project, controller.signal);
+      else if (job.kind === 'sm_strategy')
+        await social.strategy(job, project, projectContext(project), controller.signal);
       else await runReport(job, project, controller.signal);
       logger.info('PM HQ job succeeded', {
         jobId: job.id,
@@ -410,7 +415,7 @@ export function createPmWorker(deps: {
       });
     } catch (error) {
       const durationMs = Date.now() - started;
-      if (error instanceof Discarded) {
+      if (error instanceof Discarded || error instanceof SmJobDiscarded) {
         await repo.finishJob(job.id, 'cancelled', { durationMs: null });
         return;
       }

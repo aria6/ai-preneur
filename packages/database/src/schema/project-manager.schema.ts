@@ -9,6 +9,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
@@ -39,7 +40,12 @@ export const pmProjectStatus = pgEnum('pm_project_status', [
   'completed',
   'cancelled',
 ]);
-export const pmDocumentKind = pgEnum('pm_document_kind', ['charter', 'delegation', 'report']);
+export const pmDocumentKind = pgEnum('pm_document_kind', [
+  'charter',
+  'delegation',
+  'report',
+  'sm_strategy',
+]);
 export const pmDocumentStatus = pgEnum('pm_document_status', ['pending', 'approved', 'superseded']);
 export const pmDocumentSource = pgEnum('pm_document_source', ['ai', 'edited']);
 export const pmDepartment = pgEnum('pm_department', [
@@ -63,12 +69,17 @@ export const pmTaskStatus = pgEnum('pm_task_status', [
   'done',
   'cancelled',
 ]);
-export const pmMandateStatus = pgEnum('pm_mandate_status', ['awaiting_department']);
+export const pmMandateStatus = pgEnum('pm_mandate_status', [
+  'awaiting_department',
+  'in_progress',
+  'completed',
+]);
 export const pmDecisionKind = pgEnum('pm_decision_kind', [
   'charter_review',
   'delegation_review',
   'task_review',
   'report_review',
+  'sm_strategy_review',
 ]);
 export const pmDecisionStatus = pgEnum('pm_decision_status', ['open', 'resolved']);
 export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
@@ -76,7 +87,14 @@ export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
   'revised',
   'cancelled',
 ]);
-export const pmJobKind = pgEnum('pm_job_kind', ['charter', 'delegation', 'task', 'report', 'sync']);
+export const pmJobKind = pgEnum('pm_job_kind', [
+  'charter',
+  'delegation',
+  'task',
+  'report',
+  'sync',
+  'sm_strategy',
+]);
 export const pmJobStatus = pgEnum('pm_job_status', [
   'queued',
   'running',
@@ -278,9 +296,93 @@ export const pmAiJobs = pgTable(
   ],
 );
 
+// ---- Social Media Manager AIgent (department of PM HQ) -------------------------------
+
+export const pmSmCampaignStatus = pgEnum('pm_sm_campaign_status', [
+  'strategy_drafting',
+  'strategy_review',
+  'running',
+  'completed',
+  'cancelled',
+]);
+export const pmSmContentStatus = pgEnum('pm_sm_content_status', ['planned', 'cancelled']);
+
+/**
+ * A social media mandate carried out as a campaign. `publisherBatchId` is the Publisher
+ * idea whose Instagram account posts the campaign (no FK: sm_batches belongs to the
+ * social-media module). One active campaign per account.
+ */
+export const pmSmCampaigns = pgTable(
+  'pm_sm_campaigns',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    mandateId: uuid()
+      .notNull()
+      .references(() => pmMandates.id, { onDelete: 'cascade' }),
+    status: pmSmCampaignStatus().notNull().default('strategy_drafting'),
+    publisherBatchId: uuid().notNull(),
+    /** Snapshot for display (the account may be reconnected later). */
+    accountUsername: varchar({ length: 150 }),
+    /** Language of the content itself (scripts, captions, voice). */
+    language: varchar({ length: 10 }).notNull().default('id'),
+    /** Day 1 of the calendar (Asia/Jakarta). */
+    startDate: date({ mode: 'string' }).notNull(),
+    createdById: uuid(),
+    completedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('pm_sm_campaigns_project_idx').on(t.projectId),
+    uniqueIndex('pm_sm_campaigns_one_open_per_mandate')
+      .on(t.mandateId)
+      .where(sql`${t.status} <> 'cancelled'`),
+    // "Satu akun, satu campaign aktif".
+    uniqueIndex('pm_sm_campaigns_one_active_per_account')
+      .on(t.publisherBatchId)
+      .where(sql`${t.status} in ('strategy_drafting', 'strategy_review', 'running')`),
+  ],
+);
+
+/** One planned content piece of an approved campaign calendar. */
+export const pmSmContents = pgTable(
+  'pm_sm_contents',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    campaignId: uuid()
+      .notNull()
+      .references(() => pmSmCampaigns.id, { onDelete: 'cascade' }),
+    /** K1, K2 … as in the strategy. */
+    ref: varchar({ length: 10 }).notNull(),
+    sortOrder: integer().notNull(),
+    scheduledAt: timestamp({ withTimezone: true }).notNull(),
+    pillar: varchar({ length: 100 }).notNull(),
+    /** For the owner: the topic and what the viewer gets. */
+    title: varchar({ length: 200 }).notNull(),
+    summary: varchar({ length: 1000 }).notNull(),
+    /** For the Creator AI: angle, hook idea, key points. */
+    brief: varchar({ length: 2000 }).notNull().default(''),
+    template: varchar({ length: 30 }).notNull(),
+    /** The owner changed the topic text: it wins over `brief` for the Creator. */
+    ownerEdited: boolean().notNull().default(false),
+    status: pmSmContentStatus().notNull().default('planned'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pm_sm_contents_campaign_ref').on(t.campaignId, t.ref),
+    index('pm_sm_contents_scheduled_idx').on(t.scheduledAt),
+  ],
+);
+
 export type PmProjectRow = typeof pmProjects.$inferSelect;
 export type PmDocumentRow = typeof pmDocuments.$inferSelect;
 export type PmMandateRow = typeof pmMandates.$inferSelect;
 export type PmTaskRow = typeof pmTasks.$inferSelect;
 export type PmDecisionRow = typeof pmDecisions.$inferSelect;
 export type PmAiJobRow = typeof pmAiJobs.$inferSelect;
+export type PmSmCampaignRow = typeof pmSmCampaigns.$inferSelect;
+export type PmSmContentRow = typeof pmSmContents.$inferSelect;

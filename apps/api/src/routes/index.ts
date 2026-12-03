@@ -6,7 +6,7 @@ import { createBankIdeaModuleRouter } from '../modules/bank-idea/index.js';
 import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
 import { createPmModuleRouter } from '../modules/project-manager/index.js';
-import { createSocialMediaRouter } from '../modules/social-media/index.js';
+import { createSocialMediaLookup, createSocialMediaRouter } from '../modules/social-media/index.js';
 
 /**
  * Root API router, mounted at API_PREFIX (`/api`) in app.ts.
@@ -74,6 +74,11 @@ export function createApiRouter(deps: AppDependencies): Router {
       },
       worker: deps.pmHqWorker,
       slot: deps.aiSlot,
+      social: createSocialMediaLookup({
+        db: deps.database.db,
+        logger: deps.logger,
+        credentialsKey: deps.config.social.credentialsKey,
+      }),
     }),
   );
 

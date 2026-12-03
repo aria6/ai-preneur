@@ -1,0 +1,48 @@
+import type { DatabaseExecutor } from '@ai-preneur/database';
+import type { SmCalendarItem } from '@ai-preneur/shared';
+
+import { createPmRepository } from '../pm.repository.js';
+import { createSmRepository } from './sm.repository.js';
+
+const WIB_OFFSET_HOURS = 7;
+
+/** Day N of a campaign starting on `startDate` (YYYY-MM-DD, WIB) at "HH:MM" WIB. */
+export function scheduledAt(startDate: string, day: number, time: string): Date {
+  const [year, month, date] = startDate.split('-').map(Number) as [number, number, number];
+  const [hours, minutes] = time.split(':').map(Number) as [number, number];
+  return new Date(
+    Date.UTC(year, month - 1, date + day - 1, hours - WIB_OFFSET_HOURS, minutes, 0, 0),
+  );
+}
+
+/** Today in Asia/Jakarta as YYYY-MM-DD. */
+export function todayWib(now = new Date()): string {
+  return new Date(now.getTime() + WIB_OFFSET_HOURS * 3_600_000).toISOString().slice(0, 10);
+}
+
+export type CalendarItem = SmCalendarItem;
+
+/**
+ * Cancels the project's open campaign (project cancelled, or the owner stops the
+ * campaign): its account is released, its review closed, planned content dropped.
+ * Returns the running strategy job, if any, so the caller can stop it.
+ */
+export async function cancelOpenCampaign(
+  tx: DatabaseExecutor,
+  projectId: string,
+  userId: string | null,
+): Promise<{ runningJobId: string | null; cancelled: boolean }> {
+  const sm = createSmRepository(tx);
+  const pm = createPmRepository(tx);
+  const campaign = await sm.openCampaignOfProject(projectId);
+  if (!campaign || campaign.status === 'completed') return { runningJobId: null, cancelled: false };
+
+  const running = await pm.cancelJobsOfKind(projectId, 'sm_strategy');
+
+  await pm.resolveProjectDecisions(projectId, ['sm_strategy_review'], userId);
+  await pm.supersedePending(projectId, 'sm_strategy');
+  await sm.cancelContents(campaign.id);
+  await sm.updateCampaign(campaign.id, { status: 'cancelled' });
+  await pm.updateMandate(campaign.mandateId, { status: 'awaiting_department' });
+  return { runningJobId: running?.id ?? null, cancelled: true };
+}

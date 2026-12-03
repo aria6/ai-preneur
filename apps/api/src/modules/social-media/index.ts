@@ -76,3 +76,9 @@ export function createSocialPublisherWorker(deps: SocialMediaDeps): PublisherWor
 }
 
 export type { PublisherWorker } from './publishers/publisher.worker.js';
+export {
+  createSocialMediaLookup,
+  type SocialInstagramIdea,
+  type SocialMediaLookup,
+  type SocialPostSummary,
+} from './lookup.js';

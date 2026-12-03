@@ -1,0 +1,406 @@
+import {
+  isUniqueViolation,
+  type Database,
+  type DatabaseExecutor,
+  type PmDocumentRow,
+  type PmProjectRow,
+  type PmSmCampaignRow,
+  type PmSmContentRow,
+} from '@ai-preneur/database';
+import {
+  type SmAccountOptionDto,
+  type SmCampaignDto,
+  type SmContentDto,
+  type SmLanguage,
+  type SmMandateDetailResponse,
+  type SmMandateItemDto,
+  type SmStrategyContent,
+  type SmStrategyDto,
+  type SmTemplate,
+  type startSmCampaignRequestSchema,
+} from '@ai-preneur/shared';
+import type { z } from 'zod';
+
+import { conflict, notFound } from '../../../core/errors.js';
+import type { Logger } from '../../../core/logger.js';
+import type { AuthContext } from '../../iam/index.js';
+import type { SocialMediaLookup } from '../../social-media/index.js';
+import { toActiveJobDto, toMandateDto } from '../pm.mappers.js';
+import { createPmRepository } from '../pm.repository.js';
+import type { PmWorker } from '../pm.worker.js';
+import { queueJob } from '../pm.workflow.js';
+import { createSmRepository, type MandateWithProject } from './sm.repository.js';
+import { cancelOpenCampaign, scheduledAt, todayWib } from './sm.workflow.js';
+
+type StartInput = z.output<typeof startSmCampaignRequestSchema>;
+
+/** A content piece must be at least this far away when the calendar is approved. */
+const MIN_LEAD_MS = 60 * 60_000;
+
+const iso = (value: Date | null) => value?.toISOString() ?? null;
+
+function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
+  return {
+    id: campaign.id,
+    status: campaign.status,
+    publisherBatchId: campaign.publisherBatchId,
+    accountUsername: campaign.accountUsername,
+    language: campaign.language as SmLanguage,
+    startDate: campaign.startDate,
+    createdAt: campaign.createdAt.toISOString(),
+    completedAt: iso(campaign.completedAt),
+  };
+}
+
+function toStrategyDto(doc: PmDocumentRow): SmStrategyDto {
+  return {
+    id: doc.id,
+    version: doc.version,
+    status: doc.status,
+    source: doc.source,
+    revisionNote: doc.revisionNote,
+    createdAt: doc.createdAt.toISOString(),
+    decidedAt: iso(doc.decidedAt),
+    content: doc.content as SmStrategyContent,
+  };
+}
+
+function toContentDto(content: PmSmContentRow): SmContentDto {
+  return {
+    id: content.id,
+    ref: content.ref,
+    scheduledAt: content.scheduledAt.toISOString(),
+    pillar: content.pillar,
+    title: content.title,
+    summary: content.summary,
+    brief: content.brief,
+    template: content.template as SmTemplate,
+    ownerEdited: content.ownerEdited,
+    status: content.status,
+  };
+}
+
+function toItem(row: MandateWithProject, campaign: PmSmCampaignRow | undefined): SmMandateItemDto {
+  return {
+    mandate: toMandateDto(row.mandate),
+    project: {
+      id: row.project.id,
+      title: row.project.title,
+      goal: row.project.goal,
+      status: row.project.status,
+      durationDays: row.project.durationDays,
+    },
+    campaign: campaign ? toCampaignDto(campaign) : null,
+    openDecisions: campaign?.status === 'strategy_review' ? 1 : 0,
+  };
+}
+
+/** The campaign shown for a mandate: the open one, else the latest cancelled one. */
+const campaignOf = (campaigns: PmSmCampaignRow[], mandateId: string) =>
+  campaigns.find((c) => c.mandateId === mandateId && c.status !== 'cancelled') ??
+  campaigns.find((c) => c.mandateId === mandateId);
+
+/** Items whose owner text changed (or that are new) compared with the AI version. */
+function editedRefs(original: SmStrategyContent, edited: SmStrategyContent): Set<string> {
+  const before = new Map(original.contents.map((item) => [item.ref, item]));
+  const refs = new Set<string>();
+  for (const item of edited.contents) {
+    const old = before.get(item.ref);
+    if (
+      !old ||
+      old.title !== item.title ||
+      old.summary !== item.summary ||
+      old.pillar !== item.pillar
+    )
+      refs.add(item.ref);
+  }
+  return refs;
+}
+
+/** The mandate's open campaign, which must be in `status`. */
+async function requireCampaign(
+  tx: DatabaseExecutor,
+  row: MandateWithProject,
+  status: PmSmCampaignRow['status'],
+  what: string,
+): Promise<PmSmCampaignRow> {
+  const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+  if (!campaign) throw conflict('Campaign belum dimulai.');
+  if (campaign.status !== status) throw conflict(`${what} tidak bisa dilakukan pada tahap ini.`);
+  return campaign;
+}
+
+/**
+ * Social Media Manager AIgent: the social media department of PM HQ. Turns a social
+ * mandate into a campaign (account, language, start date) and gets its strategy &
+ * calendar approved. Its AI job runs in the PM HQ worker (kind sm_strategy).
+ */
+export function createSmService(deps: {
+  db: Database;
+  logger: Logger;
+  social: SocialMediaLookup;
+  worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
+}) {
+  const { db, logger, social, worker } = deps;
+  const sm = createSmRepository(db);
+  const pm = createPmRepository(db);
+
+  /** Mandates are addressed by their project: one social media mandate per project. */
+  async function requireMandate(projectId: string): Promise<MandateWithProject> {
+    const row = await sm.findMandateOfProject(projectId);
+    if (!row) throw notFound('Mandat tidak ditemukan.');
+    return row;
+  }
+
+  /** Runs `action` holding the project's row lock (same lock as PM HQ itself). */
+  async function withMandate<T>(
+    projectId: string,
+    action: (tx: DatabaseExecutor, row: MandateWithProject, project: PmProjectRow) => Promise<T>,
+  ): Promise<T> {
+    const row = await requireMandate(projectId);
+    const result = await db.transaction(async (tx) => {
+      const project = await createPmRepository(tx).findProjectForUpdate(row.project.id);
+      if (!project) throw notFound('Project tidak ditemukan.');
+      return action(tx, row, project);
+    });
+    worker?.wake();
+    return result;
+  }
+
+  async function detail(projectId: string): Promise<SmMandateDetailResponse> {
+    const row = await requireMandate(projectId);
+    const campaigns = await sm.campaignsOf([row.mandate.id]);
+    const campaign = campaignOf(campaigns, row.mandate.id);
+    const [documents, contents, active, last] = await Promise.all([
+      pm.listDocuments(projectId),
+      campaign && campaign.status !== 'cancelled' ? sm.listContents(campaign.id) : [],
+      pm.activeJobs(),
+      pm.lastJob(projectId, 'sm_strategy'),
+    ]);
+    const activeJob = active.find(
+      (job) => job.projectId === projectId && job.kind === 'sm_strategy',
+    );
+    const failed =
+      campaign?.status === 'strategy_drafting' && !activeJob && last?.status === 'failed';
+    return {
+      ...toItem(row, campaign),
+      strategies:
+        campaign && campaign.status !== 'cancelled'
+          ? documents
+              .filter((doc) => doc.kind === 'sm_strategy' && doc.createdAt >= campaign.createdAt)
+              .map(toStrategyDto)
+          : [],
+      contents: contents.map(toContentDto),
+      activeJob: toActiveJobDto(activeJob),
+      failure:
+        failed && last
+          ? {
+              message: last.errorMessage ?? 'Proses AI gagal.',
+              at: (last.finishedAt ?? last.createdAt).toISOString(),
+            }
+          : null,
+    };
+  }
+
+  return {
+    async list(): Promise<SmMandateItemDto[]> {
+      const rows = await sm.listMandates();
+      const campaigns = await sm.campaignsOf(rows.map((row) => row.mandate.id));
+      return rows.map((row) => toItem(row, campaignOf(campaigns, row.mandate.id)));
+    },
+
+    detail,
+
+    async accountOptions(): Promise<SmAccountOptionDto[]> {
+      const [ideas, active] = await Promise.all([social.instagramIdeas(), sm.activeCampaigns()]);
+      return ideas.map((idea) => {
+        const holder = active.find((entry) => entry.campaign.publisherBatchId === idea.batchId);
+        return {
+          batchId: idea.batchId,
+          ideaNumber: idea.ideaNumber,
+          title: idea.title,
+          username: idea.username,
+          accountStatus: idea.status,
+          archived: idea.archived,
+          lockedBy: holder
+            ? {
+                campaignId: holder.campaign.id,
+                projectTitle: holder.projectTitle,
+                until: iso(holder.lastContentAt),
+              }
+            : null,
+        };
+      });
+    },
+
+    async start(
+      auth: AuthContext,
+      projectId: string,
+      input: StartInput,
+    ): Promise<SmMandateDetailResponse> {
+      if (input.startDate <= todayWib())
+        throw conflict('Tanggal mulai paling cepat besok, supaya ada waktu menyusun strategi.');
+      const account = (await social.instagramIdeas()).find(
+        (idea) => idea.batchId === input.publisherBatchId,
+      );
+      if (!account) throw conflict('Akun Instagram ini tidak ditemukan di Publisher.');
+      if (account.archived) throw conflict('Ide Publisher akun ini diarsip. Pulihkan dulu.');
+      if (account.status !== 'connected')
+        throw conflict('Akun Instagram ini perlu dihubungkan ulang di Publisher AIgent.');
+
+      try {
+        await withMandate(projectId, async (tx, row, project) => {
+          if (project.archivedAt) throw conflict('Project diarsip.');
+          if (project.status !== 'running')
+            throw conflict('Campaign hanya bisa dimulai saat project sedang berjalan.');
+          const txSm = createSmRepository(tx);
+          if (await txSm.openCampaignOfMandate(row.mandate.id))
+            throw conflict('Campaign untuk mandat ini sudah dimulai.');
+          await txSm.insertCampaign({
+            projectId: project.id,
+            mandateId: row.mandate.id,
+            publisherBatchId: account.batchId,
+            accountUsername: account.username,
+            language: input.language,
+            startDate: input.startDate,
+            createdById: auth.user.id,
+          });
+          await createPmRepository(tx).updateMandate(row.mandate.id, { status: 'in_progress' });
+          await queueJob(tx, {
+            projectId: project.id,
+            kind: 'sm_strategy',
+            requestedById: auth.user.id,
+          });
+        });
+      } catch (error) {
+        if (isUniqueViolation(error))
+          throw conflict(
+            'Akun ini sedang dipakai campaign lain yang masih aktif. Pilih akun lain.',
+          );
+        throw error;
+      }
+      logger.info('Social campaign started', { projectId, batchId: account.batchId });
+      return detail(projectId);
+    },
+
+    async approveStrategy(
+      auth: AuthContext,
+      projectId: string,
+      edited: SmStrategyContent | undefined,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row, project) => {
+        if (project.archivedAt || project.status !== 'running')
+          throw conflict('Project tidak sedang berjalan.');
+        const campaign = await requireCampaign(tx, row, 'strategy_review', 'Menyetujui strategi');
+        const txPm = createPmRepository(tx);
+        const pending = await txPm.findPendingDocument(project.id, 'sm_strategy');
+        if (!pending) throw conflict('Tidak ada versi yang menunggu review.');
+        const original = pending.content as SmStrategyContent;
+        const plan = edited ?? original;
+
+        const now = Date.now();
+        const items = plan.contents.map((item, index) => ({
+          ...item,
+          index,
+          at: scheduledAt(campaign.startDate, item.day, item.time),
+        }));
+        const tooSoon = items.filter((item) => item.at.getTime() < now + MIN_LEAD_MS);
+        if (tooSoon.length > 0)
+          throw conflict(
+            `Jadwal ${tooSoon.map((item) => item.ref).join(', ')} sudah lewat atau kurang dari 1 jam lagi. Geser hari/jamnya lewat "Ubah", atau minta revisi.`,
+          );
+
+        await txPm.resolveDecision(pending.id, 'approved', auth.user.id);
+        if (edited) {
+          await txPm.setDocumentStatus(pending.id, 'superseded');
+          await txPm.insertDocument({
+            projectId: project.id,
+            kind: 'sm_strategy',
+            content: edited,
+            source: 'edited',
+            status: 'approved',
+            decidedAt: new Date(),
+          });
+        } else {
+          await txPm.setDocumentStatus(pending.id, 'approved');
+        }
+
+        const changed = edited ? editedRefs(original, edited) : new Set<string>();
+        const pillarName = new Map(plan.pillars.map((pillar) => [pillar.key, pillar.name]));
+        const txSm = createSmRepository(tx);
+        await txSm.insertContents(
+          items
+            .toSorted((a, b) => a.at.getTime() - b.at.getTime() || a.index - b.index)
+            .map((item, order) => ({
+              campaignId: campaign.id,
+              ref: item.ref,
+              sortOrder: order + 1,
+              scheduledAt: item.at,
+              pillar: pillarName.get(item.pillar) ?? item.pillar,
+              title: item.title,
+              summary: item.summary,
+              brief: item.brief,
+              template: item.template,
+              ownerEdited: changed.has(item.ref),
+            })),
+        );
+        await txSm.updateCampaign(campaign.id, { status: 'running' });
+      });
+      logger.info('Social campaign strategy approved', { projectId, edited: Boolean(edited) });
+      return detail(projectId);
+    },
+
+    async reviseStrategy(
+      auth: AuthContext,
+      projectId: string,
+      note: string,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row, project) => {
+        const campaign = await requireCampaign(tx, row, 'strategy_review', 'Revisi strategi');
+        const txPm = createPmRepository(tx);
+        const pending = await txPm.findPendingDocument(project.id, 'sm_strategy');
+        if (!pending) throw conflict('Tidak ada versi yang menunggu review.');
+        await txPm.resolveDecision(pending.id, 'revised', auth.user.id);
+        await txPm.setDocumentStatus(pending.id, 'superseded');
+        await createSmRepository(tx).updateCampaign(campaign.id, { status: 'strategy_drafting' });
+        await queueJob(tx, {
+          projectId: project.id,
+          kind: 'sm_strategy',
+          revisionNote: note,
+          requestedById: auth.user.id,
+        });
+      });
+      return detail(projectId);
+    },
+
+    async retryStrategy(auth: AuthContext, projectId: string): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row, project) => {
+        await requireCampaign(tx, row, 'strategy_drafting', 'Mengulang proses AI');
+        const last = await createPmRepository(tx).lastJob(project.id, 'sm_strategy');
+        if (last && (last.status === 'queued' || last.status === 'running'))
+          throw conflict('AI sedang mengerjakan ini.');
+        await queueJob(tx, {
+          projectId: project.id,
+          kind: 'sm_strategy',
+          revisionNote: last?.revisionNote ?? null,
+          requestedById: auth.user.id,
+        });
+      });
+      return detail(projectId);
+    },
+
+    async cancel(auth: AuthContext, projectId: string): Promise<SmMandateDetailResponse> {
+      const result = await withMandate(projectId, async (tx, row, project) => {
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif untuk dibatalkan.');
+        return cancelOpenCampaign(tx, project.id, auth.user.id);
+      });
+      if (result.runningJobId) worker?.cancel(result.runningJobId);
+      logger.info('Social campaign cancelled', { projectId, userId: auth.user.id });
+      return detail(projectId);
+    },
+  };
+}
+
+export type SmService = ReturnType<typeof createSmService>;

@@ -6,7 +6,10 @@ import { createAiSlot } from './core/ai/ai-slot.js';
 import { createLogger } from './core/logger.js';
 import { createBankIdeaWorker } from './modules/bank-idea/index.js';
 import { createPmHqWorker } from './modules/project-manager/index.js';
-import { createSocialPublisherWorker } from './modules/social-media/index.js';
+import {
+  createSocialMediaLookup,
+  createSocialPublisherWorker,
+} from './modules/social-media/index.js';
 
 /**
  * Composition root: the only place that reads the environment, creates
@@ -48,6 +51,11 @@ const pmHqWorker = config.pmHq.workerEnabled
         claudeModel: config.bankIdea.claudeModel,
       },
       slot: aiSlot,
+      social: createSocialMediaLookup({
+        db: database.db,
+        logger,
+        credentialsKey: config.social.credentialsKey,
+      }),
     })
   : null;
 

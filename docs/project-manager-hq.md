@@ -28,8 +28,8 @@ setiap langkah, owner mengonfirmasi setiap langkah.
      revisi (versi lama tetap di `pm_tasks.results`). Task yang bergantung baru jalan setelah semua
      prasyaratnya selesai/dibatalkan.
    - Task **manual**: owner menandai selesai + catatan (catatan ikut dibaca AI).
-   - Task **departemen**: “Menunggu departemen” — Fase 1 belum ada departemen yang bisa mengeksekusi
-     (Social Media Manager AIgent = Fase 2).
+   - Task **departemen**: “Menunggu departemen”. Mandat Social Media dijalankan oleh **Social Media
+     Manager AIgent** (lihat di bawah); departemen lain belum tersedia.
 5. **Laporan akhir** (AI, tanpa tool) dipicu owner saat kerja dirasa cukup (tidak bisa selama ada task yang
    dikerjakan AI atau menunggu review): jawaban atas goal, verdict Go/Pivot/Kill (hanya goal validasi),
    penilaian ukuran sukses, temuan, langkah berikutnya. → ✅ owner: Setujui (project selesai) / Minta revisi /
@@ -38,6 +38,30 @@ setiap langkah, owner mengonfirmasi setiap langkah.
 Status project: `charter_drafting → charter_review → delegation_drafting → delegation_review → running →
 report_drafting → report_review → completed`, plus `cancelled`. Arsip & hapus permanen hanya untuk project
 yang selesai/dibatalkan. Langkah AI yang gagal bisa “Coba lagi”.
+
+## Social Media Manager AIgent (Fase 2)
+
+Departemen media sosial PM HQ. Menu: **Social Media AIgency → Social Media Manager AIgent**
+(`/social/manager`, detail `/social/manager/:projectId` — satu mandat sosmed per project).
+Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/social` · Kontrak:
+`packages/shared/src/schemas/pm-social.ts` · Tabel: `pm_sm_campaigns`, `pm_sm_contents`.
+
+1. **Mulai campaign** (owner): pilih akun Instagram (= ide Publisher yang akun IG-nya terhubung; satu akun
+   hanya satu campaign aktif — dijaga unique index), bahasa konten (Indonesia/Inggris), hari pertama
+   (paling cepat besok, saran ±1 minggu). Mandat → `in_progress`.
+2. **Riset + Strategi & Kalender** (AI, job `sm_strategy`, web search, membaca ±12 postingan terbaru akun
+   langsung dari Instagram): arah, target penonton, temuan riset, pilar, ritme, ukuran sukses, dan kalender
+   lengkap (topik setiap konten: hari, jam WIB, pilar, gaya video `poin`/`daftar`/`kutipan`, brief untuk
+   Creator). Disimpan sebagai `pm_documents` kind `sm_strategy` → Inbox (`sm_strategy_review`).
+3. ✅ **Approval awal** owner: Setujui / Ubah lalu setujui (hanya teks owner, jadwal, pilar, gaya video;
+   konten yang diubah/ditambah ditandai `owner_edited` — topik owner jadi pegangan utama Creator) / Minta
+   revisi. Saat disetujui: `pm_sm_contents` dibuat (jadwal dihitung dari hari pertama, WIB); konten yang
+   jadwalnya < 1 jam lagi ditolak. Campaign → `running`.
+4. Batalkan campaign (atau batalkan project) → akun dilepas, mandat kembali `awaiting_department`.
+
+Berikutnya (fase 2A): template video + render worker + TTS, produksi mingguan oleh Creator, review sebelum
+tayang (pengingat H-3, batas 30 menit), Publisher, evaluasi mingguan, laporan ke HQ, Sistem → Penyimpanan
+Aset. Fase 2B: Admin Sosmed.
 
 ## Bahasa: untuk owner vs untuk AI
 
@@ -82,5 +106,5 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 
 ## Setup
 
-`pnpm db:migrate` (migrasi `0013`–`0016`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
+`pnpm db:migrate` (migrasi `0013`–`0017`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
 mendapatkannya).

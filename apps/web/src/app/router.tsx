@@ -25,6 +25,8 @@ import { DataCollectionDetailPage } from '../pages/social/analysis/DataCollectio
 import { DataCollectionListPage } from '../pages/social/analysis/DataCollectionListPage';
 import { BatchDetailPage } from '../pages/social/BatchDetailPage';
 import { PerformanceDetailPage } from '../pages/social/performance/PerformanceDetailPage';
+import { SmManagerDetailPage } from '../pages/social/manager/SmManagerDetailPage';
+import { SmManagerListPage } from '../pages/social/manager/SmManagerListPage';
 import { PerformanceListPage } from '../pages/social/performance/PerformanceListPage';
 import { PublisherListPage } from '../pages/social/PublisherListPage';
 import { SocialSettingsPage } from '../pages/social/SocialSettingsPage';
@@ -111,6 +113,22 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
             <PmInboxPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'social/manager',
+        element: (
+          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+            <SmManagerListPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'social/manager/:projectId',
+        element: (
+          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+            <SmManagerDetailPage />
           </RequirePermission>
         ),
       },
