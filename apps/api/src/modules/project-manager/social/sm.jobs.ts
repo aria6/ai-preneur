@@ -7,7 +7,9 @@ import type { SocialMediaLookup, SocialPostSummary } from '../../social-media/in
 import type { PmAi } from '../ai/pm-ai.js';
 import type { ProjectContext } from '../ai/prompts.js';
 import { createPmRepository } from '../pm.repository.js';
+import { taskResultsOf } from '../pm.mappers.js';
 import { createSmRepository } from './sm.repository.js';
+import { mandatePrerequisites } from './sm.workflow.js';
 
 const RECENT_POSTS = 12;
 
@@ -62,6 +64,21 @@ export function createSmJobs(deps: {
       const charter = (await pm.findApprovedDocument(project.id, 'charter'))?.content as
         PmCharterContent | undefined;
       const previous = job.revisionNote ? await pm.latestDocument(project.id, 'sm_strategy') : null;
+      const inputs = mandatePrerequisites(await pm.listTasks(project.id), mandate.id)
+        .filter((task) => task.status === 'done')
+        .flatMap((task) => {
+          const result = taskResultsOf(task).at(-1);
+          const content = result?.content ?? (task.note ? `Catatan owner: ${task.note}` : '');
+          if (!content) return [];
+          return [
+            {
+              ref: task.ref,
+              title: task.title,
+              summary: result?.summary ?? 'Dikerjakan manual oleh owner.',
+              content,
+            },
+          ];
+        });
 
       const started = Date.now();
       const { content, meta } = await ai.smStrategy(
@@ -80,6 +97,7 @@ export function createSmJobs(deps: {
             startDate: campaign.startDate,
             accountUsername: campaign.accountUsername,
           },
+          inputs,
           recentPosts: await recentPosts(campaign.accountId),
           revision:
             job.revisionNote && previous

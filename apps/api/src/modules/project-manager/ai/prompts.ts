@@ -2,6 +2,7 @@ import {
   BANK_IDEA_LABEL_TEXT,
   PM_DEPARTMENT_INFO,
   PM_DEPARTMENTS,
+  type PmDepartment,
   type PmCharterContent,
   type PmDelegationContent,
   type PmIdeaSnapshot,
@@ -139,10 +140,25 @@ Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
 
 // ---- Delegation plan -----------------------------------------------------------------
 
+/**
+ * What an available department does by itself once it gets a mandate, so HQ does not
+ * plan hq/owner tasks that duplicate it. "segera" = being built in this phase; it will be
+ * there while the project runs. "belum" = not available: plan an owner task if needed.
+ */
+const DEPARTMENT_CAPABILITIES: Partial<Record<PmDepartment, string>> = {
+  social_media: `  Dikerjakan departemen sendiri (JANGAN dibuat task hq/owner terpisah):
+  - riset topik, tren, dan akun sejenis untuk campaign; menyusun strategi, pilar, dan kalender topik setiap konten; owner menyetujui strategi & kalender sekali di awal campaign (jadi tidak perlu task "setujui topik").
+  - memakai akun dari menu Akun Sosial Media (owner cukup memasang akunnya di campaign); membaca postingan dan performa akun langsung dari API Instagram.
+  - [segera] produksi konten video (naskah, teks layar, narasi suara AI), review owner per konten sebelum tayang, posting terjadwal otomatis, evaluasi mingguan dengan data performa dan demografi penonton dari API (tanpa tangkapan layar), dan laporan departemen ke HQ yang menjadi hasil task departemen — task HQ setelahnya cukup dependsOn task departemen untuk membaca laporan itu.
+  Belum bisa (boleh jadi task owner bila perlu): membalas komentar/DM, membuat akun Instagram baru, iklan berbayar.
+  Masukan yang dibutuhkan departemen (boleh jadi task owner/hq SEBELUM task departemen, lalu task departemen dependsOn task itu): penjelasan produk/ide dari owner, bahan visual asli, keputusan bisnis yang hanya owner tahu.`,
+};
+
 function departmentCatalog(): string {
   return PM_DEPARTMENTS.map((key) => {
     const info = PM_DEPARTMENT_INFO[key];
-    return `- ${key}: ${info.label} (${info.manager}) — ${info.description} [status: ${info.available ? 'tersedia' : info.availabilityNote}]`;
+    const capabilities = info.available ? DEPARTMENT_CAPABILITIES[key] : undefined;
+    return `- ${key}: ${info.label} (${info.manager}) — ${info.description} [status: ${info.available ? 'tersedia' : info.availabilityNote}]${capabilities ? `\n${capabilities}` : ''}`;
   }).join('\n');
 }
 
@@ -170,7 +186,7 @@ Pelaksana task:
 
 Katalog departemen:
 ${departmentCatalog()}
-Saat ini BELUM ADA departemen yang bisa mengeksekusi. Tetap sarankan departemen yang paling cocok jika goal memang butuh eksekusi (contoh: campaign media sosial → social_media), dengan alasan singkat — owner yang memutuskan. Utamakan task "hq" dan "owner" agar project tetap bisa berjalan. Jangan melibatkan departemen yang tidak perlu; departments boleh kosong [].
+Departemen berstatus "tersedia" menjalankan mandatnya sendiri sampai laporan, sesuai kemampuannya di atas: serahkan pekerjaan itu ke task departemen dan JANGAN membuat task hq/owner yang menduplikasinya (mis. riset topik konten, menyetujui topik/kalender, mengambil tangkapan layar insight). Task hq/owner hanya untuk hal di luar kemampuan departemen atau untuk menyiapkan masukan yang dibutuhkan departemen (task departemen dependsOn task tersebut). Untuk departemen yang belum tersedia, tetap sarankan bila goal memang butuh eksekusi, dengan alasan singkat — owner yang memutuskan — dan utamakan task "hq" dan "owner" agar project tetap bisa berjalan. Jangan melibatkan departemen yang tidak perlu; departments boleh kosong [].
 
 Aturan rencana:
 - tasks: 2–15 task, urut sesuai pengerjaan. ref unik "T1", "T2", …. dependsOn berisi ref task yang harus selesai dulu (tanpa ketergantungan melingkar). Untuk task departemen, isi "assignee": "department" dan "department": "<kode>"; selain itu "department": null.

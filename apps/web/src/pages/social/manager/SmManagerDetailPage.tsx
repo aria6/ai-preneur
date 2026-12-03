@@ -270,6 +270,7 @@ export function SmManagerDetailPage() {
     open !== null &&
     ['strategy_drafting', 'strategy_review', 'waiting_account', 'running'].includes(open.status);
   const planned = contents.filter((item) => item.status === 'planned');
+  const waitingFor = detail.prerequisites.filter((task) => !task.resolved);
 
   const step = (() => {
     if (!open) {
@@ -286,7 +287,38 @@ export function SmManagerDetailPage() {
               Campaign sebelumnya dibatalkan. Anda bisa memulai campaign baru untuk mandat ini.
             </Alert>
           )}
-          {canManage ? (
+          {waitingFor.length > 0 ? (
+            <Card className="space-y-2 p-4">
+              <p className="text-sm font-semibold text-slate-900">Menunggu tugas project selesai</p>
+              <p className="text-xs text-slate-600">
+                Mandat ini membutuhkan hasil tugas berikut. Campaign bisa dimulai setelah semuanya
+                selesai; catatan dan hasilnya otomatis dipakai saat strategi disusun.
+              </p>
+              <ul className="space-y-1 text-sm">
+                {detail.prerequisites.map((task) => (
+                  <li key={task.ref} className="flex items-center gap-2">
+                    <Icon
+                      name={task.resolved ? 'check' : 'calendar'}
+                      className={
+                        task.resolved ? 'size-4 text-emerald-600' : 'size-4 text-slate-400'
+                      }
+                    />
+                    <span
+                      className={task.resolved ? 'text-slate-500 line-through' : 'text-slate-800'}
+                    >
+                      {task.ref} · {task.title}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                to={`/pm-hq/projects/${project.id}`}
+                className="inline-block text-xs font-medium text-primary-700 hover:underline"
+              >
+                Buka tugas di PM HQ →
+              </Link>
+            </Card>
+          ) : canManage ? (
             <StartForm
               projectId={projectId}
               busy={busy === 'start'}

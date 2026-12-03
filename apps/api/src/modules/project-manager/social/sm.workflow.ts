@@ -1,4 +1,4 @@
-import type { DatabaseExecutor } from '@ai-preneur/database';
+import type { DatabaseExecutor, PmTaskRow } from '@ai-preneur/database';
 import type { SmCalendarItem } from '@ai-preneur/shared';
 
 import type { SocialMediaLookup } from '../../social-media/index.js';
@@ -63,3 +63,17 @@ export async function releaseProjectAccounts(
   for (const campaign of await sm.campaignsOfProject(projectId))
     await social.release(tx, campaignHolderRef(campaign.id));
 }
+
+/**
+ * Tasks the mandate's department tasks depend on (outside the mandate itself): the
+ * campaign starts only when they are resolved, and their results feed the strategy.
+ */
+export function mandatePrerequisites(tasks: readonly PmTaskRow[], mandateId: string): PmTaskRow[] {
+  const own = tasks.filter((task) => task.mandateId === mandateId);
+  const ownRefs = new Set(own.map((task) => task.ref));
+  const refs = new Set(own.flatMap((task) => task.dependsOn).filter((ref) => !ownRefs.has(ref)));
+  return tasks.filter((task) => refs.has(task.ref));
+}
+
+export const isResolvedTask = (task: PmTaskRow) =>
+  task.status === 'done' || task.status === 'cancelled';

@@ -33,7 +33,14 @@ import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
-import { campaignHolderRef, cancelOpenCampaign, scheduledAt, todayWib } from './sm.workflow.js';
+import {
+  campaignHolderRef,
+  cancelOpenCampaign,
+  isResolvedTask,
+  mandatePrerequisites,
+  scheduledAt,
+  todayWib,
+} from './sm.workflow.js';
 
 type StartInput = z.output<typeof startSmCampaignRequestSchema>;
 
@@ -196,11 +203,12 @@ export function createSmService(deps: {
     const row = await requireMandate(projectId);
     const campaigns = await sm.campaignsOf([row.mandate.id]);
     const campaign = campaignOf(campaigns, row.mandate.id);
-    const [documents, contents, active, last] = await Promise.all([
+    const [documents, contents, active, last, tasks] = await Promise.all([
       pm.listDocuments(projectId),
       campaign && campaign.status !== 'cancelled' ? sm.listContents(campaign.id) : [],
       pm.activeJobs(),
       pm.lastJob(projectId, 'sm_strategy'),
+      pm.listTasks(projectId),
     ]);
     const activeJob = active.find(
       (job) => job.projectId === projectId && job.kind === 'sm_strategy',
@@ -217,6 +225,12 @@ export function createSmService(deps: {
           : [],
       contents: contents.map(toContentDto),
       activeJob: toActiveJobDto(activeJob),
+      prerequisites: mandatePrerequisites(tasks, row.mandate.id).map((task) => ({
+        ref: task.ref,
+        title: task.title,
+        status: task.status,
+        resolved: isResolvedTask(task),
+      })),
       failure:
         failed && last
           ? {
@@ -258,6 +272,14 @@ export function createSmService(deps: {
         const txSm = createSmRepository(tx);
         if (await txSm.openCampaignOfMandate(row.mandate.id))
           throw conflict('Campaign untuk mandat ini sudah dimulai.');
+        const waiting = mandatePrerequisites(
+          await createPmRepository(tx).listTasks(project.id),
+          row.mandate.id,
+        ).filter((task) => !isResolvedTask(task));
+        if (waiting.length > 0)
+          throw conflict(
+            `Campaign baru bisa dimulai setelah ${waiting.map((task) => task.ref).join(', ')} selesai.`,
+          );
         const campaign = await txSm.insertCampaign({
           projectId: project.id,
           mandateId: row.mandate.id,

@@ -50,8 +50,11 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
    saran ±1 minggu), dan **akun Instagram opsional** (dari Akun Sosial Media; bisa ditambah langsung di
    situ). Akun yang dipilih direservasi (`sm_account_holds`): satu akun hanya untuk satu campaign/jadwal
    Publisher aktif. Mandat → `in_progress`.
+   Campaign baru bisa dimulai setelah **tugas project yang menjadi syarat** task departemen (dependsOn di
+   luar mandat) selesai/dibatalkan; halaman Manager menampilkan daftar tunggunya.
 2. **Riset + Strategi & Kalender** (AI, job `sm_strategy`, web search, membaca ±12 postingan terbaru akun
-   langsung dari Instagram bila akun sudah dipilih): arah, target penonton, temuan riset, pilar, ritme, ukuran sukses, dan kalender
+   langsung dari Instagram bila akun sudah dipilih; hasil tugas syarat — catatan owner & hasil riset HQ —
+   diberikan sebagai `<masukan>` yang menjadi pegangan utama): arah, target penonton, temuan riset, pilar, ritme, ukuran sukses, dan kalender
    lengkap (topik setiap konten: hari, jam WIB, pilar, gaya video `poin`/`daftar`/`kutipan`, brief untuk
    Creator). Disimpan sebagai `pm_documents` kind `sm_strategy` → Inbox (`sm_strategy_review`).
 3. ✅ **Approval awal** owner: Setujui / Ubah lalu setujui (hanya teks owner, jadwal, pilar, gaya video;
@@ -65,6 +68,11 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
 Berikutnya (fase 2A): template video + render worker + TTS, produksi mingguan oleh Creator, review sebelum
 tayang (pengingat H-3, batas 30 menit), Publisher, evaluasi mingguan, laporan ke HQ, Sistem → Penyimpanan
 Aset. Fase 2B: Admin Sosmed.
+
+Rencana Delegasi HQ mengetahui kemampuan Social Media Manager (`DEPARTMENT_CAPABILITIES` di
+`ai/prompts.ts`): HQ tidak membuat task hq/owner yang menduplikasinya (riset topik, persetujuan topik,
+tangkapan layar insight) dan hanya menyiapkan masukan yang dibutuhkan departemen sebagai task sebelumnya.
+Perbarui daftar itu setiap kali kemampuan departemen bertambah.
 
 ## Bahasa: untuk owner vs untuk AI
 

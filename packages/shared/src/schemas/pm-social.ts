@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   PM_DOCUMENT_STATUSES,
+  PM_TASK_STATUSES,
   PM_PROJECT_STATUSES,
   pmActiveJobSchema,
   pmMandateSchema,
@@ -269,6 +270,18 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   activeJob: pmActiveJobSchema.nullable(),
   /** The last strategy job failed: its message (shown with "Coba lagi"). */
   failure: z.object({ message: z.string(), at: isoDate }).nullable(),
+  /**
+   * Project tasks this mandate depends on. The campaign starts only when all are done
+   * (or cancelled); their results/notes are given to the Manager's strategy.
+   */
+  prerequisites: z.array(
+    z.object({
+      ref: z.string(),
+      title: z.string(),
+      status: z.enum(PM_TASK_STATUSES),
+      resolved: z.boolean(),
+    }),
+  ),
 });
 export type SmMandateDetailResponse = z.infer<typeof smMandateDetailResponseSchema>;
 
