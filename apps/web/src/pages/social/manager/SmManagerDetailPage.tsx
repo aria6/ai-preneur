@@ -386,14 +386,21 @@ export function SmManagerDetailPage() {
     if (open.status === 'waiting_account')
       return (
         <Card className="space-y-3 border-amber-200 bg-amber-50 p-4">
-          <div>
-            <p className="text-sm font-semibold text-amber-900">
-              Strategi disetujui · menunggu akun Instagram
-            </p>
-            <p className="text-xs text-amber-800">
-              {planned.length} konten sudah terjadwal di kalender. Pilih akun dan pastikan hari
-              pertama campaign masih ke depan; produksi berjalan setelah akun dipasang.
-            </p>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-amber-900">
+                Strategi disetujui · menunggu akun Instagram
+              </p>
+              <p className="text-xs text-amber-800">
+                {planned.length} konten sudah terjadwal di kalender. Pilih akun dan pastikan hari
+                pertama campaign masih ke depan; produksi berjalan setelah akun dipasang.
+              </p>
+            </div>
+            {approved && (
+              <Button variant="secondary" size="sm" onClick={() => setStrategyOpen(true)}>
+                Lihat strategi
+              </Button>
+            )}
           </div>
           {canManage && (
             <AccountForm
@@ -484,32 +491,33 @@ export function SmManagerDetailPage() {
       <div className="space-y-5">
         {step}
 
-        {open?.status === 'running' && planned.length > 0 && (
-          <Card className="p-4">
-            <h2 className="mb-3 font-semibold text-slate-900">Kalender konten</h2>
-            <ul className="divide-y divide-slate-100">
-              {planned.map((item) => (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-1 py-2.5 text-sm sm:flex-row sm:gap-4"
-                >
-                  <span className="w-44 shrink-0 text-xs text-slate-500">
-                    {item.ref} · {formatWib(item.scheduledAt)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-medium text-slate-900">{item.title}</span>
-                    <span className="block text-slate-600">{item.summary}</span>
-                  </span>
-                  <span className="flex shrink-0 flex-wrap gap-1">
-                    <Badge color="violet">{item.pillar}</Badge>
-                    <Badge color="gray">{templateLabel(item.template)}</Badge>
-                    {item.ownerEdited && <Badge color="amber">Diubah anda</Badge>}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        )}
+        {(open?.status === 'running' || open?.status === 'waiting_account') &&
+          planned.length > 0 && (
+            <Card className="p-4">
+              <h2 className="mb-3 font-semibold text-slate-900">Kalender konten</h2>
+              <ul className="divide-y divide-slate-100">
+                {planned.map((item) => (
+                  <li
+                    key={item.id}
+                    className="flex flex-col gap-1 py-2.5 text-sm sm:flex-row sm:gap-4"
+                  >
+                    <span className="w-44 shrink-0 text-xs text-slate-500">
+                      {item.ref} · {formatWib(item.scheduledAt)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium text-slate-900">{item.title}</span>
+                      <span className="block text-slate-600">{item.summary}</span>
+                    </span>
+                    <span className="flex shrink-0 flex-wrap gap-1">
+                      <Badge color="violet">{item.pillar}</Badge>
+                      <Badge color="gray">{templateLabel(item.template)}</Badge>
+                      {item.ownerEdited && <Badge color="amber">Diubah anda</Badge>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
       </div>
 
       <Modal
