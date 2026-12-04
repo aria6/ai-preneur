@@ -123,7 +123,8 @@ ${posts}
 ${revisionBlock(input.revision, 'strategi')}
 Langkah:
 1. Baca <masukan> lebih dulu: itu bahan dari owner dan HQ (definisi produk, riset, keputusan) dan menjadi pegangan utama — jangan mengulang riset yang sudah ada di sana, cukup lengkapi yang kurang. Kalau ada yang bertentangan dengan hasil web, ikuti masukan owner dan sebutkan perbedaannya di "research".
-2. RISET singkat dengan web search: tren & topik yang sedang dicari audiens di niche ini, contoh akun/kompetitor yang berhasil, dan format Reels yang efektif. Cukup 5–10 pencarian; ini bukan laporan riset panjang.
+2. RISET singkat dengan web search, HANYA untuk yang belum ada di <bank_idea>/<masukan>: tren & topik yang sedang dicari audiens di niche ini, contoh akun/kompetitor yang berhasil di media sosial, format Reels yang efektif, dan patokan angka wajar untuk akun ini. Maksimal sekitar 8 pencarian; ini bukan laporan riset panjang.
+   Terapkan batasan klaim yang aman di semua konten: tanpa janji untung, angka hasil panen pasti, atau klaim kesehatan yang belum terbukti. Hal yang masih asumsi tulis di "summary" dengan jelas agar owner bisa mengoreksi saat review.
 3. Susun strategi dan kalender.
 
 Isi JSON:
