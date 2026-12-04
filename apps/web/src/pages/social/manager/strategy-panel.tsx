@@ -183,6 +183,14 @@ function StrategyForm({
     contents: initial.contents.map((item, index) => ({ ...item, uid: index })),
   }));
   const [open, setOpen] = useState<Set<number>>(() => new Set());
+  const [openPillars, setOpenPillars] = useState<Set<string>>(() => new Set());
+  const togglePillar = (key: string) =>
+    setOpenPillars((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const [error, setError] = useState<string | null>(null);
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
   const setItem = (uid: number, patch: Partial<SmCalendarItem>) =>
@@ -236,72 +244,80 @@ function StrategyForm({
         rows={2}
         onChange={(e) => set({ audience: e.target.value })}
       />
-      <TextField
+      <TextAreaField
         label="Ritme posting"
         value={form.cadence}
+        rows={2}
         onChange={(e) => set({ cadence: e.target.value })}
       />
 
       <div className="space-y-2">
-        <p className="text-sm font-medium text-slate-700">Pilar konten</p>
-        {form.pillars.map((pillar, index) => (
-          <div
-            key={pillar.key}
-            className="grid gap-2 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_2fr_auto]"
-          >
-            <TextField
-              label="Nama"
-              value={pillar.name}
-              onChange={(e) =>
-                set({
-                  pillars: form.pillars.map((p, i) =>
-                    i === index ? { ...p, name: e.target.value } : p,
-                  ),
-                })
-              }
-            />
-            <TextField
-              label="Isi pilar"
-              value={pillar.description}
-              onChange={(e) =>
-                set({
-                  pillars: form.pillars.map((p, i) =>
-                    i === index ? { ...p, description: e.target.value } : p,
-                  ),
-                })
-              }
-            />
-            <Button
-              variant="dangerGhost"
-              size="sm"
-              className="self-end"
-              aria-label={`Hapus pilar ${pillar.name}`}
-              disabled={
-                form.pillars.length <= 1 || form.contents.some((item) => item.pillar === pillar.key)
-              }
-              title="Pilar yang masih dipakai konten tidak bisa dihapus"
-              onClick={() => set({ pillars: form.pillars.filter((_, i) => i !== index) })}
-            >
-              <Icon name="trash" className="size-4" />
-            </Button>
-          </div>
-        ))}
+        <p className="text-sm font-medium text-slate-700">Pilar konten ({form.pillars.length})</p>
+        {form.pillars.map((pillar, index) => {
+          const isOpen = openPillars.has(pillar.key);
+          const used = form.contents.filter((item) => item.pillar === pillar.key).length;
+          const setPillar = (patch: Partial<SmPillar>) =>
+            set({ pillars: form.pillars.map((p, i) => (i === index ? { ...p, ...patch } : p)) });
+          return (
+            <div key={pillar.key} className="rounded-lg border border-slate-200">
+              <div className="flex items-center justify-between gap-2 px-3 py-2">
+                <span className="min-w-0 text-sm">
+                  <span className="block text-xs text-slate-500">Dipakai {used} konten</span>
+                  <span className="block truncate font-medium text-slate-900">
+                    {pillar.name || '(nama pilar belum diisi)'}
+                  </span>
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-expanded={isOpen}
+                    onClick={() => togglePillar(pillar.key)}
+                  >
+                    <Icon name={isOpen ? 'chevronUp' : 'edit'} className="size-4" />{' '}
+                    {isOpen ? 'Tutup' : 'Ubah'}
+                  </Button>
+                  <Button
+                    variant="dangerGhost"
+                    size="sm"
+                    aria-label={`Hapus pilar ${pillar.name}`}
+                    disabled={form.pillars.length <= 1 || used > 0}
+                    title={
+                      used > 0 ? 'Pilar yang masih dipakai konten tidak bisa dihapus' : undefined
+                    }
+                    onClick={() => set({ pillars: form.pillars.filter((_, i) => i !== index) })}
+                  >
+                    <Icon name="trash" className="size-4" />
+                  </Button>
+                </span>
+              </div>
+              {isOpen && (
+                <div className="space-y-2 border-t border-slate-100 p-3">
+                  <TextField
+                    label="Nama pilar"
+                    value={pillar.name}
+                    onChange={(e) => setPillar({ name: e.target.value })}
+                  />
+                  <TextAreaField
+                    label="Isi pilar"
+                    value={pillar.description}
+                    rows={2}
+                    onChange={(e) => setPillar({ description: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+          );
+        })}
         {form.pillars.length < SM_PILLARS_MAX && (
           <Button
             variant="secondary"
             size="sm"
-            onClick={() =>
-              set({
-                pillars: [
-                  ...form.pillars,
-                  {
-                    key: slugKey('pilar baru', new Set(form.pillars.map((p) => p.key))),
-                    name: 'Pilar baru',
-                    description: '',
-                  },
-                ],
-              })
-            }
+            onClick={() => {
+              const key = slugKey('pilar baru', new Set(form.pillars.map((p) => p.key)));
+              set({ pillars: [...form.pillars, { key, name: 'Pilar baru', description: '' }] });
+              setOpenPillars((current) => new Set(current).add(key));
+            }}
           >
             <Icon name="plus" className="size-4" /> Tambah pilar
           </Button>
