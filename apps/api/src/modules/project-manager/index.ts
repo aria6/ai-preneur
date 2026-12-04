@@ -84,6 +84,7 @@ export function createPmHqWorker(deps: PmDeps & { slot: AiSlot }): PmWorker {
     db: deps.db,
     logger: deps.logger,
     ai,
+    ideas: createBankIdeaLookup(deps.db),
     social: createSmJobs({ db: deps.db, logger: deps.logger, ai, social: deps.social }),
     slot: deps.slot,
     intervalMs: deps.config.workerIntervalMs,

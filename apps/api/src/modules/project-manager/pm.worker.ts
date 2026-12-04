@@ -23,6 +23,7 @@ import type { ProjectContext, Revision, SyncItem } from './ai/prompts.js';
 import { ideaSnapshotOf, taskResultsOf } from './pm.mappers.js';
 import { createPmRepository, type PmDocumentKind } from './pm.repository.js';
 import { advanceProject } from './pm.workflow.js';
+import type { BankIdeaLookup } from '../bank-idea/index.js';
 import { SmJobDiscarded, type SmJobs } from './social/sm.jobs.js';
 
 const HEARTBEAT_MS = 30_000;
@@ -47,8 +48,12 @@ export interface PmWorker {
 
 class Discarded extends Error {}
 
-function projectContext(project: PmProjectRow): ProjectContext {
+async function projectContext(
+  project: PmProjectRow,
+  ideas: Pick<BankIdeaLookup, 'brief'>,
+): Promise<ProjectContext> {
   return {
+    ideaBrief: project.bankIdeaId ? await ideas.brief(project.bankIdeaId) : null,
     command: project.command,
     title: project.title,
     goal: project.goal,
@@ -69,12 +74,14 @@ export function createPmWorker(deps: {
   db: Database;
   logger: Logger;
   ai: PmAi;
+  /** Bank Idea research handed to the AI when the project came from an idea. */
+  ideas: Pick<BankIdeaLookup, 'brief'>;
   /** Social Media Manager AIgent jobs (kind sm_strategy). */
   social: SmJobs;
   slot: AiSlot;
   intervalMs: number;
 }): PmWorker {
-  const { db, logger, ai, social, slot, intervalMs } = deps;
+  const { db, logger, ai, ideas, social, slot, intervalMs } = deps;
   const repo = createPmRepository(db);
 
   let timer: NodeJS.Timeout | undefined;
@@ -142,7 +149,7 @@ export function createPmWorker(deps: {
   async function runCharter(job: PmAiJobRow, project: PmProjectRow, signal: AbortSignal) {
     const started = Date.now();
     const { content, meta } = await ai.charter(
-      projectContext(project),
+      await projectContext(project, ideas),
       await revisionOf<PmCharterContent>(job, 'charter'),
       signal,
     );
@@ -163,7 +170,7 @@ export function createPmWorker(deps: {
     if (!charter) throw new AiError('Charter yang disetujui tidak ditemukan.');
     const started = Date.now();
     const { content, meta } = await ai.delegation(
-      projectContext(project),
+      await projectContext(project, ideas),
       charter,
       await revisionOf<PmDelegationContent>(job, 'delegation'),
       signal,
@@ -207,7 +214,7 @@ export function createPmWorker(deps: {
     const started = Date.now();
     const { result, meta } = await ai.task(
       {
-        project: projectContext(project),
+        project: await projectContext(project, ideas),
         charter: await approvedCharter(project.id),
         task: {
           ref: task.ref,
@@ -283,7 +290,7 @@ export function createPmWorker(deps: {
     const started = Date.now();
     const { content, meta } = await ai.report(
       {
-        project: projectContext(project),
+        project: await projectContext(project, ideas),
         charter: await approvedCharter(project.id),
         tasks: taskInputs,
         mandates: mandates.map((m) => ({
@@ -350,7 +357,7 @@ export function createPmWorker(deps: {
         })),
       ];
       ({ instructions, meta } = await ai.sync(
-        projectContext(project),
+        await projectContext(project, ideas),
         await approvedCharter(project.id),
         items,
         signal,
@@ -406,7 +413,12 @@ export function createPmWorker(deps: {
       else if (job.kind === 'task') await runTask(job, project, controller.signal);
       else if (job.kind === 'sync') await runSync(job, project, controller.signal);
       else if (job.kind === 'sm_strategy')
-        await social.strategy(job, project, projectContext(project), controller.signal);
+        await social.strategy(
+          job,
+          project,
+          await projectContext(project, ideas),
+          controller.signal,
+        );
       else await runReport(job, project, controller.signal);
       logger.info('PM HQ job succeeded', {
         jobId: job.id,

@@ -17,6 +17,8 @@ export interface ProjectContext {
   objective: string;
   durationDays: number | null;
   idea: PmIdeaSnapshot | null;
+  /** The Bank Idea idea and its latest research (text), when the project came from one. */
+  ideaBrief?: string | null;
 }
 
 export interface Revision<T> {
@@ -42,7 +44,10 @@ export function projectBlock(project: ProjectContext): string {
         : 'belum diriset di Bank Idea';
     lines.push(`Ide asal: ${project.idea.title} — ${project.idea.summary} (${score})`);
   }
-  return `<project>\n${lines.join('\n')}\n</project>`;
+  const brief = project.ideaBrief
+    ? `\nIde dan hasil riset Bank Idea (sudah dikerjakan; pakai sebagai bahan utama, JANGAN meminta owner menjelaskan ulang atau meriset ulang hal yang sudah ada di sini):\n<bank_idea>\n${project.ideaBrief}\n</bank_idea>`
+    : '';
+  return `<project>\n${lines.join('\n')}\n</project>${brief}`;
 }
 
 export function revisionBlock<T>(revision: Revision<T> | null, label: string): string {
@@ -147,11 +152,12 @@ Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
  */
 const DEPARTMENT_CAPABILITIES: Partial<Record<PmDepartment, string>> = {
   social_media: `  Dikerjakan departemen sendiri (JANGAN dibuat task hq/owner terpisah):
-  - riset topik, tren, dan akun sejenis untuk campaign; menyusun strategi, pilar, dan kalender topik setiap konten; owner menyetujui strategi & kalender sekali di awal campaign (jadi tidak perlu task "setujui topik").
-  - memakai akun dari menu Akun Sosial Media (owner cukup memasang akunnya di campaign); membaca postingan dan performa akun langsung dari API Instagram.
+  - SEMUA riset untuk konten: penjelasan dasar topik/produk untuk penonton, tren, audiens, akun sejenis, dan patokan angka (jangkauan, engagement rate) untuk akun baru; menyusun strategi, pilar, ukuran sukses, dan kalender topik setiap konten; owner menyetujui strategi & kalender sekali di awal campaign (jadi tidak perlu task "setujui topik").
+  - departemen otomatis menerima isi <bank_idea> dan hasil task yang menjadi dependsOn-nya.
+  - memakai akun dari menu Akun Sosial Media; akun BUKAN syarat memulai: strategi & kalender bisa disusun dan disetujui tanpa akun, campaign menunggu sampai owner memasang akun sebelum produksi. Membaca postingan dan performa akun langsung dari API Instagram.
   - [segera] produksi konten video (naskah, teks layar, narasi suara AI), review owner per konten sebelum tayang, posting terjadwal otomatis, evaluasi mingguan dengan data performa dan demografi penonton dari API (tanpa tangkapan layar), dan laporan departemen ke HQ yang menjadi hasil task departemen — task HQ setelahnya cukup dependsOn task departemen untuk membaca laporan itu.
-  Belum bisa (boleh jadi task owner bila perlu): membalas komentar/DM, membuat akun Instagram baru, iklan berbayar.
-  Masukan yang dibutuhkan departemen (boleh jadi task owner/hq SEBELUM task departemen, lalu task departemen dependsOn task itu): penjelasan produk/ide dari owner, bahan visual asli, keputusan bisnis yang hanya owner tahu.`,
+  Belum bisa (boleh jadi task owner bila perlu): membalas komentar/DM, membuat akun Instagram baru, iklan berbayar. Task owner "buat akun" berjalan PARALEL: JANGAN jadikan dependsOn task departemen.
+  Masukan dari owner hanya bila benar-benar tidak ada di <bank_idea>/<project> dan departemen tidak bisa mencarinya sendiri (mis. bahan visual asli, keputusan bisnis yang hanya owner tahu). Sebutkan persis apa yang kurang; jangan meminta owner "menjelaskan idenya" bila <bank_idea> sudah ada.`,
 };
 
 function departmentCatalog(): string {
@@ -180,7 +186,8 @@ ${json(charter)}
 </charter>
 
 Pelaksana task:
-- "hq": dikerjakan HQ sendiri dengan AI + web search. HANYA untuk riset/analisis yang hasilnya tulisan (riset supplier & harga, hitung HPP/unit economics, riset regulasi/izin, benchmark, analisis kompetitor, sintesis). HQ tidak bisa membeli, menghubungi orang, memposting, atau membuat produk.
+- "hq": dikerjakan HQ sendiri dengan AI + web search. HANYA untuk riset/analisis BISNIS yang hasilnya tulisan dan tidak dikerjakan departemen (riset supplier & harga, hitung HPP/unit economics, riset regulasi/izin, analisis kompetitor bisnis, sintesis/kesimpulan akhir). HQ tidak bisa membeli, menghubungi orang, memposting, atau membuat produk.
+  Pembagian riset: Bank Idea sudah meriset kelayakan ide (pasar, target market, kompetitor, monetisasi — lihat <bank_idea>, jangan diulang); HQ meriset hal bisnis di luar departemen; riset untuk konten/media sosial (topik, tren, audiens, patokan angka akun) dikerjakan departemen Social Media.
 - "owner": dikerjakan owner secara manual (keputusan, belanja, merakit prototipe, menghubungi orang, memberi akses akun, dll).
 - kode departemen: dikerjakan departemen lewat mandat.
 

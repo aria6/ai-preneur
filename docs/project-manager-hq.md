@@ -69,6 +69,12 @@ Berikutnya (fase 2A): template video + render worker + TTS, produksi mingguan ol
 tayang (pengingat H-3, batas 30 menit), Publisher, evaluasi mingguan, laporan ke HQ, Sistem → Penyimpanan
 Aset. Fase 2B: Admin Sosmed.
 
+Project dari Bank Idea: semua prompt AI PM HQ (charter, delegasi, task, laporan, strategi Manager) menerima
+`<bank_idea>` — isi ide + hasil riset Bank Idea terakhir (kesimpulan, target market, kompetitor, alasan per
+kriteria) lewat `BankIdeaLookup.brief`, supaya owner tidak diminta menjelaskan ulang. Pembagian riset: Bank
+Idea = kelayakan ide; HQ = riset bisnis di luar departemen + kesimpulan; departemen Social Media = semua
+riset konten (termasuk patokan angka akun). Akun Instagram bukan syarat campaign (task "buat akun" paralel).
+
 Rencana Delegasi HQ mengetahui kemampuan Social Media Manager (`DEPARTMENT_CAPABILITIES` di
 `ai/prompts.ts`): HQ tidak membuat task hq/owner yang menduplikasinya (riset topik, persetujuan topik,
 tangkapan layar insight) dan hanya menyiapkan masukan yang dibutuhkan departemen sebagai task sebelumnya.
