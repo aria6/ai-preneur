@@ -3,6 +3,7 @@ import {
   attachSmAccountRequestSchema,
   PERMISSIONS,
   pmReviseRequestSchema,
+  smStrategyContentSchema,
   startSmCampaignRequestSchema,
   uuidSchema,
   type SmAccountOptionsResponse,
@@ -35,7 +36,8 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * POST /projects/:projectId/account              { accountId, startDate? } attach / change account
  * POST /projects/:projectId/start                language + start date (+ account) → AI strategy
  * POST /projects/:projectId/strategy/approve     (optional edited content) → calendar created
- * POST /projects/:projectId/strategy/revise      { note }
+ * PUT  /projects/:projectId/strategy             { content } change the approved strategy (waiting for account)
+ * POST /projects/:projectId/strategy/revise      { note } (in review, or after approval while waiting for account)
  * POST /projects/:projectId/strategy/retry       re-run a failed strategy job
  * POST /projects/:projectId/cancel               stop the campaign, release the account
  */
@@ -73,6 +75,12 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const { projectId } = parseInput(params, req.params);
     const { content } = parseInput(approveSmStrategyRequestSchema, req.body ?? {});
     await detail(res, service.approveStrategy(requireAuthContext(req), projectId, content));
+  });
+
+  router.put('/projects/:projectId/strategy', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    const content = parseInput(smStrategyContentSchema, req.body?.content);
+    await detail(res, service.editStrategy(requireAuthContext(req), projectId, content));
   });
 
   router.post('/projects/:projectId/strategy/revise', canManage, async (req, res) => {

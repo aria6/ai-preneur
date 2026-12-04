@@ -140,6 +140,39 @@ async function requireCampaign(
   return campaign;
 }
 
+/** The approved plan becomes the campaign calendar (replacing the previous one). */
+async function writeCalendar(
+  tx: DatabaseExecutor,
+  campaign: PmSmCampaignRow,
+  plan: SmStrategyContent,
+  ownerEdited: Set<string>,
+): Promise<void> {
+  const pillarName = new Map(plan.pillars.map((pillar) => [pillar.key, pillar.name]));
+  const repo = createSmRepository(tx);
+  await repo.deleteContents(campaign.id);
+  await repo.insertContents(
+    plan.contents
+      .map((item, index) => ({
+        item,
+        index,
+        at: scheduledAt(campaign.startDate, item.day, item.time),
+      }))
+      .toSorted((a, b) => a.at.getTime() - b.at.getTime() || a.index - b.index)
+      .map(({ item, at }, order) => ({
+        campaignId: campaign.id,
+        ref: item.ref,
+        sortOrder: order + 1,
+        scheduledAt: at,
+        pillar: pillarName.get(item.pillar) ?? item.pillar,
+        title: item.title,
+        summary: item.summary,
+        brief: item.brief,
+        template: item.template,
+        ownerEdited: ownerEdited.has(item.ref),
+      })),
+  );
+}
+
 /**
  * Social Media Manager AIgent: the social media department of PM HQ. Turns a social
  * mandate into a campaign (account, language, start date) and gets its strategy &
@@ -389,6 +422,9 @@ export function createSmService(deps: {
           );
 
         await txPm.resolveDecision(pending.id, 'approved', auth.user.id);
+        // A revision after an earlier approval replaces that version.
+        const earlier = await txPm.findApprovedDocument(project.id, 'sm_strategy');
+        if (earlier) await txPm.setDocumentStatus(earlier.id, 'superseded');
         if (edited) {
           await txPm.setDocumentStatus(pending.id, 'superseded');
           await txPm.insertDocument({
@@ -404,24 +440,8 @@ export function createSmService(deps: {
         }
 
         const changed = edited ? editedRefs(original, edited) : new Set<string>();
-        const pillarName = new Map(plan.pillars.map((pillar) => [pillar.key, pillar.name]));
         const txSm = createSmRepository(tx);
-        await txSm.insertContents(
-          items
-            .toSorted((a, b) => a.at.getTime() - b.at.getTime() || a.index - b.index)
-            .map((item, order) => ({
-              campaignId: campaign.id,
-              ref: item.ref,
-              sortOrder: order + 1,
-              scheduledAt: item.at,
-              pillar: pillarName.get(item.pillar) ?? item.pillar,
-              title: item.title,
-              summary: item.summary,
-              brief: item.brief,
-              template: item.template,
-              ownerEdited: changed.has(item.ref),
-            })),
-        );
+        await writeCalendar(tx, campaign, plan, changed);
         await txSm.updateCampaign(campaign.id, {
           status: campaign.accountId ? 'running' : 'waiting_account',
         });
@@ -436,12 +456,19 @@ export function createSmService(deps: {
       note: string,
     ): Promise<SmMandateDetailResponse> {
       await withMandate(projectId, async (tx, row, project) => {
-        const campaign = await requireCampaign(tx, row, 'strategy_review', 'Revisi strategi');
+        if (project.archivedAt || project.status !== 'running')
+          throw conflict('Project tidak sedang berjalan.');
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (campaign?.status !== 'strategy_review' && campaign?.status !== 'waiting_account')
+          throw conflict('Revisi strategi tidak bisa dilakukan pada tahap ini.');
         const txPm = createPmRepository(tx);
-        const pending = await txPm.findPendingDocument(project.id, 'sm_strategy');
-        if (!pending) throw conflict('Tidak ada versi yang menunggu review.');
-        await txPm.resolveDecision(pending.id, 'revised', auth.user.id);
-        await txPm.setDocumentStatus(pending.id, 'superseded');
+        if (campaign.status === 'strategy_review') {
+          const pending = await txPm.findPendingDocument(project.id, 'sm_strategy');
+          if (!pending) throw conflict('Tidak ada versi yang menunggu review.');
+          await txPm.resolveDecision(pending.id, 'revised', auth.user.id);
+          await txPm.setDocumentStatus(pending.id, 'superseded');
+        }
+        // An approved version (waiting for the account) stays until the new one is approved.
         await createSmRepository(tx).updateCampaign(campaign.id, { status: 'strategy_drafting' });
         await queueJob(tx, {
           projectId: project.id,
@@ -450,6 +477,39 @@ export function createSmService(deps: {
           requestedById: auth.user.id,
         });
       });
+      return detail(projectId);
+    },
+
+    /** Changes the approved strategy before production (campaign waits for its account). */
+    async editStrategy(
+      auth: AuthContext,
+      projectId: string,
+      edited: SmStrategyContent,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row, project) => {
+        if (project.archivedAt || project.status !== 'running')
+          throw conflict('Project tidak sedang berjalan.');
+        const campaign = await requireCampaign(tx, row, 'waiting_account', 'Mengubah strategi');
+        const txPm = createPmRepository(tx);
+        const approved = await txPm.findApprovedDocument(project.id, 'sm_strategy');
+        if (!approved) throw conflict('Belum ada strategi yang disetujui.');
+        const previouslyEdited = (await createSmRepository(tx).listContents(campaign.id))
+          .filter((item) => item.ownerEdited)
+          .map((item) => item.ref);
+        const changed = editedRefs(approved.content as SmStrategyContent, edited);
+        for (const ref of previouslyEdited) changed.add(ref);
+        await txPm.setDocumentStatus(approved.id, 'superseded');
+        await txPm.insertDocument({
+          projectId: project.id,
+          kind: 'sm_strategy',
+          content: edited,
+          source: 'edited',
+          status: 'approved',
+          decidedAt: new Date(),
+        });
+        await writeCalendar(tx, campaign, edited, changed);
+      });
+      logger.info('Social campaign strategy edited', { projectId, userId: auth.user.id });
       return detail(projectId);
     },
 

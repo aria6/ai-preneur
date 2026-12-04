@@ -162,6 +162,7 @@ function slugKey(name: string, taken: Set<string>): string {
 
 /** Owner edits: only the human-facing text, schedule, pillar and video style. */
 function StrategyForm({
+  submitLabel,
   initial,
   startDate,
   busy,
@@ -173,6 +174,7 @@ function StrategyForm({
   busy: boolean;
   onSubmit: (content: SmStrategyContent) => void;
   onCancel: () => void;
+  submitLabel: string;
 }) {
   const [form, setForm] = useState(() => ({
     summary: initial.summary,
@@ -464,34 +466,43 @@ function StrategyForm({
           Batal
         </Button>
         <Button onClick={submit} loading={busy}>
-          <Icon name="check" className="size-4" /> Simpan & setujui
+          <Icon name="check" className="size-4" /> {submitLabel}
         </Button>
       </div>
     </div>
   );
 }
 
-/** Strategy versions, with the review actions on the pending one. */
+/**
+ * Strategy versions. `review`: actions on the pending version (approve / edit & approve /
+ * revise). `amend`: the approved version can still be changed or revised (campaign waits
+ * for its account, nothing produced yet).
+ */
 export function StrategyPanel({
   strategies,
   startDate,
-  canReview,
+  actions,
   busy,
   onApprove,
+  onEdit,
   onRevise,
 }: {
   strategies: SmStrategyDto[];
   startDate: string;
-  canReview: boolean;
+  actions: 'review' | 'amend' | null;
   busy: boolean;
   onApprove: (content?: SmStrategyContent) => void;
+  onEdit: (content: SmStrategyContent) => void;
   onRevise: (note: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<'view' | 'edit' | 'revise'>('view');
   const selected = strategies.find((s) => s.id === selectedId) ?? strategies[0];
   if (!selected) return <p className="text-sm text-slate-500">Strategi belum disusun.</p>;
-  const reviewable = canReview && selected.status === 'pending';
+  const actionable =
+    (actions === 'review' && selected.status === 'pending') ||
+    (actions === 'amend' && selected.status === 'approved');
+  const amend = actions === 'amend';
 
   return (
     <div className="space-y-4">
@@ -506,36 +517,47 @@ export function StrategyPanel({
       {selected.revisionNote && (
         <Alert variant="info">Menjawab catatan revisi: “{selected.revisionNote}”</Alert>
       )}
-      {mode === 'edit' ? (
+      {mode === 'edit' && actionable ? (
         <StrategyForm
           initial={selected.content}
           startDate={startDate}
           busy={busy}
-          onSubmit={(content) => onApprove(content)}
+          submitLabel={amend ? 'Simpan perubahan' : 'Simpan & setujui'}
+          onSubmit={(content) => (amend ? onEdit(content) : onApprove(content))}
           onCancel={() => setMode('view')}
         />
       ) : (
         <StrategyView content={selected.content} startDate={startDate} />
       )}
-      {reviewable && mode === 'revise' && (
+      {actionable && mode === 'revise' && (
         <ReviseForm
           busy={busy}
           onSubmit={onRevise}
           onCancel={() => setMode('view')}
-          hint="AI menyusun ulang strategi dan kalender sesuai catatan ini. Versi sekarang tetap tersimpan."
+          hint={
+            amend
+              ? 'AI menyusun ulang strategi dan kalender sesuai catatan ini, lalu anda review lagi. Versi yang disetujui sekarang tetap tersimpan.'
+              : 'AI menyusun ulang strategi dan kalender sesuai catatan ini. Versi sekarang tetap tersimpan.'
+          }
         />
       )}
-      {reviewable && mode === 'view' && (
+      {actionable && mode === 'view' && (
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-3">
           <Button variant="secondary" onClick={() => setMode('revise')} disabled={busy}>
             <Icon name="refresh" className="size-4" /> Minta revisi AI
           </Button>
-          <Button variant="secondary" onClick={() => setMode('edit')} disabled={busy}>
-            <Icon name="edit" className="size-4" /> Ubah lalu setujui
+          <Button
+            variant={amend ? 'primary' : 'secondary'}
+            onClick={() => setMode('edit')}
+            disabled={busy}
+          >
+            <Icon name="edit" className="size-4" /> {amend ? 'Ubah' : 'Ubah lalu setujui'}
           </Button>
-          <Button onClick={() => onApprove()} loading={busy}>
-            <Icon name="check" className="size-4" /> Setujui
-          </Button>
+          {!amend && (
+            <Button onClick={() => onApprove()} loading={busy}>
+              <Icon name="check" className="size-4" /> Setujui
+            </Button>
+          )}
         </div>
       )}
     </div>

@@ -7,6 +7,7 @@ import {
   type SmAccountOptionDto,
   type SmMandateDetailResponse,
   type SmMandateItemDto,
+  type SmStrategyContent,
   type StartSmCampaignRequest,
 } from '@ai-preneur/shared';
 
@@ -57,6 +58,11 @@ export const attachAccount = (projectId: string, input: AttachSmAccountRequest) 
   post(`${projectUrl(projectId)}/account`, input);
 export const approveStrategy = (projectId: string, body: ApproveSmStrategyRequest = {}) =>
   post(`${projectUrl(projectId)}/strategy/approve`, body);
+export const editStrategy = (projectId: string, content: SmStrategyContent) =>
+  apiClient.put(`${projectUrl(projectId)}/strategy`, {
+    body: { content },
+    schema: smMandateDetailResponseSchema,
+  });
 export const reviseStrategy = (projectId: string, note: string) =>
   post(`${projectUrl(projectId)}/strategy/revise`, { note });
 export const retryStrategy = (projectId: string) => post(`${projectUrl(projectId)}/strategy/retry`);

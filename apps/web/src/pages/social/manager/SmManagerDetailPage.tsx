@@ -10,7 +10,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { Button } from '../../../components/ui/Button';
-import { Alert, Badge, Card } from '../../../components/ui/feedback';
+import { Alert, Card } from '../../../components/ui/feedback';
 import { SelectField, TextField } from '../../../components/ui/fields';
 import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../../components/ui/Modal';
@@ -21,15 +21,9 @@ import { errorMessage } from '../../../lib/errors';
 import * as smService from '../../../services/pm-social.service';
 import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
-import {
-  CampaignStatusBadge,
-  formatDay,
-  formatWib,
-  nextWeekWib,
-  templateLabel,
-  tomorrowWib,
-} from './sm-ui';
+import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-ui';
 import { AccountPicker } from '../accounts/AccountPicker';
+import { ContentCalendar } from './ContentCalendar';
 import { StrategyPanel } from './strategy-panel';
 
 const POLL_MS = 5_000;
@@ -495,27 +489,7 @@ export function SmManagerDetailPage() {
           planned.length > 0 && (
             <Card className="p-4">
               <h2 className="mb-3 font-semibold text-slate-900">Kalender konten</h2>
-              <ul className="divide-y divide-slate-100">
-                {planned.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex flex-col gap-1 py-2.5 text-sm sm:flex-row sm:gap-4"
-                  >
-                    <span className="w-44 shrink-0 text-xs text-slate-500">
-                      {item.ref} · {formatWib(item.scheduledAt)}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-slate-900">{item.title}</span>
-                      <span className="block text-slate-600">{item.summary}</span>
-                    </span>
-                    <span className="flex shrink-0 flex-wrap gap-1">
-                      <Badge color="violet">{item.pillar}</Badge>
-                      <Badge color="gray">{templateLabel(item.template)}</Badge>
-                      {item.ownerEdited && <Badge color="amber">Diubah anda</Badge>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <ContentCalendar items={planned} />
             </Card>
           )}
       </div>
@@ -531,7 +505,20 @@ export function SmManagerDetailPage() {
           <StrategyPanel
             strategies={strategies}
             startDate={open.startDate}
-            canReview={canManage && open.status === 'strategy_review' && projectRunning}
+            actions={
+              !canManage || !projectRunning
+                ? null
+                : open.status === 'strategy_review'
+                  ? 'review'
+                  : open.status === 'waiting_account'
+                    ? 'amend'
+                    : null
+            }
+            onEdit={(content) =>
+              void act('strategy', () => smService.editStrategy(projectId, content)).then(
+                (ok) => ok && setStrategyOpen(false),
+              )
+            }
             busy={busy === 'strategy'}
             onApprove={(content) =>
               void act('strategy', () =>

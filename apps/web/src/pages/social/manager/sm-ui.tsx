@@ -61,17 +61,3 @@ export function tomorrowWib(): string {
 export function nextWeekWib(): string {
   return new Date(Date.now() + 7 * 3_600_000 + 7 * 86_400_000).toISOString().slice(0, 10);
 }
-
-const wibFormatter = new Intl.DateTimeFormat('id-ID', {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-  hour: '2-digit',
-  minute: '2-digit',
-  timeZone: 'Asia/Jakarta',
-});
-
-export function formatWib(iso: string): string {
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? '—' : `${wibFormatter.format(date)} WIB`;
-}

@@ -110,6 +110,11 @@ export function createSmRepository(db: DatabaseExecutor) {
         .orderBy(asc(pmSmContents.sortOrder));
     },
 
+    /** Replaces the calendar (before production: nothing else refers to the rows). */
+    async deleteContents(campaignId: string): Promise<void> {
+      await db.delete(pmSmContents).where(eq(pmSmContents.campaignId, campaignId));
+    },
+
     async cancelContents(campaignId: string): Promise<void> {
       await db
         .update(pmSmContents)
