@@ -13,6 +13,7 @@ import {
   index,
   integer,
   jsonb,
+  text,
   pgEnum,
   pgTable,
   timestamp,
@@ -332,6 +333,11 @@ export const pmSmCampaigns = pgTable(
     language: varchar({ length: 10 }).notNull().default('id'),
     /** Day 1 of the calendar (Asia/Jakarta). */
     startDate: date({ mode: 'string' }).notNull(),
+    /** Narration voice (Edge TTS short name); null = the language's default voice. */
+    voice: varchar({ length: 100 }),
+    /** Speaking rate change in percent and pitch change in Hz. */
+    voiceRate: integer().notNull().default(0),
+    voicePitch: integer().notNull().default(0),
     createdById: uuid(),
     completedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
@@ -376,6 +382,51 @@ export const pmSmContents = pgTable(
   ],
 );
 
+export const pmSmRenderStatus = pgEnum('pm_sm_render_status', [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+export const pmSmRenderKind = pgEnum('pm_sm_render_kind', ['sample', 'content']);
+
+/**
+ * A video render (Remotion): a template sample for the owner, or a content piece. Run one
+ * at a time by the render worker; files live in media storage under the campaign.
+ */
+export const pmSmRenders = pgTable(
+  'pm_sm_renders',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    campaignId: uuid()
+      .notNull()
+      .references(() => pmSmCampaigns.id, { onDelete: 'cascade' }),
+    contentId: uuid().references(() => pmSmContents.id, { onDelete: 'cascade' }),
+    kind: pmSmRenderKind().notNull(),
+    template: varchar({ length: 30 }).notNull(),
+    status: pmSmRenderStatus().notNull().default('queued'),
+    /** The video recipe (SmVideoRecipe) and the voice settings used. */
+    recipe: jsonb().notNull(),
+    voice: jsonb().notNull(),
+    /** 0–100 while running. */
+    progress: integer().notNull().default(0),
+    videoKey: varchar({ length: 300 }),
+    thumbnailKey: varchar({ length: 300 }),
+    durationSec: integer(),
+    sizeBytes: integer(),
+    errorMessage: text(),
+    requestedById: uuid(),
+    startedAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('pm_sm_renders_campaign_idx').on(t.campaignId),
+    index('pm_sm_renders_status_idx').on(t.status, t.createdAt),
+  ],
+);
+
 export type PmProjectRow = typeof pmProjects.$inferSelect;
 export type PmDocumentRow = typeof pmDocuments.$inferSelect;
 export type PmMandateRow = typeof pmMandates.$inferSelect;
@@ -384,3 +435,4 @@ export type PmDecisionRow = typeof pmDecisions.$inferSelect;
 export type PmAiJobRow = typeof pmAiJobs.$inferSelect;
 export type PmSmCampaignRow = typeof pmSmCampaigns.$inferSelect;
 export type PmSmContentRow = typeof pmSmContents.$inferSelect;
+export type PmSmRenderRow = typeof pmSmRenders.$inferSelect;

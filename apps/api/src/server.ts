@@ -5,7 +5,7 @@ import { loadConfig, loadEnvFile } from './config/env.js';
 import { createAiSlot } from './core/ai/ai-slot.js';
 import { createLogger } from './core/logger.js';
 import { createBankIdeaWorker } from './modules/bank-idea/index.js';
-import { createPmHqWorker } from './modules/project-manager/index.js';
+import { createPmHqWorker, createVideoRenderWorker } from './modules/project-manager/index.js';
 import {
   createSocialMediaLookup,
   createSocialPublisherWorker,
@@ -49,6 +49,7 @@ const pmHqWorker = config.pmHq.workerEnabled
         taskTimeoutMs: config.pmHq.taskTimeoutMs,
         claudeBin: config.bankIdea.claudeBin,
         claudeModel: config.bankIdea.claudeModel,
+        video: config.pmHq.video,
       },
       slot: aiSlot,
       social: createSocialMediaLookup({
@@ -59,6 +60,11 @@ const pmHqWorker = config.pmHq.workerEnabled
     })
   : null;
 
+// Campaign videos (Remotion), one at a time at low CPU priority: VIDEO_RENDER_ENABLED.
+const videoRenderWorker = config.pmHq.video.renderEnabled
+  ? createVideoRenderWorker({ db: database.db, logger, video: config.pmHq.video })
+  : null;
+
 const app = createApp({
   config,
   logger,
@@ -66,11 +72,13 @@ const app = createApp({
   socialPublisher: publisherWorker,
   bankIdeaWorker,
   pmHqWorker,
+  videoRenderWorker,
   aiSlot,
 });
 publisherWorker?.start();
 bankIdeaWorker?.start();
 pmHqWorker?.start();
+videoRenderWorker?.start();
 
 const server = app.listen(config.server.port, config.server.host, (error?: Error) => {
   if (error) {
@@ -103,6 +111,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
     await publisherWorker?.stop();
     await bankIdeaWorker?.stop();
     await pmHqWorker?.stop();
+    await videoRenderWorker?.stop();
     await database.close();
     logger.info('Shutdown complete');
     process.exit(exitCode);

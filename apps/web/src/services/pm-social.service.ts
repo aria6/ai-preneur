@@ -2,16 +2,21 @@ import {
   smAccountOptionsResponseSchema,
   smMandateDetailResponseSchema,
   smMandateListResponseSchema,
+  smVoiceListResponseSchema,
   type ApproveSmStrategyRequest,
   type AttachSmAccountRequest,
   type SmAccountOptionDto,
   type SmMandateDetailResponse,
   type SmMandateItemDto,
   type SmStrategyContent,
+  type SmTemplate,
+  type SmVoiceDto,
+  type SmVoicePreviewRequest,
+  type SmVoiceSettings,
   type StartSmCampaignRequest,
 } from '@ai-preneur/shared';
 
-import { apiClient } from './api-client';
+import { apiClient, apiUrl, postForBlob } from './api-client';
 
 /** Social Media Manager AIgent (a department of PM HQ), addressed by project id. */
 const BASE = '/pm-hq/social';
@@ -67,3 +72,29 @@ export const reviseStrategy = (projectId: string, note: string) =>
   post(`${projectUrl(projectId)}/strategy/revise`, { note });
 export const retryStrategy = (projectId: string) => post(`${projectUrl(projectId)}/strategy/retry`);
 export const cancelCampaign = (projectId: string) => post(`${projectUrl(projectId)}/cancel`);
+
+// ---- Voice & samples ----
+
+export async function listVoices(signal?: AbortSignal): Promise<SmVoiceDto[]> {
+  return (
+    await apiClient.get(`${BASE}/voices`, {
+      schema: smVoiceListResponseSchema,
+      signal: signal ?? null,
+    })
+  ).items;
+}
+
+export const previewVoice = (input: SmVoicePreviewRequest) =>
+  postForBlob(`${BASE}/voices/preview`, input);
+
+export const setVoice = (projectId: string, settings: SmVoiceSettings) =>
+  apiClient.put(`${projectUrl(projectId)}/voice`, {
+    body: settings,
+    schema: smMandateDetailResponseSchema,
+  });
+
+export const requestSample = (projectId: string, template: SmTemplate) =>
+  post(`${projectUrl(projectId)}/samples`, { template });
+
+export const renderUrl = (renderId: string, file: 'video' | 'thumbnail') =>
+  apiUrl(`${BASE}/renders/${encodeURIComponent(renderId)}/${file}`);

@@ -66,6 +66,16 @@ const envSchema = z.object({
   PM_HQ_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(2).max(600).default(10),
   /** An HQ research task is stopped (and marked failed) after this long. Uses the BANK_IDEA_CLAUDE_* CLI settings. */
   PM_HQ_TASK_TIMEOUT_MINUTES: z.coerce.number().int().min(2).max(60).default(15),
+  /** Renders campaign videos (Remotion), one at a time in a low-priority child process. */
+  VIDEO_RENDER_ENABLED: booleanString.default(true),
+  /** Narration: edge (Microsoft Edge voices) or silent (testing without TTS). */
+  VIDEO_TTS_PROVIDER: z.enum(['edge', 'silent']).default('edge'),
+  /** Chrome/Chromium for rendering; empty = Remotion downloads its headless shell once. */
+  VIDEO_BROWSER_EXECUTABLE: z.string().trim().optional(),
+  /** Frames rendered in parallel; 1 keeps RAM low on a small VPS. */
+  VIDEO_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  /** Where rendered videos/thumbnails are stored (default: <repo>/storage/media). */
+  MEDIA_DIR: z.string().trim().optional(),
 });
 
 export interface AuthConfig {
@@ -97,6 +107,15 @@ export interface PmHqConfig {
   workerEnabled: boolean;
   workerIntervalMs: number;
   taskTimeoutMs: number;
+  video: VideoConfig;
+}
+
+export interface VideoConfig {
+  renderEnabled: boolean;
+  tts: 'edge' | 'silent';
+  browserExecutable: string | null;
+  concurrency: number;
+  mediaDir: string;
 }
 
 export interface BankIdeaConfig {
@@ -193,6 +212,15 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       workerEnabled: env.PM_HQ_WORKER_ENABLED,
       workerIntervalMs: env.PM_HQ_WORKER_INTERVAL_SECONDS * 1000,
       taskTimeoutMs: env.PM_HQ_TASK_TIMEOUT_MINUTES * 60_000,
+      video: {
+        renderEnabled: env.VIDEO_RENDER_ENABLED,
+        tts: env.VIDEO_TTS_PROVIDER,
+        browserExecutable: env.VIDEO_BROWSER_EXECUTABLE || null,
+        concurrency: env.VIDEO_RENDER_CONCURRENCY,
+        mediaDir: resolve(
+          env.MEDIA_DIR || resolve(import.meta.dirname, '../../../../storage/media'),
+        ),
+      },
     },
   });
 }

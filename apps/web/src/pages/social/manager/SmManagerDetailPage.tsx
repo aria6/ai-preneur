@@ -25,6 +25,7 @@ import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-u
 import { AccountPicker } from '../accounts/AccountPicker';
 import { ContentCalendar } from './ContentCalendar';
 import { StrategyPanel } from './strategy-panel';
+import { VideoPanel } from './video-panel';
 
 const POLL_MS = 5_000;
 
@@ -213,7 +214,8 @@ export function SmManagerDetailPage() {
   const polling =
     detail !== null &&
     (detail.activeJob !== null ||
-      (detail.campaign?.status === 'strategy_drafting' && detail.failure === null));
+      (detail.campaign?.status === 'strategy_drafting' && detail.failure === null) ||
+      detail.samples.some((sample) => sample.status === 'queued' || sample.status === 'running'));
   useEffect(() => {
     if (!polling) return;
     const controller = new AbortController();
@@ -491,6 +493,20 @@ export function SmManagerDetailPage() {
               <h2 className="mb-3 font-semibold text-slate-900">Kalender konten</h2>
               <ContentCalendar items={planned} />
             </Card>
+          )}
+
+        {open &&
+          (open.status === 'running' ||
+            open.status === 'waiting_account' ||
+            open.status === 'strategy_review') && (
+            <VideoPanel
+              projectId={projectId}
+              campaign={open}
+              samples={detail.samples}
+              canManage={canManage && projectRunning}
+              busy={busy}
+              act={act}
+            />
           )}
       </div>
 

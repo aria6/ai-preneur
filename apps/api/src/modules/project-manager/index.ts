@@ -10,9 +10,11 @@ import { join } from 'node:path';
 import type { Database } from '@ai-preneur/database';
 import type { Router } from 'express';
 
+import type { VideoConfig } from '../../config/env.js';
 import type { AiSlot } from '../../core/ai/ai-slot.js';
 import { createClaudeCliRunner } from '../../core/ai/claude-cli.runner.js';
 import type { Logger } from '../../core/logger.js';
+import { createMediaStorage } from '../../core/media-storage.js';
 import { createBankIdeaLookup } from '../bank-idea/index.js';
 import type { SocialMediaLookup } from '../social-media/index.js';
 import { createPmAi, type PmAi } from './ai/pm-ai.js';
@@ -21,6 +23,7 @@ import { createPmRouter } from './pm.routes.js';
 import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
 import { createSmJobs } from './social/sm.jobs.js';
+import { createRenderWorker, type RenderWorker } from './social/sm.render-worker.js';
 import { createSmService } from './social/sm.service.js';
 
 /** Settings the module needs, supplied by the composition root. */
@@ -30,6 +33,8 @@ export interface PmModuleConfig {
   /** Same Claude Code CLI as Bank Idea (BANK_IDEA_CLAUDE_BIN / _MODEL). */
   claudeBin: string;
   claudeModel: string | null;
+  /** Video render + media storage (Social Media Manager). */
+  video: VideoConfig;
 }
 
 interface PmDeps {
@@ -57,8 +62,11 @@ export function createPmModuleRouter(
     worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
     /** Shared AI slot: command drafts wait for it (with priority). */
     slot: AiSlot;
+    /** The running video render worker, or null when VIDEO_RENDER_ENABLED=false. */
+    renderWorker: Pick<RenderWorker, 'wake'> | null;
   },
 ): Router {
+  const media = createMediaStorage(deps.config.video.mediaDir);
   return createPmRouter({
     service: createPmService({
       db: deps.db,
@@ -67,12 +75,16 @@ export function createPmModuleRouter(
       worker: deps.worker,
       drafts: createPmDrafts({ ai: createAi(deps), slot: deps.slot, logger: deps.logger }),
       social: deps.social,
+      media,
     }),
     social: createSmService({
       db: deps.db,
       logger: deps.logger,
       social: deps.social,
       worker: deps.worker,
+      media,
+      video: deps.config.video,
+      renders: deps.renderWorker,
     }),
   });
 }
@@ -91,4 +103,19 @@ export function createPmHqWorker(deps: PmDeps & { slot: AiSlot }): PmWorker {
   });
 }
 
+/** Video render worker (one render at a time). Started by server.ts when VIDEO_RENDER_ENABLED=true. */
+export function createVideoRenderWorker(deps: {
+  db: Database;
+  logger: Logger;
+  video: VideoConfig;
+}): RenderWorker {
+  return createRenderWorker({
+    db: deps.db,
+    logger: deps.logger,
+    media: createMediaStorage(deps.video.mediaDir),
+    config: deps.video,
+  });
+}
+
 export type { PmWorker as PmHqWorker } from './pm.worker.js';
+export type { RenderWorker as VideoRenderWorker } from './social/sm.render-worker.js';

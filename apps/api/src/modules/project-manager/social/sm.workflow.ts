@@ -47,6 +47,8 @@ export async function cancelOpenCampaign(
   await pm.resolveProjectDecisions(projectId, ['sm_strategy_review'], userId);
   await pm.supersedePending(projectId, 'sm_strategy');
   await sm.cancelContents(campaign.id);
+  // A running render notices this and stops; its files are removed by the render worker.
+  await sm.cancelRenders(campaign.id);
   await sm.updateCampaign(campaign.id, { status: 'cancelled' });
   await social.release(tx, campaignHolderRef(campaign.id));
   await pm.updateMandate(campaign.mandateId, { status: 'awaiting_department' });

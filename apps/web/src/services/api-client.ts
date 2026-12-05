@@ -118,3 +118,35 @@ export const apiClient = {
   patch: <T>(path: string, options?: RequestOptions<T>) => request<T>('PATCH', path, options),
   delete: <T>(path: string, options?: RequestOptions<T>) => request<T>('DELETE', path, options),
 };
+
+/** Absolute URL of an API path, for <video>/<img>/<audio> sources (cookie sent by the browser). */
+export const apiUrl = (path: string): string => `${env.apiBaseUrl}${path}`;
+
+/** POST that answers with a file (e.g. audio); errors still come back as the JSON envelope. */
+export async function postForBlob(path: string, body: unknown): Promise<Blob> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(body),
+    });
+  } catch (error) {
+    throw new ApiClientError('Tidak dapat terhubung ke server.', 0, 'NETWORK_ERROR', error);
+  }
+  if (response.ok) return response.blob();
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // not JSON
+  }
+  if (isApiResponse(payload) && !payload.success)
+    throw new ApiClientError(payload.error.message, response.status, payload.error.code);
+  throw new ApiClientError(
+    `Permintaan gagal (HTTP ${response.status}).`,
+    response.status,
+    'INVALID_RESPONSE',
+  );
+}

@@ -9,6 +9,7 @@ import {
   pmSourceSchema,
   pmSuccessCriterionSchema,
 } from './project-manager.js';
+import { SM_TEMPLATES, smVoiceSettingsSchema } from './sm-video.js';
 
 /**
  * Social Media Manager AIgent — the social media department of Project Manager HQ.
@@ -25,24 +26,6 @@ export type SmLanguage = (typeof SM_LANGUAGES)[number];
 export const SM_LANGUAGE_LABELS: Record<SmLanguage, string> = {
   id: 'Indonesia',
   en: 'Inggris',
-};
-
-/** Video styles (motion graphic templates). The AI picks one per content piece. */
-export const SM_TEMPLATES = ['poin', 'daftar', 'kutipan'] as const;
-export type SmTemplate = (typeof SM_TEMPLATES)[number];
-export const SM_TEMPLATE_INFO: Record<SmTemplate, { label: string; description: string }> = {
-  poin: {
-    label: 'Edukasi poin-poin',
-    description: 'Hook, lalu 3–5 poin penjelasan bergantian di layar, ditutup ajakan (CTA).',
-  },
-  daftar: {
-    label: 'Hook + daftar',
-    description: 'Hook kuat, lalu daftar bernomor (mis. "5 kesalahan …"), ditutup CTA.',
-  },
-  kutipan: {
-    label: 'Kutipan',
-    description: 'Satu kalimat/kutipan kuat dengan teks besar, cocok untuk konten pendek.',
-  },
 };
 
 export const SM_CAMPAIGN_STATUSES = [
@@ -212,6 +195,10 @@ export const smCampaignSchema = z.object({
   accountUsername: z.string().nullable(),
   language: z.enum(SM_LANGUAGES),
   startDate: z.string(),
+  /** Narration voice in use (the language's default when not chosen). */
+  voice: z.string(),
+  voiceRate: z.number().int(),
+  voicePitch: z.number().int(),
   createdAt: isoDate,
   completedAt: isoDate.nullable(),
 });
@@ -243,6 +230,42 @@ export const smContentSchema = z.object({
 });
 export type SmContentDto = z.infer<typeof smContentSchema>;
 
+export const SM_RENDER_STATUSES = [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+] as const;
+export type SmRenderStatus = (typeof SM_RENDER_STATUSES)[number];
+
+/** A rendered (or rendering) video; files are streamed from /renders/:id/video|thumbnail. */
+export const smRenderSchema = z.object({
+  id: z.string(),
+  kind: z.enum(['sample', 'content']),
+  template: z.enum(SM_TEMPLATES),
+  status: z.enum(SM_RENDER_STATUSES),
+  progress: z.number().int(),
+  /** Renders queued before this one (0 = next / running). */
+  queuePosition: z.number().int().nullable(),
+  durationSec: z.number().int().nullable(),
+  sizeBytes: z.number().int().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: isoDate,
+  finishedAt: isoDate.nullable(),
+});
+export type SmRenderDto = z.infer<typeof smRenderSchema>;
+
+export const smSampleRequestSchema = z.object({
+  template: z.enum(SM_TEMPLATES, { error: 'Gaya video tidak dikenal' }),
+});
+export type SmSampleRequest = z.infer<typeof smSampleRequestSchema>;
+
+export const smVoicePreviewRequestSchema = smVoiceSettingsSchema.extend({
+  language: z.enum(SM_LANGUAGES),
+});
+export type SmVoicePreviewRequest = z.infer<typeof smVoicePreviewRequestSchema>;
+
 export const smProjectRefSchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -268,6 +291,8 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   strategies: z.array(smStrategySchema),
   contents: z.array(smContentSchema),
   activeJob: pmActiveJobSchema.nullable(),
+  /** Latest template sample videos (one per template), newest first. */
+  samples: z.array(smRenderSchema),
   /** The last strategy job failed: its message (shown with "Coba lagi"). */
   failure: z.object({ message: z.string(), at: isoDate }).nullable(),
   /**

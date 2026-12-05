@@ -44,7 +44,7 @@ yang selesai/dibatalkan. Langkah AI yang gagal bisa “Coba lagi”.
 Departemen media sosial PM HQ. Menu: **Social Media AIgency → Social Media Manager AIgent**
 (`/social/manager`, detail `/social/manager/:projectId` — satu mandat sosmed per project).
 Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/social` · Kontrak:
-`packages/shared/src/schemas/pm-social.ts` · Tabel: `pm_sm_campaigns`, `pm_sm_contents`.
+`packages/shared/src/schemas/pm-social.ts` · Tabel: `pm_sm_campaigns`, `pm_sm_contents`, `pm_sm_renders`.
 
 1. **Mulai campaign** (owner): bahasa konten (Indonesia/Inggris), hari pertama (paling cepat besok,
    saran ±1 minggu), dan **akun Instagram opsional** (dari Akun Sosial Media; bisa ditambah langsung di
@@ -65,7 +65,42 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
    kalender ikut bergeser. Akun juga bisa dipilih/diganti kapan saja selama campaign aktif.
 4. Batalkan campaign (atau batalkan/hapus project) → akun dilepas, mandat kembali `awaiting_department`.
 
-Berikutnya (fase 2A): template video + render worker + TTS, produksi mingguan oleh Creator, review sebelum
+5. **Pengaturan video** (kartu di halaman campaign, selama strategi ditinjau / menunggu akun / berjalan):
+   suara narasi per campaign (Edge TTS, daftar disaring sesuai bahasa campaign + multibahasa, atau kode suara
+   manual), kecepatan (−50..+50%) dan nada (−20..+20 Hz), tombol **Coba dengar**, dan **contoh video per
+   gaya** (`poin`/`daftar`/`kutipan`) dengan naskah contoh tetap. Default suara: `id-ID-ArdiNeural` /
+   `en-US-AndrewNeural`. Contoh baru menggantikan contoh lama gaya yang sama (berkasnya ikut dihapus).
+
+### Video: template, TTS, render worker
+
+- Template Remotion (motion graphic, 1080×1920, 30 fps) di `packages/video` (`@ai-preneur/video`). Resep
+  video (`smVideoRecipeSchema` di `packages/shared/src/schemas/sm-video.ts`): gaya, hook, 1–6 poin
+  (judul, teks layar, narasi), CTA, caption, hashtag. Durasi tiap segmen = durasi narasinya (+jeda).
+- TTS lewat lapisan yang bisa diganti (`src/tts.ts`): `edge` (msedge-tts, MP3) atau `silent` (WAV hening,
+  untuk tes/tanpa internet).
+- Render worker (`social/sm.render-worker.ts`, start di `server.ts`): satu render sekaligus, proses anak
+  `nice -n 19 node packages/video/dist/render-cli.js`, progres tiap 5%, batas 25 menit, render yang
+  `running` saat API restart ditandai gagal. Antrean: tabel `pm_sm_renders` (`kind` sample|content).
+- Berkas di penyimpanan media lokal (`core/media-storage.ts`, bisa diganti S3 nanti):
+  `MEDIA_DIR/campaigns/<campaignId>/<renderId>/video.mp4|thumbnail.jpg`. Campaign dibatalkan → render
+  dibatalkan dan berkasnya dihapus; project dihapus → semua berkas campaign-nya dihapus.
+- API: `GET /voices`, `POST /voices/preview` (audio/mpeg), `PUT /projects/:id/voice`,
+  `POST /projects/:id/samples {template}`, `GET /renders/:renderId/video|thumbnail` (mendukung Range).
+- Env: `VIDEO_RENDER_ENABLED`, `VIDEO_TTS_PROVIDER` (edge|silent), `VIDEO_BROWSER_EXECUTABLE`,
+  `VIDEO_RENDER_CONCURRENCY` (1–4), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git).
+
+**Setup VPS** (4 CPU / 4 GB):
+
+1. `pnpm build` (membangun juga bundle Remotion `packages/video/dist/bundle`).
+2. Browser: biarkan `VIDEO_BROWSER_EXECUTABLE` kosong → Remotion mengunduh Chrome Headless Shell sendiri
+   pada render pertama. Pustaka sistem yang dibutuhkan (Ubuntu): `sudo apt install -y libnss3 libdbus-1-3
+libatk1.0-0 libgbm-dev libasound2 libxrandr2 libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1
+libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2` (di Ubuntu 24.04 `libasound2t64`).
+3. Tambah swap 2–4 GB (render memakai ±1–1,5 GB RAM). `VIDEO_RENDER_CONCURRENCY=2` cukup.
+4. Edge TTS butuh akses keluar ke `speech.platform.bing.com` (wss). Uji dengan **Coba dengar**.
+5. Lisensi Remotion: gratis untuk perorangan dan perusahaan ≤3 karyawan; di atas itu perlu Company License.
+
+Berikutnya (fase 2A): produksi mingguan oleh Creator, review sebelum
 tayang (pengingat H-3, batas 30 menit), Publisher, evaluasi mingguan, laporan ke HQ, Sistem → Penyimpanan
 Aset. Fase 2B: Admin Sosmed.
 

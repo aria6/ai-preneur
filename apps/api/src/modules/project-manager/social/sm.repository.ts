@@ -9,17 +9,21 @@ import {
   pmProjects,
   pmSmCampaigns,
   pmSmContents,
+  pmSmRenders,
   sql,
   type DatabaseExecutor,
   type PmMandateRow,
   type PmProjectRow,
   type PmSmCampaignRow,
   type PmSmContentRow,
+  type PmSmRenderRow,
 } from '@ai-preneur/database';
 
 type CampaignInsert = typeof pmSmCampaigns.$inferInsert;
 type CampaignUpdate = Partial<Omit<CampaignInsert, 'id' | 'projectId' | 'mandateId' | 'createdAt'>>;
 type ContentInsert = typeof pmSmContents.$inferInsert;
+type RenderInsert = typeof pmSmRenders.$inferInsert;
+type RenderUpdate = Partial<Omit<RenderInsert, 'id' | 'campaignId' | 'createdAt'>>;
 
 export interface MandateWithProject {
   mandate: PmMandateRow;
@@ -120,6 +124,82 @@ export function createSmRepository(db: DatabaseExecutor) {
         .update(pmSmContents)
         .set({ status: 'cancelled' })
         .where(and(eq(pmSmContents.campaignId, campaignId), eq(pmSmContents.status, 'planned')));
+    },
+
+    // ---- Renders ----------------------------------------------------------------------
+
+    async insertRender(values: RenderInsert): Promise<PmSmRenderRow> {
+      const [row] = await db.insert(pmSmRenders).values(values).returning();
+      return row!;
+    },
+
+    async findRender(id: string): Promise<PmSmRenderRow | undefined> {
+      const [row] = await db.select().from(pmSmRenders).where(eq(pmSmRenders.id, id));
+      return row;
+    },
+
+    async updateRender(id: string, values: RenderUpdate): Promise<void> {
+      await db.update(pmSmRenders).set(values).where(eq(pmSmRenders.id, id));
+    },
+
+    async deleteRender(id: string): Promise<void> {
+      await db.delete(pmSmRenders).where(eq(pmSmRenders.id, id));
+    },
+
+    /** Sample renders of a campaign, newest first. */
+    async listSamples(campaignId: string): Promise<PmSmRenderRow[]> {
+      return db
+        .select()
+        .from(pmSmRenders)
+        .where(and(eq(pmSmRenders.campaignId, campaignId), eq(pmSmRenders.kind, 'sample')))
+        .orderBy(desc(pmSmRenders.createdAt));
+    },
+
+    /** Queued renders, oldest first (queue positions). */
+    async queuedRenders(): Promise<Pick<PmSmRenderRow, 'id' | 'createdAt'>[]> {
+      return db
+        .select({ id: pmSmRenders.id, createdAt: pmSmRenders.createdAt })
+        .from(pmSmRenders)
+        .where(eq(pmSmRenders.status, 'queued'))
+        .orderBy(asc(pmSmRenders.createdAt));
+    },
+
+    /** Takes the oldest queued render (one worker, one render at a time). */
+    async claimNextRender(): Promise<PmSmRenderRow | undefined> {
+      const [row] = await db
+        .update(pmSmRenders)
+        .set({ status: 'running', startedAt: new Date(), progress: 0 })
+        .where(
+          eq(
+            pmSmRenders.id,
+            sql`(select id from pm_sm_renders where status = 'queued' order by created_at limit 1 for update skip locked)`,
+          ),
+        )
+        .returning();
+      return row;
+    },
+
+    /** Renders left running by a stopped server. */
+    async failStaleRenders(message: string): Promise<number> {
+      const rows = await db
+        .update(pmSmRenders)
+        .set({ status: 'failed', errorMessage: message, finishedAt: new Date() })
+        .where(eq(pmSmRenders.status, 'running'))
+        .returning({ id: pmSmRenders.id });
+      return rows.length;
+    },
+
+    /** Stops the campaign's renders (cancel campaign/project). */
+    async cancelRenders(campaignId: string): Promise<void> {
+      await db
+        .update(pmSmRenders)
+        .set({ status: 'cancelled', finishedAt: new Date() })
+        .where(
+          and(
+            eq(pmSmRenders.campaignId, campaignId),
+            inArray(pmSmRenders.status, ['queued', 'running']),
+          ),
+        );
     },
   };
 }

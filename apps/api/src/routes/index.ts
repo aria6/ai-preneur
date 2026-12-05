@@ -71,9 +71,11 @@ export function createApiRouter(deps: AppDependencies): Router {
         taskTimeoutMs: deps.config.pmHq.taskTimeoutMs,
         claudeBin: deps.config.bankIdea.claudeBin,
         claudeModel: deps.config.bankIdea.claudeModel,
+        video: deps.config.pmHq.video,
       },
       worker: deps.pmHqWorker,
       slot: deps.aiSlot,
+      renderWorker: deps.videoRenderWorker,
       social: createSocialMediaLookup({
         db: deps.database.db,
         logger: deps.logger,

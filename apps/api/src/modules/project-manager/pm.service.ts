@@ -35,7 +35,9 @@ import { createPmRepository, type ActiveJob } from './pm.repository.js';
 import type { PmDrafts } from './pm.drafts.js';
 import type { PmWorker } from './pm.worker.js';
 import { advanceProject, queueJob } from './pm.workflow.js';
+import { campaignMediaPrefix, type MediaStorage } from '../../core/media-storage.js';
 import type { SocialMediaLookup } from '../social-media/index.js';
+import { createSmRepository } from './social/sm.repository.js';
 import { cancelOpenCampaign, releaseProjectAccounts } from './social/sm.workflow.js';
 
 type CreateInput = z.output<typeof createPmProjectRequestSchema>;
@@ -119,8 +121,10 @@ export function createPmService(deps: {
   drafts: PmDrafts;
   /** Releases a social campaign's account when the project is cancelled/deleted. */
   social: Pick<SocialMediaLookup, 'release'>;
+  /** Rendered campaign videos, removed with the project. */
+  media: MediaStorage;
 }) {
-  const { db, logger, ideas, worker, drafts, social } = deps;
+  const { db, logger, ideas, worker, drafts, social, media } = deps;
   const repo = createPmRepository(db);
 
   async function extrasFor(): Promise<(id: string) => ProjectExtras> {
@@ -422,6 +426,7 @@ export function createPmService(deps: {
     },
 
     async delete(auth: AuthContext, id: string): Promise<void> {
+      let campaignIds: string[] = [];
       await withProject(id, async (tx, project) => {
         if (!isClosed(project))
           throw conflict('Batalkan project dulu sebelum menghapusnya permanen.');
@@ -429,8 +434,10 @@ export function createPmService(deps: {
         if (await txRepo.cancelQueuedJobs(id))
           throw conflict('AI masih menyelesaikan proses terakhir. Coba lagi sebentar.');
         await releaseProjectAccounts(tx, social, id);
+        campaignIds = (await createSmRepository(tx).campaignsOfProject(id)).map((c) => c.id);
         await txRepo.deleteProject(id);
       });
+      for (const campaignId of campaignIds) await media.remove(campaignMediaPrefix(campaignId));
       logger.info('PM HQ project deleted permanently', { projectId: id, userId: auth.user.id });
     },
 

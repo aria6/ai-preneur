@@ -3,7 +3,11 @@ import {
   attachSmAccountRequestSchema,
   PERMISSIONS,
   pmReviseRequestSchema,
+  smSampleRequestSchema,
   smStrategyContentSchema,
+  smVoicePreviewRequestSchema,
+  smVoiceSettingsSchema,
+  type SmVoiceListResponse,
   startSmCampaignRequestSchema,
   uuidSchema,
   type SmAccountOptionsResponse,
@@ -19,6 +23,7 @@ import { requireAuthContext, requirePermission } from '../../iam/index.js';
 import type { SmService } from './sm.service.js';
 
 const params = z.object({ projectId: uuidSchema });
+const renderParams = z.object({ renderId: uuidSchema, file: z.enum(['video', 'thumbnail']) });
 
 const canView = requirePermission(PERMISSIONS.PM_HQ_VIEW);
 const canManage = requirePermission(PERMISSIONS.PM_HQ_MANAGE);
@@ -39,6 +44,10 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * PUT  /projects/:projectId/strategy             { content } change the approved strategy (waiting for account)
  * POST /projects/:projectId/strategy/revise      { note } (in review, or after approval while waiting for account)
  * POST /projects/:projectId/strategy/retry       re-run a failed strategy job
+ * GET  /voices · POST /voices/preview           Edge TTS voices / "Coba dengar" (audio/mpeg)
+ * PUT  /projects/:projectId/voice                { voice, rate, pitch } narration of the campaign
+ * POST /projects/:projectId/samples              { template } render a sample video (replaces the old one)
+ * GET  /renders/:renderId/video|thumbnail        rendered files (Range supported)
  * POST /projects/:projectId/cancel               stop the campaign, release the account
  */
 export function createSmRouter(deps: { service: SmService }): Router {
@@ -47,6 +56,37 @@ export function createSmRouter(deps: { service: SmService }): Router {
 
   router.get('/mandates', canView, async (_req, res) => {
     sendSuccess<SmMandateListResponse>(res, { items: await service.list() });
+  });
+
+  router.get('/voices', canView, async (_req, res) => {
+    sendSuccess<SmVoiceListResponse>(res, { items: await service.voices() });
+  });
+
+  router.post('/voices/preview', canManage, async (req, res) => {
+    const input = parseInput(smVoicePreviewRequestSchema, req.body);
+    const audio = await service.previewVoice(input);
+    res.setHeader('Content-Type', 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(audio);
+  });
+
+  router.get('/renders/:renderId/:file', canView, async (req, res) => {
+    const { renderId, file } = parseInput(renderParams, req.params);
+    const path = await service.renderFile(renderId, file);
+    // sendFile answers Range requests, so the video can be seeked.
+    res.sendFile(path, { headers: { 'Cache-Control': 'private, max-age=3600' } });
+  });
+
+  router.put('/projects/:projectId/voice', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    const settings = parseInput(smVoiceSettingsSchema, req.body);
+    await detail(res, service.setVoice(requireAuthContext(req), projectId, settings));
+  });
+
+  router.post('/projects/:projectId/samples', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    const { template } = parseInput(smSampleRequestSchema, req.body);
+    await detail(res, service.requestSample(requireAuthContext(req), projectId, template));
   });
 
   router.get('/projects/:projectId', canView, async (req, res) => {

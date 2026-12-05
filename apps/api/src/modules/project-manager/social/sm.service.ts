@@ -5,6 +5,7 @@ import {
   type PmProjectRow,
   type PmSmCampaignRow,
   type PmSmContentRow,
+  type PmSmRenderRow,
 } from '@ai-preneur/database';
 import {
   type SmAccountOptionDto,
@@ -15,12 +16,22 @@ import {
   type SmMandateItemDto,
   type SmStrategyContent,
   type SmStrategyDto,
+  ERROR_CODES,
+  SM_DEFAULT_VOICES,
+  type SmRenderDto,
   type SmTemplate,
+  type SmVoiceDto,
+  type SmVoicePreviewRequest,
+  type SmVoiceSettings,
   type startSmCampaignRequestSchema,
 } from '@ai-preneur/shared';
 import type { z } from 'zod';
 
-import { conflict, notFound } from '../../../core/errors.js';
+import { listEdgeVoices, previewVoice } from '@ai-preneur/video';
+
+import type { VideoConfig } from '../../../config/env.js';
+import { AppError, conflict, notFound } from '../../../core/errors.js';
+import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
 import type { Logger } from '../../../core/logger.js';
 import type { AuthContext } from '../../iam/index.js';
 import {
@@ -32,6 +43,8 @@ import { toActiveJobDto, toMandateDto } from '../pm.mappers.js';
 import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
+import { sampleRecipe, VOICE_PREVIEW_TEXT } from './sm-samples.js';
+import type { RenderWorker } from './sm.render-worker.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
 import {
   campaignHolderRef,
@@ -57,10 +70,47 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
     accountUsername: campaign.accountUsername,
     language: campaign.language as SmLanguage,
     startDate: campaign.startDate,
+    voice: campaignVoice(campaign).voice,
+    voiceRate: campaign.voiceRate,
+    voicePitch: campaign.voicePitch,
     createdAt: campaign.createdAt.toISOString(),
     completedAt: iso(campaign.completedAt),
   };
 }
+
+/** The campaign's narration voice (the language's default until one is chosen). */
+function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
+  return {
+    voice: campaign.voice ?? SM_DEFAULT_VOICES[campaign.language] ?? 'id-ID-ArdiNeural',
+    rate: campaign.voiceRate,
+    pitch: campaign.voicePitch,
+  };
+}
+
+function toRenderDto(render: PmSmRenderRow, queue: { id: string }[]): SmRenderDto {
+  const position = queue.findIndex((entry) => entry.id === render.id);
+  return {
+    id: render.id,
+    kind: render.kind,
+    template: render.template as SmTemplate,
+    status: render.status,
+    progress: render.progress,
+    queuePosition: position >= 0 ? position : null,
+    durationSec: render.durationSec,
+    sizeBytes: render.sizeBytes,
+    errorMessage: render.errorMessage,
+    createdAt: render.createdAt.toISOString(),
+    finishedAt: iso(render.finishedAt),
+  };
+}
+
+/** Latest sample per template. */
+function latestSamples(rows: PmSmRenderRow[]): PmSmRenderRow[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => (seen.has(row.template) ? false : (seen.add(row.template), true)));
+}
+
+const VOICE_CACHE_MS = 24 * 3_600_000;
 
 function toStrategyDto(doc: PmDocumentRow): SmStrategyDto {
   return {
@@ -183,8 +233,12 @@ export function createSmService(deps: {
   logger: Logger;
   social: SocialMediaLookup;
   worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
+  media: MediaStorage;
+  video: VideoConfig;
+  renders: Pick<RenderWorker, 'wake'> | null;
 }) {
-  const { db, logger, social, worker } = deps;
+  const { db, logger, social, worker, media, video, renders } = deps;
+  let voiceCache: { at: number; items: SmVoiceDto[] } | null = null;
   const sm = createSmRepository(db);
   const pm = createPmRepository(db);
 
@@ -236,12 +290,15 @@ export function createSmService(deps: {
     const row = await requireMandate(projectId);
     const campaigns = await sm.campaignsOf([row.mandate.id]);
     const campaign = campaignOf(campaigns, row.mandate.id);
-    const [documents, contents, active, last, tasks] = await Promise.all([
+    const live = campaign && campaign.status !== 'cancelled' ? campaign : null;
+    const [documents, contents, active, last, tasks, samples, queue] = await Promise.all([
       pm.listDocuments(projectId),
       campaign && campaign.status !== 'cancelled' ? sm.listContents(campaign.id) : [],
       pm.activeJobs(),
       pm.lastJob(projectId, 'sm_strategy'),
       pm.listTasks(projectId),
+      live ? sm.listSamples(live.id) : [],
+      sm.queuedRenders(),
     ]);
     const activeJob = active.find(
       (job) => job.projectId === projectId && job.kind === 'sm_strategy',
@@ -258,6 +315,7 @@ export function createSmService(deps: {
           : [],
       contents: contents.map(toContentDto),
       activeJob: toActiveJobDto(activeJob),
+      samples: latestSamples(samples).map((render) => toRenderDto(render, queue)),
       prerequisites: mandatePrerequisites(tasks, row.mandate.id).map((task) => ({
         ref: task.ref,
         title: task.title,
@@ -511,6 +569,116 @@ export function createSmService(deps: {
       });
       logger.info('Social campaign strategy edited', { projectId, userId: auth.user.id });
       return detail(projectId);
+    },
+
+    // ---- Voice & template samples -------------------------------------------------
+
+    /** Edge TTS voices for Indonesian and English (plus multilingual), cached a day. */
+    async voices(): Promise<SmVoiceDto[]> {
+      if (voiceCache && Date.now() - voiceCache.at < VOICE_CACHE_MS) return voiceCache.items;
+      try {
+        const items = (await listEdgeVoices())
+          .filter(
+            (voice) =>
+              voice.locale.startsWith('id-') ||
+              voice.locale.startsWith('en-') ||
+              voice.multilingual,
+          )
+          .toSorted(
+            (a, b) => a.locale.localeCompare(b.locale) || a.shortName.localeCompare(b.shortName),
+          );
+        voiceCache = { at: Date.now(), items };
+        return items;
+      } catch (error) {
+        throw new AppError({
+          statusCode: 503,
+          code: ERROR_CODES.SERVICE_UNAVAILABLE,
+          message: `Daftar suara Edge TTS tidak bisa diambil: ${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
+    },
+
+    /** "Coba dengar": a short MP3 in the chosen voice. */
+    async previewVoice(input: SmVoicePreviewRequest): Promise<Buffer> {
+      if (video.tts === 'silent')
+        throw conflict('Suara narasi dimatikan di server (VIDEO_TTS_PROVIDER=silent).');
+      try {
+        return await previewVoice(VOICE_PREVIEW_TEXT[input.language], input);
+      } catch (error) {
+        throw new AppError({
+          statusCode: 503,
+          code: ERROR_CODES.SERVICE_UNAVAILABLE,
+          message: `Suara tidak bisa dibuat: ${error instanceof Error ? error.message : String(error)}. Periksa kode suaranya.`,
+        });
+      }
+    },
+
+    async setVoice(
+      auth: AuthContext,
+      projectId: string,
+      settings: SmVoiceSettings,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row) => {
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        await createSmRepository(tx).updateCampaign(campaign.id, {
+          voice: settings.voice,
+          voiceRate: settings.rate,
+          voicePitch: settings.pitch,
+        });
+      });
+      logger.info('Social campaign voice set', {
+        projectId,
+        voice: settings.voice,
+        userId: auth.user.id,
+      });
+      return detail(projectId);
+    },
+
+    /** Renders a fixed sample in a template with the campaign's voice (replaces the old one). */
+    async requestSample(
+      auth: AuthContext,
+      projectId: string,
+      template: SmTemplate,
+    ): Promise<SmMandateDetailResponse> {
+      if (!video.renderEnabled)
+        throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+      const removed: string[] = [];
+      await withMandate(projectId, async (tx, row) => {
+        const txSm = createSmRepository(tx);
+        const campaign = await txSm.openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        const previous = (await txSm.listSamples(campaign.id)).filter(
+          (render) => render.template === template,
+        );
+        if (previous.some((render) => render.status === 'queued' || render.status === 'running'))
+          throw conflict('Contoh video gaya ini masih diproses.');
+        for (const render of previous) {
+          await txSm.deleteRender(render.id);
+          removed.push(`${campaignMediaPrefix(campaign.id)}/${render.id}`);
+        }
+        await txSm.insertRender({
+          campaignId: campaign.id,
+          kind: 'sample',
+          template,
+          recipe: sampleRecipe(template, campaign.language as SmLanguage),
+          voice: campaignVoice(campaign),
+          requestedById: auth.user.id,
+        });
+      });
+      for (const prefix of removed) await media.remove(prefix);
+      renders?.wake();
+      return detail(projectId);
+    },
+
+    /** Absolute path of a rendered file, for streaming to the browser. */
+    async renderFile(renderId: string, file: 'video' | 'thumbnail'): Promise<string> {
+      const render = await sm.findRender(renderId);
+      const key = file === 'video' ? render?.videoKey : render?.thumbnailKey;
+      if (!render || !key) throw notFound('Video tidak ditemukan.');
+      return media.path(key);
     },
 
     async retryStrategy(auth: AuthContext, projectId: string): Promise<SmMandateDetailResponse> {
