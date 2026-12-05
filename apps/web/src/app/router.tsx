@@ -20,6 +20,7 @@ import { PmProjectDetailPage } from '../pages/pm-hq/PmProjectDetailPage';
 import { PmProjectListPage } from '../pages/pm-hq/PmProjectListPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RolesPage } from '../pages/roles/RolesPage';
+import { StoragePage } from '../pages/system/StoragePage';
 import { AudienceInsightPage } from '../pages/social/analysis/AudienceInsightPage';
 import { DataCollectionDetailPage } from '../pages/social/analysis/DataCollectionDetailPage';
 import { DataCollectionListPage } from '../pages/social/analysis/DataCollectionListPage';
@@ -222,6 +223,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.ROLES_VIEW}>
             <RolesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'system/storage',
+        element: (
+          <RequirePermission permission={PERMISSIONS.SYSTEM_STORAGE_MANAGE}>
+            <StoragePage />
           </RequirePermission>
         ),
       },

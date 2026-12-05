@@ -123,8 +123,7 @@ start di `server.ts` bersama PM HQ worker):
    `SocialMediaLookup.publishInstagramReel` (Instagram publisher yang sama dengan Publisher AIgent, dari
    berkas lokal; langkah kontainer → publish dicatat untuk pemulihan setelah crash, tidak pernah dobel).
    Gagal yang bisa dicoba lagi: 3 percobaan (5 / 15 menit), lalu `failed`. Server mati > 6 jam melewati
-   jadwal → `postponed`. Setelah tayang berkas video dihapus (retensi default; pilihan 0/7/30 hari/tidak
-   pernah menyusul di Sistem → Penyimpanan Aset).
+   jadwal → `postponed`. Setelah tayang berkas video dihapus sesuai masa simpan di Sistem → Penyimpanan Aset (default langsung).
 4. **Evaluasi mingguan** (job `sm_evaluation`, sehari setelah tiap minggu campaign berakhir): angka tiap
    konten tayang (views, reach, like, komentar, share, simpan) dibaca langsung dari Instagram → dokumen
    `sm_evaluation` (ringkasan, pelajaran, rekomendasi untuk naskah berikutnya, status ukuran sukses).
@@ -134,7 +133,20 @@ start di `server.ts` bersama PM HQ worker):
 
 Hari pertama campaign tidak bisa digeser lagi setelah produksi dimulai (jadwal ulang per konten).
 
-Berikutnya: Sistem → Penyimpanan Aset (retensi), demografi penonton di evaluasi. Fase 2B: Admin Sosmed.
+### Sistem → Penyimpanan Aset
+
+Menu Sistem → Penyimpanan Aset (`/system/storage`, izin `system.storage.manage`, otomatis dimiliki role
+sistem/Super Admin). API `/api/system/storage` (`social/sm.storage.ts`, `sm.storage.routes.ts`):
+
+- Ringkasan: total ukuran video campaign, sisa disk server (statfs folder `MEDIA_DIR`, peringatan ≥ 85%),
+  video yang sudah lewat masa simpan, dan pemakaian per campaign (belum tayang / sudah tayang / contoh gaya).
+- Masa simpan (`pm_media_settings.retention_days`): 0 = langsung setelah tayang (default), 7, 30 hari, atau
+  tidak pernah. Campaign runner menerapkannya tiap jam (dan langsung saat diubah): video tayang yang lewat
+  masa simpan dihapus, begitu juga semua berkas campaign yang selesai (dihitung dari tanggal selesai).
+  Video yang belum tayang tidak pernah dihapus otomatis.
+- Hapus berkas manual hanya untuk campaign yang selesai/dibatalkan atau berkas tanpa campaign.
+
+Berikutnya: demografi penonton di evaluasi. Fase 2B: Admin Sosmed.
 
 Project dari Bank Idea: semua prompt AI PM HQ (charter, delegasi, task, laporan, strategi Manager) menerima
 `<bank_idea>` — isi ide + hasil riset Bank Idea terakhir (kesimpulan, target market, kompetitor, alasan per

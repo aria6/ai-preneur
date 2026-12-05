@@ -485,3 +485,17 @@ export type PmAiJobRow = typeof pmAiJobs.$inferSelect;
 export type PmSmCampaignRow = typeof pmSmCampaigns.$inferSelect;
 export type PmSmContentRow = typeof pmSmContents.$inferSelect;
 export type PmSmRenderRow = typeof pmSmRenders.$inferSelect;
+
+// ---- Media storage (Sistem → Penyimpanan Aset) ----------------------------------------
+
+/**
+ * Single row (id = 1): how long rendered campaign videos are kept after they were posted.
+ * `retentionDays` null = keep forever; 0 = delete right after posting.
+ */
+export const pmMediaSettings = pgTable('pm_media_settings', {
+  id: integer().primaryKey().default(1),
+  retentionDays: integer().default(0),
+  updatedById: uuid(),
+  updatedAt: updatedAt(),
+});
+export type PmMediaSettingsRow = typeof pmMediaSettings.$inferSelect;

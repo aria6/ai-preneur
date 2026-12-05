@@ -5,10 +5,12 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   lte,
   ne,
   pmDecisions,
   pmMandates,
+  pmMediaSettings,
   pmProjects,
   pmSmCampaigns,
   pmSmContents,
@@ -210,6 +212,82 @@ export function createSmRepository(db: DatabaseExecutor) {
         )
         .groupBy(pmDecisions.projectId);
       return new Map(rows.map((row) => [row.projectId, row.count]));
+    },
+
+    // ---- Media storage ---------------------------------------------------------------
+
+    async mediaSettings(): Promise<{ retentionDays: number | null }> {
+      const [row] = await db.select().from(pmMediaSettings).where(eq(pmMediaSettings.id, 1));
+      return { retentionDays: row ? row.retentionDays : 0 };
+    },
+
+    async setMediaSettings(retentionDays: number | null, userId: string): Promise<void> {
+      await db
+        .insert(pmMediaSettings)
+        .values({ id: 1, retentionDays, updatedById: userId })
+        .onConflictDoUpdate({
+          target: pmMediaSettings.id,
+          set: { retentionDays, updatedById: userId, updatedAt: new Date() },
+        });
+    },
+
+    /** Posted contents whose video is still stored, posted at or before `before`. */
+    async postedWithMedia(before: Date): Promise<PmSmContentRow[]> {
+      return db
+        .select()
+        .from(pmSmContents)
+        .where(
+          and(
+            eq(pmSmContents.status, 'published'),
+            isNull(pmSmContents.mediaDeletedAt),
+            lte(pmSmContents.publishedAt, before),
+          ),
+        );
+    },
+
+    /** Completed campaigns (finished at or before `before`) that still have files. */
+    async completedCampaignsWithMedia(before: Date): Promise<string[]> {
+      const rows = await db
+        .selectDistinct({ id: pmSmCampaigns.id })
+        .from(pmSmCampaigns)
+        .innerJoin(pmSmRenders, eq(pmSmRenders.campaignId, pmSmCampaigns.id))
+        .where(
+          and(
+            eq(pmSmCampaigns.status, 'completed'),
+            lte(pmSmCampaigns.completedAt, before),
+            isNotNull(pmSmRenders.videoKey),
+          ),
+        );
+      return rows.map((row) => row.id);
+    },
+
+    /** Campaigns with their project title (storage overview). */
+    async campaignsWithProject(
+      ids: string[],
+    ): Promise<{ campaign: PmSmCampaignRow; projectTitle: string }[]> {
+      if (ids.length === 0) return [];
+      return db
+        .select({ campaign: pmSmCampaigns, projectTitle: pmProjects.title })
+        .from(pmSmCampaigns)
+        .innerJoin(pmProjects, eq(pmProjects.id, pmSmCampaigns.projectId))
+        .where(inArray(pmSmCampaigns.id, ids));
+    },
+
+    /** Forget the files of a campaign (after they were removed from storage). */
+    async clearCampaignMedia(campaignId: string): Promise<void> {
+      await db
+        .update(pmSmRenders)
+        .set({ videoKey: null, thumbnailKey: null })
+        .where(eq(pmSmRenders.campaignId, campaignId));
+      await db
+        .update(pmSmContents)
+        .set({ mediaDeletedAt: new Date() })
+        .where(and(eq(pmSmContents.campaignId, campaignId), isNull(pmSmContents.mediaDeletedAt)));
+    },
+
+    async contentsByIds(ids: string[]): Promise<PmSmContentRow[]> {
+      if (ids.length === 0) return [];
+      return db.select().from(pmSmContents).where(inArray(pmSmContents.id, ids));
     },
 
     /** Content renders that still have files. */

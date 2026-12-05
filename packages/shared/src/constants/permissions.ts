@@ -25,6 +25,7 @@ export const PERMISSIONS = {
   BANK_IDEA_RESEARCH: 'bank_idea.research',
   PM_HQ_VIEW: 'pm_hq.view',
   PM_HQ_MANAGE: 'pm_hq.manage',
+  SYSTEM_STORAGE_MANAGE: 'system.storage.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -150,6 +151,13 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     label: 'Kelola Project Manager HQ',
     description:
       'Membuat project, menyetujui/merevisi charter, rencana delegasi, hasil task, dan laporan akhir (menjalankan AI dengan kuota Claude di server).',
+  },
+  {
+    key: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
+    category: 'Sistem',
+    label: 'Kelola penyimpanan aset',
+    description:
+      'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, dan menghapus berkas lama.',
   },
 ];
 

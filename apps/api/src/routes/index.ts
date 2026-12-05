@@ -5,7 +5,10 @@ import { createRateLimiter } from '../middlewares/rate-limit.js';
 import { createBankIdeaModuleRouter } from '../modules/bank-idea/index.js';
 import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
-import { createPmModuleRouter } from '../modules/project-manager/index.js';
+import {
+  createPmModuleRouter,
+  createStorageModuleRouter,
+} from '../modules/project-manager/index.js';
 import { createSocialMediaLookup, createSocialMediaRouter } from '../modules/social-media/index.js';
 
 /**
@@ -82,6 +85,15 @@ export function createApiRouter(deps: AppDependencies): Router {
         logger: deps.logger,
         credentialsKey: deps.config.social.credentialsKey,
       }),
+    }),
+  );
+
+  router.use(
+    '/system/storage',
+    createStorageModuleRouter({
+      db: deps.database.db,
+      logger: deps.logger,
+      mediaDir: deps.config.pmHq.video.mediaDir,
     }),
   );
 

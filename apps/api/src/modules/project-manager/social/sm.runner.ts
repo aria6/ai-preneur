@@ -7,13 +7,14 @@ import {
 } from '@ai-preneur/shared';
 
 import type { Logger } from '../../../core/logger.js';
-import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
+import type { MediaStorage } from '../../../core/media-storage.js';
 import { PublishError, type SocialMediaLookup } from '../../social-media/index.js';
 import { createPmRepository } from '../pm.repository.js';
 import { queueJob } from '../pm.workflow.js';
 import { campaignFinished } from './sm.jobs.js';
 import { raiseContentIssue, remindContentReview } from './sm.content.js';
 import { createSmRepository } from './sm.repository.js';
+import { createMediaStorageService, removeContentMedia } from './sm.storage.js';
 
 const TICK_MS = 60_000;
 const FOREVER = new Date('9999-12-31T00:00:00Z');
@@ -26,6 +27,8 @@ const PUBLISH_TIMEOUT_MS = 20 * 60_000;
 const PUBLISH_LATE_LIMIT_MS = 6 * 3_600_000;
 /** The week's numbers are read this long after the week ends. */
 const EVALUATION_DELAY_MS = DAY_MS;
+/** Retention clean-up of stored videos. */
+const SWEEP_EVERY_MS = 60 * 60_000;
 
 export interface CampaignRunner {
   start(): void;
@@ -57,6 +60,8 @@ export function createCampaignRunner(deps: {
   let stopped = true;
   let busy = false;
   let shutdown = new AbortController();
+  let lastSweep = 0;
+  const storage = createMediaStorageService({ db, logger, media });
 
   async function jobAllowed(projectId: string, kind: 'sm_produce' | 'sm_evaluation') {
     const last = await pm.lastJob(projectId, kind);
@@ -124,14 +129,6 @@ export function createCampaignRunner(deps: {
 
   // ---- Publishing ----
 
-  async function removeMedia(content: PmSmContentRow): Promise<void> {
-    for (const render of await sm.renderFilesOfContent(content.id)) {
-      await media.remove(`${campaignMediaPrefix(render.campaignId)}/${render.id}`);
-      await sm.updateRender(render.id, { videoKey: null, thumbnailKey: null });
-    }
-    await sm.updateContent(content.id, { mediaDeletedAt: new Date() });
-  }
-
   async function markPublished(
     content: PmSmContentRow,
     result: { externalMediaId: string; externalUrl: string | null },
@@ -146,10 +143,12 @@ export function createCampaignRunner(deps: {
     });
     await pm.resolveDecision(content.id, 'approved', null);
     logger.info('Social content published', { contentId: content.id, ref: content.ref });
-    // Retention (default): the video is removed once it is on every target platform.
-    await removeMedia(content).catch((error: unknown) =>
-      logger.warn('Removing posted video failed', { contentId: content.id, error }),
-    );
+    // Retention 0 (default): the video is removed once it is on every target platform;
+    // longer periods are applied by the hourly sweep.
+    if ((await storage.retentionDays()) === 0)
+      await removeContentMedia(db, media, content).catch((error: unknown) =>
+        logger.warn('Removing posted video failed', { contentId: content.id, error }),
+      );
   }
 
   async function publishFailed(
@@ -335,6 +334,10 @@ export function createCampaignRunner(deps: {
       const evaluated = await evaluate(now);
       if (produced || evaluated) wakeAi();
       await publish(now);
+      if (now.getTime() - lastSweep >= SWEEP_EVERY_MS) {
+        lastSweep = now.getTime();
+        await storage.sweep(now);
+      }
     } catch (error) {
       logger.error('Campaign runner tick failed', {
         message: error instanceof Error ? error.message : String(error),

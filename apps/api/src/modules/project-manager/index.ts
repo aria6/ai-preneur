@@ -29,6 +29,8 @@ import {
   type CampaignRunner,
 } from './social/sm.runner.js';
 import { createSmService } from './social/sm.service.js';
+import { createStorageRouter } from './social/sm.storage.routes.js';
+import { createMediaStorageService } from './social/sm.storage.js';
 
 /** Settings the module needs, supplied by the composition root. */
 export interface PmModuleConfig {
@@ -116,6 +118,21 @@ export function createPmHqWorker(
     slot: deps.slot,
     intervalMs: deps.config.workerIntervalMs,
   });
+}
+
+/** Sistem → Penyimpanan Aset: disk usage of campaign videos and their retention. */
+export function createStorageModuleRouter(deps: {
+  db: Database;
+  logger: Logger;
+  mediaDir: string;
+}): Router {
+  return createStorageRouter(
+    createMediaStorageService({
+      db: deps.db,
+      logger: deps.logger,
+      media: createMediaStorage(deps.mediaDir),
+    }),
+  );
 }
 
 /** Social campaign runner. Started by server.ts with the PM HQ worker. */

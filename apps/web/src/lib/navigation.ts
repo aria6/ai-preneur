@@ -11,7 +11,8 @@ export type NavIcon =
   | 'settings'
   | 'lightbulb'
   | 'briefcase'
-  | 'inbox';
+  | 'inbox'
+  | 'folder';
 
 export interface NavLinkItem {
   type: 'link';
@@ -158,6 +159,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         label: 'Role & Akses',
         icon: 'roles',
         permission: PERMISSIONS.ROLES_VIEW,
+      },
+      {
+        type: 'link',
+        to: '/system/storage',
+        label: 'Penyimpanan Aset',
+        icon: 'folder',
+        permission: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
       },
     ],
   },
