@@ -87,7 +87,7 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
 - API: `GET /voices`, `POST /voices/preview` (audio/mpeg), `PUT /projects/:id/voice`,
   `POST /projects/:id/samples {template}`, `GET /renders/:renderId/video|thumbnail` (mendukung Range).
 - Env: `VIDEO_RENDER_ENABLED`, `VIDEO_TTS_PROVIDER` (edge|silent), `VIDEO_BROWSER_EXECUTABLE`,
-  `VIDEO_RENDER_CONCURRENCY` (1–4), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git).
+  `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git).
 
 **Setup VPS** (4 CPU / 4 GB):
 
@@ -100,9 +100,41 @@ libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2` (di Ubuntu 24.04 `libasoun
 4. Edge TTS butuh akses keluar ke `speech.platform.bing.com` (wss). Uji dengan **Coba dengar**.
 5. Lisensi Remotion: gratis untuk perorangan dan perusahaan ≤3 karyawan; di atas itu perlu Company License.
 
-Berikutnya (fase 2A): produksi mingguan oleh Creator, review sebelum
-tayang (pengingat H-3, batas 30 menit), Publisher, evaluasi mingguan, laporan ke HQ, Sistem → Penyimpanan
-Aset. Fase 2B: Admin Sosmed.
+### Produksi, review, posting, evaluasi (campaign berjalan)
+
+Status konten (`pm_sm_contents.status`): `planned` → `scripting` → `rendering` → `review` → `approved` →
+`publishing` → `published`; `postponed` / `failed` menunggu keputusan owner; `cancelled`. Aturan waktu di
+`packages/shared/src/schemas/pm-social.ts` (`SM_PRODUCTION_LEAD_DAYS` 8, `SM_REVIEW_REMINDER_DAYS` 3,
+`SM_REVIEW_DEADLINE_MINUTES` 30). Semua dijalankan **campaign runner** (`social/sm.runner.ts`, tiap menit,
+start di `server.ts` bersama PM HQ worker):
+
+1. **Produksi bergulir**: konten yang jadwalnya ≤ 8 hari lagi → `scripting`, lalu job `sm_produce`
+   (Creator, tanpa web search, maks 7 konten per job) menulis resep video (hook, poin, CTA dengan teks
+   layar + narasi, caption, hashtag) memakai strategi yang disetujui + rekomendasi evaluasi terakhir. Resep
+   → render `kind=content`. Render konten hanya di jam sepi (`VIDEO_RENDER_HOURS`, default 0–6 WIB) kecuali
+   tayang < 48 jam; contoh template selalu langsung. Job gagal dicoba ulang otomatis setelah 1 jam.
+2. **Review**: video jadi → `review` + keputusan `sm_content_review` di Inbox (tautan
+   `/social/manager/:projectId?konten=<id>`). Owner bisa Setujui (boleh ubah caption/hashtag tanpa render
+   ulang), Ubah naskah (render ulang → review lagi), Minta revisi (Creator menulis ulang dengan catatan),
+   Jadwal ulang, Batalkan. H-3 keputusan diberi judul "Segera tinjau". Belum disetujui 30 menit sebelum
+   jadwal → `postponed` + keputusan `sm_content_issue` (tidak pernah diunggah); Jadwal ulang
+   mengembalikannya ke review. Render gagal → `failed` (tombol "Buat video lagi").
+3. **Posting**: konten `approved` diunggah pada jamnya ke akun campaign lewat
+   `SocialMediaLookup.publishInstagramReel` (Instagram publisher yang sama dengan Publisher AIgent, dari
+   berkas lokal; langkah kontainer → publish dicatat untuk pemulihan setelah crash, tidak pernah dobel).
+   Gagal yang bisa dicoba lagi: 3 percobaan (5 / 15 menit), lalu `failed`. Server mati > 6 jam melewati
+   jadwal → `postponed`. Setelah tayang berkas video dihapus (retensi default; pilihan 0/7/30 hari/tidak
+   pernah menyusul di Sistem → Penyimpanan Aset).
+4. **Evaluasi mingguan** (job `sm_evaluation`, sehari setelah tiap minggu campaign berakhir): angka tiap
+   konten tayang (views, reach, like, komentar, share, simpan) dibaca langsung dari Instagram → dokumen
+   `sm_evaluation` (ringkasan, pelajaran, rekomendasi untuk naskah berikutnya, status ukuran sukses).
+5. **Laporan ke HQ**: saat semua konten tayang/dibatalkan (sehari setelah tayang terakhir), evaluasi
+   terakhir ditandai `final`: hasilnya ditulis sebagai hasil task departemen (status `done`), mandat
+   `completed`, campaign `completed`, akun dilepas, dan task HQ yang menunggu task departemen ikut berjalan.
+
+Hari pertama campaign tidak bisa digeser lagi setelah produksi dimulai (jadwal ulang per konten).
+
+Berikutnya: Sistem → Penyimpanan Aset (retensi), demografi penonton di evaluasi. Fase 2B: Admin Sosmed.
 
 Project dari Bank Idea: semua prompt AI PM HQ (charter, delegasi, task, laporan, strategi Manager) menerima
 `<bank_idea>` — isi ide + hasil riset Bank Idea terakhir (kesimpulan, target market, kompetitor, alasan per

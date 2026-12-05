@@ -46,6 +46,7 @@ export const pmDocumentKind = pgEnum('pm_document_kind', [
   'delegation',
   'report',
   'sm_strategy',
+  'sm_evaluation',
 ]);
 export const pmDocumentStatus = pgEnum('pm_document_status', ['pending', 'approved', 'superseded']);
 export const pmDocumentSource = pgEnum('pm_document_source', ['ai', 'edited']);
@@ -81,6 +82,10 @@ export const pmDecisionKind = pgEnum('pm_decision_kind', [
   'task_review',
   'report_review',
   'sm_strategy_review',
+  /** A content video is ready: approve before it is posted. */
+  'sm_content_review',
+  /** A content piece needs the owner: postponed (not approved in time) or failed. */
+  'sm_content_issue',
 ]);
 export const pmDecisionStatus = pgEnum('pm_decision_status', ['open', 'resolved']);
 export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
@@ -95,6 +100,10 @@ export const pmJobKind = pgEnum('pm_job_kind', [
   'report',
   'sync',
   'sm_strategy',
+  /** Creator: video recipes (script, caption) for the coming week's contents. */
+  'sm_produce',
+  /** Weekly evaluation (and the final department report). */
+  'sm_evaluation',
 ]);
 export const pmJobStatus = pgEnum('pm_job_status', [
   'queued',
@@ -308,7 +317,21 @@ export const pmSmCampaignStatus = pgEnum('pm_sm_campaign_status', [
   'completed',
   'cancelled',
 ]);
-export const pmSmContentStatus = pgEnum('pm_sm_content_status', ['planned', 'cancelled']);
+export const pmSmContentStatus = pgEnum('pm_sm_content_status', [
+  'planned',
+  /** Waiting for / in the Creator AI job. */
+  'scripting',
+  'rendering',
+  /** Video ready, waiting for the owner. */
+  'review',
+  'approved',
+  'publishing',
+  'published',
+  /** Not approved 30 minutes before its time: never posted, the owner decides. */
+  'postponed',
+  'failed',
+  'cancelled',
+]);
 
 /**
  * A social media mandate carried out as a campaign. `accountId` is the Instagram account
@@ -338,6 +361,8 @@ export const pmSmCampaigns = pgTable(
     /** Speaking rate change in percent and pitch change in Hz. */
     voiceRate: integer().notNull().default(0),
     voicePitch: integer().notNull().default(0),
+    /** Last campaign week whose evaluation was written (0 = none yet). */
+    evaluatedWeek: integer().notNull().default(0),
     createdById: uuid(),
     completedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
@@ -373,12 +398,36 @@ export const pmSmContents = pgTable(
     /** The owner changed the topic text: it wins over `brief` for the Creator. */
     ownerEdited: boolean().notNull().default(false),
     status: pmSmContentStatus().notNull().default('planned'),
+    /** The Creator's video recipe (SmVideoRecipe); edited by the owner during review. */
+    recipe: jsonb(),
+    /** "Minta revisi" note for the next Creator run. */
+    revisionNote: varchar({ length: 2000 }),
+    /** The latest content render. */
+    renderId: uuid(),
+    reviewOpenedAt: timestamp({ withTimezone: true }),
+    remindedAt: timestamp({ withTimezone: true }),
+    approvedAt: timestamp({ withTimezone: true }),
+    approvedById: uuid(),
+    /** Why it was postponed / failed, shown to the owner. */
+    errorMessage: varchar({ length: 1000 }),
+    // Publishing (same crash-safe steps as the Publisher: container → publish request).
+    publishAttempts: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }),
+    containerId: varchar({ length: 128 }),
+    publishStartedAt: timestamp({ withTimezone: true }),
+    publishRequestedAt: timestamp({ withTimezone: true }),
+    externalMediaId: varchar({ length: 128 }),
+    externalUrl: varchar({ length: 500 }),
+    publishedAt: timestamp({ withTimezone: true }),
+    /** Video files removed from media storage (retention). */
+    mediaDeletedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     uniqueIndex('pm_sm_contents_campaign_ref').on(t.campaignId, t.ref),
     index('pm_sm_contents_scheduled_idx').on(t.scheduledAt),
+    index('pm_sm_contents_status_scheduled_idx').on(t.status, t.scheduledAt),
   ],
 );
 

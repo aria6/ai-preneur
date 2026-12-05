@@ -3,6 +3,10 @@ import {
   attachSmAccountRequestSchema,
   PERMISSIONS,
   pmReviseRequestSchema,
+  smApproveContentRequestSchema,
+  smEditRecipeRequestSchema,
+  smRescheduleContentRequestSchema,
+  smReviseContentRequestSchema,
   smSampleRequestSchema,
   smStrategyContentSchema,
   smVoicePreviewRequestSchema,
@@ -23,6 +27,7 @@ import { requireAuthContext, requirePermission } from '../../iam/index.js';
 import type { SmService } from './sm.service.js';
 
 const params = z.object({ projectId: uuidSchema });
+const contentParams = z.object({ projectId: uuidSchema, contentId: uuidSchema });
 const renderParams = z.object({ renderId: uuidSchema, file: z.enum(['video', 'thumbnail']) });
 
 const canView = requirePermission(PERMISSIONS.PM_HQ_VIEW);
@@ -48,6 +53,8 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * PUT  /projects/:projectId/voice                { voice, rate, pitch } narration of the campaign
  * POST /projects/:projectId/samples              { template } render a sample video (replaces the old one)
  * GET  /renders/:renderId/video|thumbnail        rendered files (Range supported)
+ * POST /projects/:projectId/contents/:contentId/approve|revise|reschedule|cancel, PUT …/recipe
+ *                                                content review by the owner
  * POST /projects/:projectId/cancel               stop the campaign, release the account
  */
 export function createSmRouter(deps: { service: SmService }): Router {
@@ -75,6 +82,48 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const path = await service.renderFile(renderId, file);
     // sendFile answers Range requests, so the video can be seeked.
     res.sendFile(path, { headers: { 'Cache-Control': 'private, max-age=3600' } });
+  });
+
+  const contentUrl = '/projects/:projectId/contents/:contentId';
+
+  router.post(`${contentUrl}/approve`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    const edits = parseInput(smApproveContentRequestSchema, req.body ?? {});
+    await detail(res, service.approveContent(requireAuthContext(req), projectId, contentId, edits));
+  });
+
+  router.put(`${contentUrl}/recipe`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    const { recipe } = parseInput(smEditRecipeRequestSchema, req.body);
+    await detail(
+      res,
+      service.editContentRecipe(requireAuthContext(req), projectId, contentId, recipe),
+    );
+  });
+
+  router.post(`${contentUrl}/revise`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    const { note } = parseInput(smReviseContentRequestSchema, req.body);
+    await detail(res, service.reviseContent(requireAuthContext(req), projectId, contentId, note));
+  });
+
+  router.post(`${contentUrl}/reschedule`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    const { scheduledAt } = parseInput(smRescheduleContentRequestSchema, req.body);
+    await detail(
+      res,
+      service.rescheduleContent(
+        requireAuthContext(req),
+        projectId,
+        contentId,
+        new Date(scheduledAt),
+      ),
+    );
+  });
+
+  router.post(`${contentUrl}/cancel`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    await detail(res, service.cancelContent(requireAuthContext(req), projectId, contentId));
   });
 
   router.put('/projects/:projectId/voice', canManage, async (req, res) => {

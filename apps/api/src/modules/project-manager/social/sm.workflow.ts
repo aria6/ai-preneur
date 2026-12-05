@@ -29,7 +29,7 @@ export const campaignHolderRef = (campaignId: string) => `pm-campaign:${campaign
 /**
  * Cancels the project's open campaign (project cancelled, or the owner stops the
  * campaign): its account is released, its review closed, planned content dropped.
- * Returns the running strategy job, if any, so the caller can stop it.
+ * Returns the running campaign job, if any, so the caller can stop it.
  */
 export async function cancelOpenCampaign(
   tx: DatabaseExecutor,
@@ -42,9 +42,15 @@ export async function cancelOpenCampaign(
   const campaign = await sm.openCampaignOfProject(projectId);
   if (!campaign || campaign.status === 'completed') return { runningJobId: null, cancelled: false };
 
-  const running = await pm.cancelJobsOfKind(projectId, 'sm_strategy');
+  let running: { id: string } | undefined;
+  for (const kind of ['sm_strategy', 'sm_produce', 'sm_evaluation'] as const)
+    running = (await pm.cancelJobsOfKind(projectId, kind)) ?? running;
 
-  await pm.resolveProjectDecisions(projectId, ['sm_strategy_review'], userId);
+  await pm.resolveProjectDecisions(
+    projectId,
+    ['sm_strategy_review', 'sm_content_review', 'sm_content_issue'],
+    userId,
+  );
   await pm.supersedePending(projectId, 'sm_strategy');
   await sm.cancelContents(campaign.id);
   // A running render notices this and stops; its files are removed by the render worker.

@@ -76,6 +76,12 @@ const envSchema = z.object({
   VIDEO_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   /** Where rendered videos/thumbnails are stored (default: <repo>/storage/media). */
   MEDIA_DIR: z.string().trim().optional(),
+  /** Hours (WIB, "HH-HH") when content videos are rendered; empty = any time. */
+  VIDEO_RENDER_HOURS: z
+    .string()
+    .trim()
+    .regex(/^(\d{1,2})-(\d{1,2})$|^$/, 'VIDEO_RENDER_HOURS harus berformat HH-HH, mis. 0-6')
+    .default('0-6'),
 });
 
 export interface AuthConfig {
@@ -110,7 +116,17 @@ export interface PmHqConfig {
   video: VideoConfig;
 }
 
+function parseHours(value: string): { start: number; end: number } | null {
+  const match = /^(\d{1,2})-(\d{1,2})$/.exec(value);
+  if (!match) return null;
+  const start = Number(match[1]) % 24;
+  const end = Number(match[2]) % 24;
+  return start === end ? null : { start, end };
+}
+
 export interface VideoConfig {
+  /** Off-peak hours (WIB) for content renders; null = any time. Samples always run. */
+  renderHours: { start: number; end: number } | null;
   renderEnabled: boolean;
   tts: 'edge' | 'silent';
   browserExecutable: string | null;
@@ -217,6 +233,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
         tts: env.VIDEO_TTS_PROVIDER,
         browserExecutable: env.VIDEO_BROWSER_EXECUTABLE || null,
         concurrency: env.VIDEO_RENDER_CONCURRENCY,
+        renderHours: parseHours(env.VIDEO_RENDER_HOURS),
         mediaDir: resolve(
           env.MEDIA_DIR || resolve(import.meta.dirname, '../../../../storage/media'),
         ),

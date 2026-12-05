@@ -458,6 +458,8 @@ export const PM_DECISION_KINDS = [
   'task_review',
   'report_review',
   'sm_strategy_review',
+  'sm_content_review',
+  'sm_content_issue',
 ] as const;
 export type PmDecisionKind = (typeof PM_DECISION_KINDS)[number];
 export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
@@ -466,6 +468,8 @@ export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
   task_review: 'Review hasil tugas',
   report_review: 'Review laporan akhir',
   sm_strategy_review: 'Review strategi & kalender campaign',
+  sm_content_review: 'Tinjau video konten',
+  sm_content_issue: 'Konten perlu keputusan',
 };
 export const PM_DECISION_RESOLUTIONS = ['approved', 'revised', 'cancelled'] as const;
 export type PmDecisionResolution = (typeof PM_DECISION_RESOLUTIONS)[number];
@@ -485,6 +489,8 @@ export const PM_JOB_KINDS = [
   'report',
   'sync',
   'sm_strategy',
+  'sm_produce',
+  'sm_evaluation',
 ] as const;
 export type PmJobKind = (typeof PM_JOB_KINDS)[number];
 export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
@@ -494,6 +500,8 @@ export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   report: 'Menyusun laporan akhir',
   sync: 'Menyesuaikan instruksi AI dengan perubahan anda',
   sm_strategy: 'Riset & menyusun strategi campaign',
+  sm_produce: 'Menulis naskah video minggu ini',
+  sm_evaluation: 'Mengevaluasi hasil minggu ini',
 };
 export const PM_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type PmJobStatus = (typeof PM_JOB_STATUSES)[number];

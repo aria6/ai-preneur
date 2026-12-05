@@ -11,6 +11,7 @@ import {
   pmSmCampaigns,
   pmSmRenders,
   type Database,
+  type DatabaseExecutor,
   type PmSmRenderRow,
 } from '@ai-preneur/database';
 import type { SmVideoRecipe, SmVoiceSettings } from '@ai-preneur/shared';
@@ -19,12 +20,15 @@ import { RENDER_CLI_PATH, type RenderJob, type RenderResult } from '@ai-preneur/
 import type { VideoConfig } from '../../../config/env.js';
 import type { Logger } from '../../../core/logger.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
+import { openContentReview, raiseContentIssue } from './sm.content.js';
 import { createSmRepository } from './sm.repository.js';
 
 const POLL_MS = 5_000;
 const RENDER_TIMEOUT_MS = 25 * 60_000;
 /** The render keeps the server usable: lowest CPU priority. */
 const NICE = '19';
+/** Content due this soon renders even outside the off-peak hours. */
+const URGENT_WITHIN_MS = 48 * 3_600_000;
 
 export interface RenderWorker {
   start(): void;
@@ -80,6 +84,35 @@ export function createRenderWorker(deps: {
           rows.map((row) => row.id),
         ),
       );
+  }
+
+  /** A content video finished (or failed): the owner reviews it, or decides. */
+  async function contentRendered(
+    tx: DatabaseExecutor,
+    render: PmSmRenderRow,
+    failure: string | null,
+  ): Promise<void> {
+    if (render.kind !== 'content' || !render.contentId) return;
+    const txSm = createSmRepository(tx);
+    const content = await txSm.findContentForUpdate(render.contentId);
+    if (!content || content.renderId !== render.id || content.status !== 'rendering') return;
+    const campaign = await txSm.findCampaign(content.campaignId);
+    if (!campaign || campaign.status !== 'running') return;
+    if (failure)
+      await raiseContentIssue(tx, campaign, content, 'failed', `Video gagal dibuat: ${failure}`);
+    else await openContentReview(tx, campaign, content);
+  }
+
+  /** Outside the off-peak hours only content due within 48 h is rendered. */
+  function contentDueBefore(now = new Date()): Date | null {
+    const hours = config.renderHours;
+    if (!hours) return null;
+    const hour = (now.getUTCHours() + 7) % 24;
+    const inWindow =
+      hours.start < hours.end
+        ? hour >= hours.start && hour < hours.end
+        : hour >= hours.start || hour < hours.end;
+    return inWindow ? null : new Date(now.getTime() + URGENT_WITHIN_MS);
   }
 
   async function campaignLabel(render: PmSmRenderRow): Promise<string> {
@@ -168,14 +201,18 @@ export function createRenderWorker(deps: {
       const thumbnailKey = join(prefix, 'thumbnail.jpg');
       const sizeBytes = await media.put(videoKey, result.videoFile);
       await media.put(thumbnailKey, result.thumbnailFile);
-      await repo.updateRender(render.id, {
-        status: 'succeeded',
-        progress: 100,
-        videoKey,
-        thumbnailKey,
-        sizeBytes,
-        durationSec: Math.round(result.durationSec),
-        finishedAt: new Date(),
+      await db.transaction(async (tx) => {
+        const txSm = createSmRepository(tx);
+        await txSm.updateRender(render.id, {
+          status: 'succeeded',
+          progress: 100,
+          videoKey,
+          thumbnailKey,
+          sizeBytes,
+          durationSec: Math.round(result.durationSec),
+          finishedAt: new Date(),
+        });
+        await contentRendered(tx, render, null);
       });
       logger.info('Video rendered', {
         renderId: render.id,
@@ -187,10 +224,13 @@ export function createRenderWorker(deps: {
       if (current?.status === 'cancelled') return;
       const message = friendlyError(error instanceof Error ? error.message : String(error));
       logger.warn('Video render failed', { renderId: render.id, message });
-      await repo.updateRender(render.id, {
-        status: 'failed',
-        errorMessage: message,
-        finishedAt: new Date(),
+      await db.transaction(async (tx) => {
+        await createSmRepository(tx).updateRender(render.id, {
+          status: 'failed',
+          errorMessage: message,
+          finishedAt: new Date(),
+        });
+        await contentRendered(tx, render, message);
       });
     } finally {
       await rm(workDir, { recursive: true, force: true });
@@ -204,7 +244,7 @@ export function createRenderWorker(deps: {
       await sweepCancelled();
       for (;;) {
         if (stopped) break;
-        const render = await repo.claimNextRender();
+        const render = await repo.claimNextRender(contentDueBefore());
         if (!render) break;
         await execute(render);
       }
@@ -229,7 +269,7 @@ export function createRenderWorker(deps: {
       if (!stopped) return;
       stopped = false;
       void repo
-        .failStaleRenders('Render terhenti karena server dimulai ulang. Silakan minta ulang.')
+        .recoverStaleRenders('Render terhenti karena server dimulai ulang. Silakan minta ulang.')
         .then((count) => {
           if (count > 0) logger.warn('Stale video renders marked failed', { count });
         })

@@ -76,6 +76,7 @@ export function createApiRouter(deps: AppDependencies): Router {
       worker: deps.pmHqWorker,
       slot: deps.aiSlot,
       renderWorker: deps.videoRenderWorker,
+      campaignRunner: deps.campaignRunner,
       social: createSocialMediaLookup({
         db: deps.database.db,
         logger: deps.logger,

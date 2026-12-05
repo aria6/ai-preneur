@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   PM_DOCUMENT_STATUSES,
+  PM_JOB_KINDS,
   PM_TASK_STATUSES,
   PM_PROJECT_STATUSES,
   pmActiveJobSchema,
@@ -9,7 +10,7 @@ import {
   pmSourceSchema,
   pmSuccessCriterionSchema,
 } from './project-manager.js';
-import { SM_TEMPLATES, smVoiceSettingsSchema } from './sm-video.js';
+import { SM_TEMPLATES, smVideoRecipeSchema, smVoiceSettingsSchema } from './sm-video.js';
 
 /**
  * Social Media Manager AIgent — the social media department of Project Manager HQ.
@@ -53,12 +54,38 @@ export const SM_ACTIVE_CAMPAIGN_STATUSES: readonly SmCampaignStatus[] = [
   'running',
 ];
 
-export const SM_CONTENT_STATUSES = ['planned', 'cancelled'] as const;
+export const SM_CONTENT_STATUSES = [
+  'planned',
+  'scripting',
+  'rendering',
+  'review',
+  'approved',
+  'publishing',
+  'published',
+  'postponed',
+  'failed',
+  'cancelled',
+] as const;
 export type SmContentStatus = (typeof SM_CONTENT_STATUSES)[number];
 export const SM_CONTENT_STATUS_LABELS: Record<SmContentStatus, string> = {
   planned: 'Terjadwal',
+  scripting: 'Naskah ditulis',
+  rendering: 'Video dibuat',
+  review: 'Perlu ditinjau',
+  approved: 'Disetujui',
+  publishing: 'Sedang diunggah',
+  published: 'Tayang',
+  postponed: 'Ditunda',
+  failed: 'Gagal',
   cancelled: 'Dibatalkan',
 };
+
+/** Production starts this many days before a content's time (rolling weekly). */
+export const SM_PRODUCTION_LEAD_DAYS = 8;
+/** Review reminder in the Inbox this many days before the time. */
+export const SM_REVIEW_REMINDER_DAYS = 3;
+/** Not approved this many minutes before the time → postponed, never posted. */
+export const SM_REVIEW_DEADLINE_MINUTES = 30;
 
 export const SM_CAMPAIGN_MAX_DAYS = 90;
 export const SM_CONTENTS_MAX = 60;
@@ -216,20 +243,6 @@ export const smStrategySchema = z.object({
 });
 export type SmStrategyDto = z.infer<typeof smStrategySchema>;
 
-export const smContentSchema = z.object({
-  id: z.string(),
-  ref: z.string(),
-  scheduledAt: isoDate,
-  pillar: z.string(),
-  title: z.string(),
-  summary: z.string(),
-  brief: z.string(),
-  template: z.enum(SM_TEMPLATES),
-  ownerEdited: z.boolean(),
-  status: z.enum(SM_CONTENT_STATUSES),
-});
-export type SmContentDto = z.infer<typeof smContentSchema>;
-
 export const SM_RENDER_STATUSES = [
   'queued',
   'running',
@@ -255,6 +268,99 @@ export const smRenderSchema = z.object({
   finishedAt: isoDate.nullable(),
 });
 export type SmRenderDto = z.infer<typeof smRenderSchema>;
+
+export const smContentSchema = z.object({
+  id: z.string(),
+  ref: z.string(),
+  scheduledAt: isoDate,
+  pillar: z.string(),
+  title: z.string(),
+  summary: z.string(),
+  brief: z.string(),
+  template: z.enum(SM_TEMPLATES),
+  ownerEdited: z.boolean(),
+  status: z.enum(SM_CONTENT_STATUSES),
+  /** The Creator's script (null until written). */
+  recipe: smVideoRecipeSchema.nullable(),
+  revisionNote: z.string().nullable(),
+  /** The latest video render of this content. */
+  render: smRenderSchema.nullable(),
+  /** Why it was postponed or failed. */
+  errorMessage: z.string().nullable(),
+  approvedAt: isoDate.nullable(),
+  publishedAt: isoDate.nullable(),
+  externalUrl: z.string().nullable(),
+  /** The video file was removed after posting (retention). */
+  mediaDeleted: z.boolean(),
+});
+export type SmContentDto = z.infer<typeof smContentSchema>;
+
+// ---- Content review (owner) ---------------------------------------------------------
+
+/** Approve, optionally with an edited caption / hashtags (no new render needed). */
+export const smApproveContentRequestSchema = z.object({
+  caption: smVideoRecipeSchema.shape.caption.optional(),
+  hashtags: smVideoRecipeSchema.shape.hashtags.optional(),
+});
+export type SmApproveContentRequest = z.input<typeof smApproveContentRequestSchema>;
+
+/** Owner-edited script: the video is rendered again and reviewed again. */
+export const smEditRecipeRequestSchema = z.object({ recipe: smVideoRecipeSchema });
+export type SmEditRecipeRequest = z.input<typeof smEditRecipeRequestSchema>;
+
+export const smReviseContentRequestSchema = z.object({
+  note: requiredText(2_000, 'Catatan revisi'),
+});
+
+export const smRescheduleContentRequestSchema = z.object({
+  scheduledAt: z.iso.datetime({ offset: true, error: 'Waktu tayang tidak valid' }),
+});
+export type SmRescheduleContentRequest = z.input<typeof smRescheduleContentRequestSchema>;
+
+// ---- Weekly evaluation ---------------------------------------------------------------
+
+export const smEvaluationContentSchema = z.object({
+  week: z.number().int(),
+  /** The last one: the department's final report to HQ. */
+  final: z.boolean(),
+  periodStart: z.string(),
+  periodEnd: z.string(),
+  /** For the owner, flowing explanation. */
+  summary: z.string(),
+  posts: z.array(
+    z.object({
+      ref: z.string(),
+      title: z.string(),
+      url: z.string().nullable(),
+      views: z.number().nullable(),
+      reach: z.number().nullable(),
+      likes: z.number().nullable(),
+      comments: z.number().nullable(),
+      shares: z.number().nullable(),
+      saved: z.number().nullable(),
+    }),
+  ),
+  /** What worked / did not, one sentence each. */
+  learnings: z.array(z.string()),
+  /** Applied to the next weeks' scripts by the Creator. */
+  recommendations: z.array(z.string()),
+  kpis: z.array(
+    z.object({
+      metric: z.string(),
+      target: z.string(),
+      actual: z.string(),
+      status: z.enum(['met', 'not_met', 'unclear']),
+    }),
+  ),
+});
+export type SmEvaluationContent = z.infer<typeof smEvaluationContentSchema>;
+
+export const smEvaluationSchema = z.object({
+  id: z.string(),
+  content: smEvaluationContentSchema,
+  createdAt: isoDate,
+});
+export type SmEvaluationDto = z.infer<typeof smEvaluationSchema>;
 
 export const smSampleRequestSchema = z.object({
   template: z.enum(SM_TEMPLATES, { error: 'Gaya video tidak dikenal' }),
@@ -293,8 +399,10 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   activeJob: pmActiveJobSchema.nullable(),
   /** Latest template sample videos (one per template), newest first. */
   samples: z.array(smRenderSchema),
+  /** Weekly evaluations, newest first (the final one is the report to HQ). */
+  evaluations: z.array(smEvaluationSchema),
   /** The last strategy job failed: its message (shown with "Coba lagi"). */
-  failure: z.object({ message: z.string(), at: isoDate }).nullable(),
+  failure: z.object({ kind: z.enum(PM_JOB_KINDS), message: z.string(), at: isoDate }).nullable(),
   /**
    * Project tasks this mandate depends on. The campaign starts only when all are done
    * (or cancelled); their results/notes are given to the Manager's strategy.

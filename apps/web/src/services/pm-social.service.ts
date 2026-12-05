@@ -9,7 +9,9 @@ import {
   type SmMandateDetailResponse,
   type SmMandateItemDto,
   type SmStrategyContent,
+  type SmApproveContentRequest,
   type SmTemplate,
+  type SmVideoRecipe,
   type SmVoiceDto,
   type SmVoicePreviewRequest,
   type SmVoiceSettings,
@@ -98,3 +100,29 @@ export const requestSample = (projectId: string, template: SmTemplate) =>
 
 export const renderUrl = (renderId: string, file: 'video' | 'thumbnail') =>
   apiUrl(`${BASE}/renders/${encodeURIComponent(renderId)}/${file}`);
+
+// ---- Content review ----
+
+const contentUrl = (projectId: string, contentId: string) =>
+  `${projectUrl(projectId)}/contents/${encodeURIComponent(contentId)}`;
+
+export const approveContent = (
+  projectId: string,
+  contentId: string,
+  edits: SmApproveContentRequest = {},
+) => post(`${contentUrl(projectId, contentId)}/approve`, edits);
+
+export const editContentRecipe = (projectId: string, contentId: string, recipe: SmVideoRecipe) =>
+  apiClient.put(`${contentUrl(projectId, contentId)}/recipe`, {
+    body: { recipe },
+    schema: smMandateDetailResponseSchema,
+  });
+
+export const reviseContent = (projectId: string, contentId: string, note: string) =>
+  post(`${contentUrl(projectId, contentId)}/revise`, { note });
+
+export const rescheduleContent = (projectId: string, contentId: string, scheduledAt: string) =>
+  post(`${contentUrl(projectId, contentId)}/reschedule`, { scheduledAt });
+
+export const cancelContent = (projectId: string, contentId: string) =>
+  post(`${contentUrl(projectId, contentId)}/cancel`);

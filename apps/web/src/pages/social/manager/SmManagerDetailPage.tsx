@@ -24,6 +24,8 @@ import { jobText } from '../../pm-hq/pm-ui';
 import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-ui';
 import { AccountPicker } from '../accounts/AccountPicker';
 import { ContentCalendar } from './ContentCalendar';
+import { ContentPanel } from './content-review';
+import { EvaluationPanel } from './evaluation-panel';
 import { StrategyPanel } from './strategy-panel';
 import { VideoPanel } from './video-panel';
 
@@ -179,6 +181,7 @@ export function SmManagerDetailPage() {
   const [mandateOpen, setMandateOpen] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [contentId, setContentId] = useState<string | null>(() => searchParams.get('konten'));
 
   // The Inbox link is used once; drop it so a refresh does not reopen it.
   useEffect(() => {
@@ -215,7 +218,8 @@ export function SmManagerDetailPage() {
     detail !== null &&
     (detail.activeJob !== null ||
       (detail.campaign?.status === 'strategy_drafting' && detail.failure === null) ||
-      detail.samples.some((sample) => sample.status === 'queued' || sample.status === 'running'));
+      detail.samples.some((sample) => sample.status === 'queued' || sample.status === 'running') ||
+      detail.contents.some((c) => ['scripting', 'rendering', 'publishing'].includes(c.status)));
   useEffect(() => {
     if (!polling) return;
     const controller = new AbortController();
@@ -266,6 +270,10 @@ export function SmManagerDetailPage() {
     open !== null &&
     ['strategy_drafting', 'strategy_review', 'waiting_account', 'running'].includes(open.status);
   const planned = contents.filter((item) => item.status === 'planned');
+  const selected = contents.find((item) => item.id === contentId) ?? null;
+  const count = (...statuses: string[]) =>
+    contents.filter((item) => statuses.includes(item.status)).length;
+  const produceFailed = detail.failure?.kind === 'sm_produce' ? detail.failure : null;
   const waitingFor = detail.prerequisites.filter((task) => !task.resolved);
 
   const step = (() => {
@@ -393,7 +401,12 @@ export function SmManagerDetailPage() {
               </p>
             </div>
             {approved && (
-              <Button variant="secondary" size="sm" onClick={() => setStrategyOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0 whitespace-nowrap"
+                onClick={() => setStrategyOpen(true)}
+              >
                 Lihat strategi
               </Button>
             )}
@@ -413,21 +426,31 @@ export function SmManagerDetailPage() {
           )}
         </Card>
       );
-    if (open.status === 'running')
+    if (open.status === 'running' || open.status === 'completed')
       return (
         <Card className="space-y-3 p-4">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-sm font-semibold text-slate-900">
-                Berjalan · {planned.length} konten terjadwal
+                {open.status === 'completed' ? 'Selesai' : 'Berjalan'} · {count('published')} tayang
+                · {count('planned', 'scripting', 'rendering', 'review', 'approved')} dalam proses
+                {count('review') > 0 && ` · ${count('review')} perlu ditinjau`}
+                {count('postponed', 'failed') > 0 &&
+                  ` · ${count('postponed', 'failed')} perlu keputusan`}
               </p>
               <p className="text-xs text-slate-500">
-                Strategi disetujui. Produksi konten (naskah, video, review sebelum tayang) akan
-                berjalan otomatis sesuai kalender — fitur ini menyusul di langkah berikutnya.
+                {open.status === 'completed'
+                  ? 'Campaign selesai dan laporannya sudah dikirim ke PM HQ.'
+                  : 'Naskah ditulis sekitar seminggu sebelum jadwal, video dibuat malam hari, lalu masuk Inbox untuk ditinjau. Yang belum disetujui 30 menit sebelum jadwal ditunda, tidak diunggah.'}
               </p>
             </div>
             {approved && (
-              <Button variant="secondary" size="sm" onClick={() => setStrategyOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="shrink-0 whitespace-nowrap"
+                onClick={() => setStrategyOpen(true)}
+              >
                 Lihat strategi
               </Button>
             )}
@@ -487,13 +510,31 @@ export function SmManagerDetailPage() {
       <div className="space-y-5">
         {step}
 
-        {(open?.status === 'running' || open?.status === 'waiting_account') &&
-          planned.length > 0 && (
-            <Card className="p-4">
-              <h2 className="mb-3 font-semibold text-slate-900">Kalender konten</h2>
-              <ContentCalendar items={planned} />
-            </Card>
-          )}
+        {produceFailed && (
+          <Alert variant="warning">
+            {PM_JOB_KIND_LABELS.sm_produce} gagal: {produceFailed.message} Dicoba lagi otomatis
+            dalam 1 jam.
+          </Alert>
+        )}
+
+        {open?.status === 'waiting_account' && planned.length > 0 && (
+          <Card className="p-4">
+            <h2 className="mb-3 font-semibold text-slate-900">Kalender konten</h2>
+            <ContentCalendar items={planned} />
+          </Card>
+        )}
+
+        {(open?.status === 'running' || open?.status === 'completed') && contents.length > 0 && (
+          <Card className="p-4">
+            <h2 className="font-semibold text-slate-900">Konten</h2>
+            <p className="mb-3 text-sm text-slate-500">
+              Klik konten untuk melihat video & naskah, menyetujui, atau meminta revisi.
+            </p>
+            <ContentCalendar items={contents} onSelect={(item) => setContentId(item.id)} />
+          </Card>
+        )}
+
+        <EvaluationPanel evaluations={detail.evaluations} />
 
         {open &&
           (open.status === 'running' ||
@@ -546,6 +587,27 @@ export function SmManagerDetailPage() {
                 (ok) => ok && setStrategyOpen(false),
               )
             }
+          />
+        )}
+        {actionError && <Alert className="mt-3">{actionError}</Alert>}
+      </Modal>
+
+      <Modal
+        open={selected !== null}
+        onClose={() => setContentId(null)}
+        title={selected ? `${selected.ref} · ${selected.title}` : ''}
+        size="xl"
+        busy={busy === 'content'}
+      >
+        {selected && (
+          <ContentPanel
+            key={`${selected.id}:${selected.status}:${selected.render?.id ?? ''}`}
+            projectId={projectId}
+            content={selected}
+            canManage={canManage && projectRunning && open?.status === 'running'}
+            busy={busy}
+            act={act}
+            onDone={() => setContentId(null)}
           />
         )}
         {actionError && <Alert className="mt-3">{actionError}</Alert>}

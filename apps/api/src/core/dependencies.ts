@@ -26,4 +26,6 @@ export interface AppDependencies {
   pmHqWorker: { wake(): void; cancel(jobId: string): boolean } | null;
   /** Video render worker (Social Media Manager), or null when VIDEO_RENDER_ENABLED=false. */
   videoRenderWorker: { wake(): void } | null;
+  /** Social campaign runner (posting, deadlines), or null without the PM HQ worker. */
+  campaignRunner: { wake(): void } | null;
 }

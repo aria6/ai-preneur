@@ -17,7 +17,10 @@ import {
   type SmStrategyContent,
   type SmStrategyDto,
   ERROR_CODES,
-  SM_DEFAULT_VOICES,
+  SM_REVIEW_DEADLINE_MINUTES,
+  type SmApproveContentRequest,
+  type SmEvaluationContent,
+  type SmVideoRecipe,
   type SmRenderDto,
   type SmTemplate,
   type SmVoiceDto,
@@ -44,7 +47,9 @@ import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
 import { sampleRecipe, VOICE_PREVIEW_TEXT } from './sm-samples.js';
+import { campaignVoice, openContentReview, queueContentRender } from './sm.content.js';
 import type { RenderWorker } from './sm.render-worker.js';
+import type { CampaignRunner } from './sm.runner.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
 import {
   campaignHolderRef,
@@ -78,15 +83,6 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
   };
 }
 
-/** The campaign's narration voice (the language's default until one is chosen). */
-function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
-  return {
-    voice: campaign.voice ?? SM_DEFAULT_VOICES[campaign.language] ?? 'id-ID-ArdiNeural',
-    rate: campaign.voiceRate,
-    pitch: campaign.voicePitch,
-  };
-}
-
 function toRenderDto(render: PmSmRenderRow, queue: { id: string }[]): SmRenderDto {
   const position = queue.findIndex((entry) => entry.id === render.id);
   return {
@@ -112,6 +108,14 @@ function latestSamples(rows: PmSmRenderRow[]): PmSmRenderRow[] {
 
 const VOICE_CACHE_MS = 24 * 3_600_000;
 
+/** Review actions end 30 minutes before the time (the Publisher lock). */
+function requireBeforeDeadline(content: PmSmContentRow): void {
+  if (content.scheduledAt.getTime() - Date.now() < SM_REVIEW_DEADLINE_MINUTES * 60_000)
+    throw conflict(
+      `Sudah kurang dari ${SM_REVIEW_DEADLINE_MINUTES} menit sebelum jadwal. Jadwalkan ulang kontennya dulu.`,
+    );
+}
+
 function toStrategyDto(doc: PmDocumentRow): SmStrategyDto {
   return {
     id: doc.id,
@@ -125,7 +129,12 @@ function toStrategyDto(doc: PmDocumentRow): SmStrategyDto {
   };
 }
 
-function toContentDto(content: PmSmContentRow): SmContentDto {
+function toContentDto(
+  content: PmSmContentRow,
+  renders: Map<string, PmSmRenderRow>,
+  queue: { id: string }[],
+): SmContentDto {
+  const render = content.renderId ? renders.get(content.renderId) : undefined;
   return {
     id: content.id,
     ref: content.ref,
@@ -137,10 +146,22 @@ function toContentDto(content: PmSmContentRow): SmContentDto {
     template: content.template as SmTemplate,
     ownerEdited: content.ownerEdited,
     status: content.status,
+    recipe: (content.recipe as SmVideoRecipe | null) ?? null,
+    revisionNote: content.revisionNote,
+    render: render ? toRenderDto(render, queue) : null,
+    errorMessage: content.errorMessage,
+    approvedAt: iso(content.approvedAt),
+    publishedAt: iso(content.publishedAt),
+    externalUrl: content.externalUrl,
+    mediaDeleted: content.mediaDeletedAt !== null,
   };
 }
 
-function toItem(row: MandateWithProject, campaign: PmSmCampaignRow | undefined): SmMandateItemDto {
+function toItem(
+  row: MandateWithProject,
+  campaign: PmSmCampaignRow | undefined,
+  openDecisions: number,
+): SmMandateItemDto {
   return {
     mandate: toMandateDto(row.mandate),
     project: {
@@ -151,7 +172,7 @@ function toItem(row: MandateWithProject, campaign: PmSmCampaignRow | undefined):
       durationDays: row.project.durationDays,
     },
     campaign: campaign ? toCampaignDto(campaign) : null,
-    openDecisions: campaign?.status === 'strategy_review' ? 1 : 0,
+    openDecisions,
   };
 }
 
@@ -236,8 +257,9 @@ export function createSmService(deps: {
   media: MediaStorage;
   video: VideoConfig;
   renders: Pick<RenderWorker, 'wake'> | null;
+  runner: Pick<CampaignRunner, 'wake'> | null;
 }) {
-  const { db, logger, social, worker, media, video, renders } = deps;
+  const { db, logger, social, worker, media, video, renders, runner } = deps;
   let voiceCache: { at: number; items: SmVoiceDto[] } | null = null;
   const sm = createSmRepository(db);
   const pm = createPmRepository(db);
@@ -283,7 +305,30 @@ export function createSmService(deps: {
       return action(tx, row, project);
     });
     worker?.wake();
+    runner?.wake();
     return result;
+  }
+
+  /** Runs `action` on a content of the project's running campaign (row locked). */
+  async function withContent(
+    projectId: string,
+    contentId: string,
+    action: (
+      tx: DatabaseExecutor,
+      campaign: PmSmCampaignRow,
+      content: PmSmContentRow,
+    ) => Promise<void>,
+  ): Promise<void> {
+    await withMandate(projectId, async (tx, row, project) => {
+      if (project.status !== 'running') throw conflict('Project tidak sedang berjalan.');
+      const txSm = createSmRepository(tx);
+      const campaign = await txSm.openCampaignOfMandate(row.mandate.id);
+      if (!campaign || campaign.status !== 'running')
+        throw conflict('Campaign tidak sedang berjalan.');
+      const content = await txSm.findContentForUpdate(contentId);
+      if (!content || content.campaignId !== campaign.id) throw notFound('Konten tidak ditemukan.');
+      await action(tx, campaign, content);
+    });
   }
 
   async function detail(projectId: string): Promise<SmMandateDetailResponse> {
@@ -291,29 +336,52 @@ export function createSmService(deps: {
     const campaigns = await sm.campaignsOf([row.mandate.id]);
     const campaign = campaignOf(campaigns, row.mandate.id);
     const live = campaign && campaign.status !== 'cancelled' ? campaign : null;
-    const [documents, contents, active, last, tasks, samples, queue] = await Promise.all([
-      pm.listDocuments(projectId),
-      campaign && campaign.status !== 'cancelled' ? sm.listContents(campaign.id) : [],
-      pm.activeJobs(),
-      pm.lastJob(projectId, 'sm_strategy'),
-      pm.listTasks(projectId),
-      live ? sm.listSamples(live.id) : [],
-      sm.queuedRenders(),
-    ]);
-    const activeJob = active.find(
-      (job) => job.projectId === projectId && job.kind === 'sm_strategy',
+    const [documents, contents, active, lastStrategy, lastProduce, tasks, samples, queue, counts] =
+      await Promise.all([
+        pm.listDocuments(projectId),
+        live ? sm.listContents(live.id) : [],
+        pm.activeJobs(),
+        pm.lastJob(projectId, 'sm_strategy'),
+        pm.lastJob(projectId, 'sm_produce'),
+        pm.listTasks(projectId),
+        live ? sm.listSamples(live.id) : [],
+        sm.queuedRenders(),
+        sm.openDecisionCounts(),
+      ]);
+    const renders = new Map(
+      (await sm.rendersByIds(contents.flatMap((c) => (c.renderId ? [c.renderId] : [])))).map(
+        (render) => [render.id, render],
+      ),
     );
-    const failed =
-      campaign?.status === 'strategy_drafting' && !activeJob && last?.status === 'failed';
+    const activeJob = active.find(
+      (job) => job.projectId === projectId && job.kind.startsWith('sm_'),
+    );
+    const last =
+      campaign?.status === 'strategy_drafting'
+        ? lastStrategy
+        : contents.some((c) => c.status === 'scripting')
+          ? lastProduce
+          : undefined;
+    const failed = !activeJob && last?.status === 'failed';
     return {
-      ...toItem(row, campaign),
+      ...toItem(row, campaign, counts.get(projectId) ?? 0),
       strategies:
         campaign && campaign.status !== 'cancelled'
           ? documents
               .filter((doc) => doc.kind === 'sm_strategy' && doc.createdAt >= campaign.createdAt)
               .map(toStrategyDto)
           : [],
-      contents: contents.map(toContentDto),
+      contents: contents.map((content) => toContentDto(content, renders, queue)),
+      evaluations: live
+        ? documents
+            .filter((doc) => doc.kind === 'sm_evaluation' && doc.createdAt >= live.createdAt)
+            .map((doc) => ({
+              id: doc.id,
+              content: doc.content as SmEvaluationContent,
+              createdAt: doc.createdAt.toISOString(),
+            }))
+            .toSorted((a, b) => b.content.week - a.content.week)
+        : [],
       activeJob: toActiveJobDto(activeJob),
       samples: latestSamples(samples).map((render) => toRenderDto(render, queue)),
       prerequisites: mandatePrerequisites(tasks, row.mandate.id).map((task) => ({
@@ -325,6 +393,7 @@ export function createSmService(deps: {
       failure:
         failed && last
           ? {
+              kind: last.kind,
               message: last.errorMessage ?? 'Proses AI gagal.',
               at: (last.finishedAt ?? last.createdAt).toISOString(),
             }
@@ -336,7 +405,10 @@ export function createSmService(deps: {
     async list(): Promise<SmMandateItemDto[]> {
       const rows = await sm.listMandates();
       const campaigns = await sm.campaignsOf(rows.map((row) => row.mandate.id));
-      return rows.map((row) => toItem(row, campaignOf(campaigns, row.mandate.id)));
+      const counts = await sm.openDecisionCounts();
+      return rows.map((row) =>
+        toItem(row, campaignOf(campaigns, row.mandate.id), counts.get(row.project.id) ?? 0),
+      );
     },
 
     detail,
@@ -415,6 +487,16 @@ export function createSmService(deps: {
         if (!campaign || campaign.status === 'completed')
           throw conflict('Tidak ada campaign aktif.');
         const startDate = input.startDate ?? campaign.startDate;
+        if (
+          campaign.status === 'running' &&
+          startDate !== campaign.startDate &&
+          (await txSm.listContents(campaign.id)).some(
+            (item) => item.status !== 'planned' && item.status !== 'cancelled',
+          )
+        )
+          throw conflict(
+            'Produksi konten sudah berjalan, jadi hari pertama tidak bisa digeser. Jadwalkan ulang konten satu per satu.',
+          );
         if (campaign.status === 'waiting_account' || campaign.status === 'running') {
           // The calendar exists: every planned content must still be ahead.
           const shiftDays = Math.round(
@@ -679,6 +761,132 @@ export function createSmService(deps: {
       const key = file === 'video' ? render?.videoKey : render?.thumbnailKey;
       if (!render || !key) throw notFound('Video tidak ditemukan.');
       return media.path(key);
+    },
+
+    // ---- Content review (owner) -----------------------------------------------------
+
+    async approveContent(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+      edits: SmApproveContentRequest,
+    ): Promise<SmMandateDetailResponse> {
+      await withContent(projectId, contentId, async (tx, _campaign, content) => {
+        if (content.status !== 'review')
+          throw conflict('Konten ini tidak sedang menunggu ditinjau.');
+        requireBeforeDeadline(content);
+        const recipe = content.recipe as SmVideoRecipe;
+        await createSmRepository(tx).updateContent(content.id, {
+          status: 'approved',
+          recipe: {
+            ...recipe,
+            caption: edits.caption ?? recipe.caption,
+            hashtags: (edits.hashtags ?? recipe.hashtags).map((tag) => tag.replace(/^#/, '')),
+          },
+          approvedAt: new Date(),
+          approvedById: auth.user.id,
+          errorMessage: null,
+          publishAttempts: 0,
+          nextAttemptAt: null,
+        });
+        await createPmRepository(tx).resolveDecision(content.id, 'approved', auth.user.id);
+      });
+      runner?.wake();
+      return detail(projectId);
+    },
+
+    /** Owner-edited script: rendered again, then reviewed again. */
+    async editContentRecipe(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+      recipe: SmVideoRecipe,
+    ): Promise<SmMandateDetailResponse> {
+      if (!video.renderEnabled)
+        throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+      await withContent(projectId, contentId, async (tx, campaign, content) => {
+        if (!['review', 'approved', 'postponed', 'failed'].includes(content.status))
+          throw conflict('Naskah konten ini belum bisa diubah sekarang.');
+        requireBeforeDeadline(content);
+        const normalized = { ...recipe, hashtags: recipe.hashtags.map((t) => t.replace(/^#/, '')) };
+        if (normalized.template !== content.template)
+          await createSmRepository(tx).updateContent(content.id, { template: normalized.template });
+        await queueContentRender(tx, campaign, content, normalized, auth.user.id);
+      });
+      renders?.wake();
+      return detail(projectId);
+    },
+
+    /** "Minta revisi": the Creator writes the script again with the owner's note. */
+    async reviseContent(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+      note: string,
+    ): Promise<SmMandateDetailResponse> {
+      await withContent(projectId, contentId, async (tx, _campaign, content) => {
+        if (!['planned', 'review', 'approved', 'postponed', 'failed'].includes(content.status))
+          throw conflict('Konten ini tidak bisa direvisi sekarang.');
+        requireBeforeDeadline(content);
+        await createSmRepository(tx).updateContent(content.id, {
+          status: 'scripting',
+          revisionNote: note,
+          errorMessage: null,
+          approvedAt: null,
+          approvedById: null,
+        });
+        await createPmRepository(tx).resolveDecision(content.id, 'revised', auth.user.id);
+      });
+      runner?.wake();
+      return detail(projectId);
+    },
+
+    async rescheduleContent(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+      when: Date,
+    ): Promise<SmMandateDetailResponse> {
+      if (when.getTime() < Date.now() + 60 * 60_000)
+        throw conflict('Jadwal baru paling cepat 1 jam dari sekarang.');
+      await withContent(projectId, contentId, async (tx, campaign, content) => {
+        const txSm = createSmRepository(tx);
+        if (['publishing', 'published', 'cancelled'].includes(content.status))
+          throw conflict('Konten ini tidak bisa dijadwalkan ulang.');
+        await txSm.updateContent(content.id, {
+          scheduledAt: when,
+          remindedAt: null,
+          nextAttemptAt: null,
+          publishAttempts: 0,
+        });
+        if (content.status !== 'postponed' && content.status !== 'failed') return;
+        const render = content.renderId ? await txSm.findRender(content.renderId) : undefined;
+        const moved = { ...content, scheduledAt: when };
+        if (content.recipe && render?.status === 'succeeded' && render.videoKey)
+          await openContentReview(tx, campaign, moved);
+        else {
+          await createPmRepository(tx).resolveDecision(content.id, 'revised', auth.user.id);
+          await txSm.updateContent(content.id, { status: 'planned', errorMessage: null });
+        }
+      });
+      logger.info('Social content rescheduled', { contentId, userId: auth.user.id });
+      runner?.wake();
+      return detail(projectId);
+    },
+
+    async cancelContent(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+    ): Promise<SmMandateDetailResponse> {
+      await withContent(projectId, contentId, async (tx, _campaign, content) => {
+        if (['publishing', 'published', 'cancelled'].includes(content.status))
+          throw conflict('Konten ini tidak bisa dibatalkan.');
+        await createSmRepository(tx).updateContent(content.id, { status: 'cancelled' });
+        await createPmRepository(tx).resolveDecision(content.id, 'cancelled', auth.user.id);
+      });
+      runner?.wake();
+      return detail(projectId);
     },
 
     async retryStrategy(auth: AuthContext, projectId: string): Promise<SmMandateDetailResponse> {

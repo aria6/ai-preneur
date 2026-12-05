@@ -6,6 +6,7 @@ import type {
   PmReportContent,
   PmSource,
   SmStrategyContent,
+  SmVideoRecipe,
 } from '@ai-preneur/shared';
 
 import { AiError, type LlmRunner, type LlmRunOptions } from '../../../core/ai/llm-runner.js';
@@ -40,6 +41,16 @@ import {
   smStrategyPrompt,
   type SmStrategyInput,
 } from './sm-strategy.js';
+import {
+  parseSmCreator,
+  parseSmEvaluation,
+  SM_CREATOR_SHAPE,
+  SM_EVALUATION_SHAPE,
+  smCreatorPrompt,
+  smEvaluationPrompt,
+  type SmCreatorInput,
+  type SmEvaluationInput,
+} from './sm-creator.js';
 
 const REPAIR_TIMEOUT_MS = 3 * 60_000;
 const REPAIR_INPUT_MAX = 40_000;
@@ -82,6 +93,15 @@ export interface PmAi {
     input: SmStrategyInput,
     signal: AbortSignal,
   ): Promise<{ content: SmStrategyContent; meta: Meta }>;
+  /** Creator: one video recipe per content (no tools). */
+  smCreator(
+    input: SmCreatorInput,
+    signal: AbortSignal,
+  ): Promise<{ recipes: Map<string, SmVideoRecipe>; meta: Meta }>;
+  smEvaluation(
+    input: SmEvaluationInput,
+    signal: AbortSignal,
+  ): Promise<{ content: ReturnType<typeof parseSmEvaluation>; meta: Meta }>;
 }
 
 function todayInJakarta(): string {
@@ -104,6 +124,8 @@ const SHAPES = {
   report:
     '{ "verdict": null, "answer": "", "criteria": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "content": "Markdown", "nextSteps": [""] }',
   sm_strategy: SM_STRATEGY_SHAPE,
+  sm_creator: SM_CREATOR_SHAPE,
+  sm_evaluation: SM_EVALUATION_SHAPE,
 } as const;
 
 export function createPmAi(deps: {
@@ -206,6 +228,32 @@ export function createPmAi(deps: {
         smStrategyPrompt(input, todayInJakarta()),
         { tools: 'web', timeoutMs: taskTimeoutMs, maxTurns: 30, signal },
         (text) => parseSmStrategy(text, campaignDays(input) ?? undefined),
+      );
+      return { content: value, meta };
+    },
+
+    async smCreator(input, signal) {
+      const expected = input.items.map((item) => ({ ref: item.ref, template: item.template }));
+      const { value, meta } = await runParsed(
+        'sm_creator',
+        smCreatorPrompt(input, todayInJakarta()),
+        {
+          tools: 'none',
+          timeoutMs: Math.min(taskTimeoutMs, 10 * 60_000),
+          maxTurns: 3,
+          signal,
+        },
+        (text) => parseSmCreator(text, expected),
+      );
+      return { recipes: value, meta };
+    },
+
+    async smEvaluation(input, signal) {
+      const { value, meta } = await runParsed(
+        'sm_evaluation',
+        smEvaluationPrompt(input, todayInJakarta()),
+        { tools: 'none', timeoutMs: REPORT_TIMEOUT_MS, maxTurns: 3, signal },
+        parseSmEvaluation,
       );
       return { content: value, meta };
     },

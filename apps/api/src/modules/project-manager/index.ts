@@ -24,6 +24,10 @@ import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
 import { createSmJobs } from './social/sm.jobs.js';
 import { createRenderWorker, type RenderWorker } from './social/sm.render-worker.js';
+import {
+  createCampaignRunner as createSmCampaignRunner,
+  type CampaignRunner,
+} from './social/sm.runner.js';
 import { createSmService } from './social/sm.service.js';
 
 /** Settings the module needs, supplied by the composition root. */
@@ -64,6 +68,8 @@ export function createPmModuleRouter(
     slot: AiSlot;
     /** The running video render worker, or null when VIDEO_RENDER_ENABLED=false. */
     renderWorker: Pick<RenderWorker, 'wake'> | null;
+    /** The campaign runner (posting, deadlines), or null without the PM HQ worker. */
+    campaignRunner: Pick<CampaignRunner, 'wake'> | null;
   },
 ): Router {
   const media = createMediaStorage(deps.config.video.mediaDir);
@@ -85,21 +91,47 @@ export function createPmModuleRouter(
       media,
       video: deps.config.video,
       renders: deps.renderWorker,
+      runner: deps.campaignRunner,
     }),
   });
 }
 
 /** Background AI job runner. Started by server.ts when PM_HQ_WORKER_ENABLED=true. */
-export function createPmHqWorker(deps: PmDeps & { slot: AiSlot }): PmWorker {
+export function createPmHqWorker(
+  deps: PmDeps & { slot: AiSlot; renderWorker: Pick<RenderWorker, 'wake'> | null },
+): PmWorker {
   const ai = createAi(deps);
   return createPmWorker({
     db: deps.db,
     logger: deps.logger,
     ai,
     ideas: createBankIdeaLookup(deps.db),
-    social: createSmJobs({ db: deps.db, logger: deps.logger, ai, social: deps.social }),
+    social: createSmJobs({
+      db: deps.db,
+      logger: deps.logger,
+      ai,
+      social: deps.social,
+      onRendersQueued: () => deps.renderWorker?.wake(),
+    }),
     slot: deps.slot,
     intervalMs: deps.config.workerIntervalMs,
+  });
+}
+
+/** Social campaign runner. Started by server.ts with the PM HQ worker. */
+export function createCampaignRunner(deps: {
+  db: Database;
+  logger: Logger;
+  social: SocialMediaLookup;
+  mediaDir: string;
+  wakeAi: () => void;
+}): CampaignRunner {
+  return createSmCampaignRunner({
+    db: deps.db,
+    logger: deps.logger,
+    social: deps.social,
+    media: createMediaStorage(deps.mediaDir),
+    wakeAi: deps.wakeAi,
   });
 }
 

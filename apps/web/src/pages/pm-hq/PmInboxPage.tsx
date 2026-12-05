@@ -20,6 +20,10 @@ const RESOLUTION_TEXT = {
 
 /** Where a decision is reviewed: the project, or the Social Media Manager page. */
 function decisionLink(decision: PmDecisionDto): string {
+  if (decision.kind === 'sm_content_review' || decision.kind === 'sm_content_issue')
+    return decision.status === 'open'
+      ? `/social/manager/${decision.projectId}?konten=${decision.refId}`
+      : `/social/manager/${decision.projectId}`;
   if (decision.kind.startsWith('sm_'))
     return decision.status === 'open'
       ? `/social/manager/${decision.projectId}?buka=strategi`

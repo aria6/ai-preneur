@@ -1,6 +1,9 @@
 import type { SmContentDto } from '@ai-preneur/shared';
+import type { KeyboardEvent } from 'react';
 
 import { Badge } from '../../../components/ui/feedback';
+import { cn } from '../../../lib/cn';
+import { ContentStatusBadge } from './content-review';
 import { templateLabel } from './sm-ui';
 
 const dayFormatter = new Intl.DateTimeFormat('id-ID', {
@@ -17,12 +20,20 @@ const timeFormatter = new Intl.DateTimeFormat('id-ID', {
 const weekKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' });
 
 /** The campaign calendar, grouped per campaign week (week 1 starts at the first content). */
-export function ContentCalendar({ items }: { items: SmContentDto[] }) {
-  const first = items[0];
+export function ContentCalendar({
+  items,
+  onSelect,
+}: {
+  items: SmContentDto[];
+  /** Running campaign: each row opens the content (video, review). */
+  onSelect?: (item: SmContentDto) => void;
+}) {
+  const sorted = items.toSorted((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const first = sorted[0];
   if (!first) return null;
   const start = Date.parse(weekKey.format(new Date(first.scheduledAt)));
   const weeks = new Map<number, SmContentDto[]>();
-  for (const item of items) {
+  for (const item of sorted) {
     const day = Date.parse(weekKey.format(new Date(item.scheduledAt)));
     const week = Math.floor((day - start) / (7 * 86_400_000)) + 1;
     weeks.set(week, [...(weeks.get(week) ?? []), item]);
@@ -39,7 +50,24 @@ export function ContentCalendar({ items }: { items: SmContentDto[] }) {
             {list.map((item) => {
               const at = new Date(item.scheduledAt);
               return (
-                <li key={item.id} className="flex gap-3 p-3 text-sm">
+                <li
+                  key={item.id}
+                  className={cn(
+                    'flex gap-3 p-3 text-sm',
+                    onSelect && 'cursor-pointer hover:bg-slate-50',
+                    item.status === 'cancelled' && 'opacity-50',
+                  )}
+                  {...(onSelect
+                    ? {
+                        role: 'button',
+                        tabIndex: 0,
+                        onClick: () => onSelect(item),
+                        onKeyDown: (event: KeyboardEvent) => {
+                          if (event.key === 'Enter' || event.key === ' ') onSelect(item);
+                        },
+                      }
+                    : {})}
+                >
                   <div className="w-16 shrink-0 text-center">
                     <p className="text-xs font-medium text-slate-500">{dayFormatter.format(at)}</p>
                     <p className="font-semibold text-slate-900 tabular-nums">
@@ -52,6 +80,7 @@ export function ContentCalendar({ items }: { items: SmContentDto[] }) {
                       <Badge color="violet">{item.pillar}</Badge>
                       <Badge color="gray">{templateLabel(item.template)}</Badge>
                       {item.ownerEdited && <Badge color="amber">Diubah anda</Badge>}
+                      {onSelect && <ContentStatusBadge status={item.status} />}
                     </p>
                     <p className="font-medium text-slate-900">{item.title}</p>
                     <p className="text-slate-600">{item.summary}</p>

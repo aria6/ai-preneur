@@ -76,7 +76,7 @@ export function createPmWorker(deps: {
   ai: PmAi;
   /** Bank Idea research handed to the AI when the project came from an idea. */
   ideas: Pick<BankIdeaLookup, 'brief'>;
-  /** Social Media Manager AIgent jobs (kind sm_strategy). */
+  /** Social Media Manager AIgent jobs (kinds sm_*). */
   social: SmJobs;
   slot: AiSlot;
   intervalMs: number;
@@ -419,6 +419,8 @@ export function createPmWorker(deps: {
           await projectContext(project, ideas),
           controller.signal,
         );
+      else if (job.kind === 'sm_produce') await social.produce(job, project, controller.signal);
+      else if (job.kind === 'sm_evaluation') await social.evaluate(job, project, controller.signal);
       else await runReport(job, project, controller.signal);
       logger.info('PM HQ job succeeded', {
         jobId: job.id,

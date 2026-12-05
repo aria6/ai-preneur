@@ -4,7 +4,10 @@ import {
   desc,
   eq,
   inArray,
+  isNotNull,
+  lte,
   ne,
+  pmDecisions,
   pmMandates,
   pmProjects,
   pmSmCampaigns,
@@ -22,7 +25,19 @@ import {
 type CampaignInsert = typeof pmSmCampaigns.$inferInsert;
 type CampaignUpdate = Partial<Omit<CampaignInsert, 'id' | 'projectId' | 'mandateId' | 'createdAt'>>;
 type ContentInsert = typeof pmSmContents.$inferInsert;
+type ContentUpdate = Partial<Omit<ContentInsert, 'id' | 'campaignId' | 'createdAt'>>;
 type RenderInsert = typeof pmSmRenders.$inferInsert;
+
+/** Contents that are still to be produced / reviewed / posted. */
+export const OPEN_CONTENT_STATUSES: PmSmContentRow['status'][] = [
+  'planned',
+  'scripting',
+  'rendering',
+  'review',
+  'approved',
+  'postponed',
+  'failed',
+];
 type RenderUpdate = Partial<Omit<RenderInsert, 'id' | 'campaignId' | 'createdAt'>>;
 
 export interface MandateWithProject {
@@ -119,11 +134,96 @@ export function createSmRepository(db: DatabaseExecutor) {
       await db.delete(pmSmContents).where(eq(pmSmContents.campaignId, campaignId));
     },
 
+    /** Everything not posted (or being posted) is dropped. */
     async cancelContents(campaignId: string): Promise<void> {
       await db
         .update(pmSmContents)
         .set({ status: 'cancelled' })
-        .where(and(eq(pmSmContents.campaignId, campaignId), eq(pmSmContents.status, 'planned')));
+        .where(
+          and(
+            eq(pmSmContents.campaignId, campaignId),
+            inArray(pmSmContents.status, OPEN_CONTENT_STATUSES),
+          ),
+        );
+    },
+
+    async findContent(id: string): Promise<PmSmContentRow | undefined> {
+      const [row] = await db.select().from(pmSmContents).where(eq(pmSmContents.id, id));
+      return row;
+    },
+
+    async findContentForUpdate(id: string): Promise<PmSmContentRow | undefined> {
+      const [row] = await db
+        .select()
+        .from(pmSmContents)
+        .where(eq(pmSmContents.id, id))
+        .for('update');
+      return row;
+    },
+
+    async updateContent(id: string, values: ContentUpdate): Promise<void> {
+      await db.update(pmSmContents).set(values).where(eq(pmSmContents.id, id));
+    },
+
+    /** Contents (any campaign) in these statuses due before `before`, earliest first. */
+    async dueContents(
+      statuses: PmSmContentRow['status'][],
+      before: Date,
+    ): Promise<{ content: PmSmContentRow; campaign: PmSmCampaignRow }[]> {
+      return db
+        .select({ content: pmSmContents, campaign: pmSmCampaigns })
+        .from(pmSmContents)
+        .innerJoin(pmSmCampaigns, eq(pmSmCampaigns.id, pmSmContents.campaignId))
+        .where(
+          and(
+            eq(pmSmCampaigns.status, 'running'),
+            inArray(pmSmContents.status, statuses),
+            lte(pmSmContents.scheduledAt, before),
+          ),
+        )
+        .orderBy(asc(pmSmContents.scheduledAt));
+    },
+
+    async campaignsWithStatus(status: PmSmCampaignRow['status']): Promise<PmSmCampaignRow[]> {
+      return db.select().from(pmSmCampaigns).where(eq(pmSmCampaigns.status, status));
+    },
+
+    async findCampaign(id: string): Promise<PmSmCampaignRow | undefined> {
+      const [row] = await db.select().from(pmSmCampaigns).where(eq(pmSmCampaigns.id, id));
+      return row;
+    },
+
+    /** Open Social Media Manager decisions per project (Inbox items of the department). */
+    async openDecisionCounts(): Promise<Map<string, number>> {
+      const rows = await db
+        .select({ projectId: pmDecisions.projectId, count: sql<number>`count(*)::int` })
+        .from(pmDecisions)
+        .where(
+          and(
+            eq(pmDecisions.status, 'open'),
+            inArray(pmDecisions.kind, [
+              'sm_strategy_review',
+              'sm_content_review',
+              'sm_content_issue',
+            ]),
+          ),
+        )
+        .groupBy(pmDecisions.projectId);
+      return new Map(rows.map((row) => [row.projectId, row.count]));
+    },
+
+    /** Content renders that still have files. */
+    async renderFilesOfContent(contentId: string): Promise<PmSmRenderRow[]> {
+      return db
+        .select()
+        .from(pmSmRenders)
+        .where(and(eq(pmSmRenders.contentId, contentId), isNotNull(pmSmRenders.videoKey)));
+    },
+
+    /** Renders by id (the contents' latest renders). */
+    async rendersByIds(ids: string[]): Promise<PmSmRenderRow[]> {
+      if (ids.length === 0) return [];
+      return db.select().from(pmSmRenders).where(inArray(pmSmRenders.id, ids));
     },
 
     // ---- Renders ----------------------------------------------------------------------
@@ -164,23 +264,38 @@ export function createSmRepository(db: DatabaseExecutor) {
         .orderBy(asc(pmSmRenders.createdAt));
     },
 
-    /** Takes the oldest queued render (one worker, one render at a time). */
-    async claimNextRender(): Promise<PmSmRenderRow | undefined> {
+    /**
+     * Takes the next queued render (one worker, one render at a time): samples first, then
+     * content. Outside the off-peak hours only content due before `contentDueBefore` is taken.
+     */
+    async claimNextRender(contentDueBefore: Date | null): Promise<PmSmRenderRow | undefined> {
+      const contentFilter = contentDueBefore
+        ? sql`c.scheduled_at < ${contentDueBefore.toISOString()}`
+        : sql`true`;
       const [row] = await db
         .update(pmSmRenders)
         .set({ status: 'running', startedAt: new Date(), progress: 0 })
         .where(
           eq(
             pmSmRenders.id,
-            sql`(select id from pm_sm_renders where status = 'queued' order by created_at limit 1 for update skip locked)`,
+            sql`(select r.id from pm_sm_renders r left join pm_sm_contents c on c.id = r.content_id
+                 where r.status = 'queued' and (r.kind = 'sample' or ${contentFilter})
+                 order by (r.kind = 'sample') desc, r.created_at limit 1 for update of r skip locked)`,
           ),
         )
         .returning();
       return row;
     },
 
-    /** Renders left running by a stopped server. */
-    async failStaleRenders(message: string): Promise<number> {
+    /**
+     * Renders left running by a stopped server: content renders go back to the queue,
+     * samples fail (the owner can ask again).
+     */
+    async recoverStaleRenders(message: string): Promise<number> {
+      await db
+        .update(pmSmRenders)
+        .set({ status: 'queued', progress: 0, startedAt: null })
+        .where(and(eq(pmSmRenders.status, 'running'), eq(pmSmRenders.kind, 'content')));
       const rows = await db
         .update(pmSmRenders)
         .set({ status: 'failed', errorMessage: message, finishedAt: new Date() })
