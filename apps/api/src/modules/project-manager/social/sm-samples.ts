@@ -198,83 +198,75 @@ const icon = (name: string): SmSceneVisual => ({ scene: 'ikon', icon: name, item
 const VISUALS: Record<SmLanguage, SampleVisuals> = {
   id: {
     poin: [
-      icon('gambar-ide'),
+      icon('lampu ide'),
       {
         scene: 'banding',
         items: [
-          { label: 'Panjang', icon: 'mood-confused' },
-          { label: 'Singkat', icon: 'mood-happy' },
+          { label: 'Panjang', icon: 'buku' },
+          { label: 'Singkat', icon: 'hp' },
         ],
       },
       {
         scene: 'sebab-akibat',
         items: [
-          { label: 'Bahasa sehari-hari', icon: 'message' },
-          { label: 'Mudah dipahami', icon: 'brain' },
+          { label: 'Bahasa sehari-hari', icon: 'komentar' },
+          { label: 'Mudah dipahami', icon: 'centang' },
         ],
       },
       {
         scene: 'langkah',
         items: [
-          { label: 'Tonton', icon: 'eye' },
-          { label: 'Coba', icon: 'tools' },
-          { label: 'Berhasil', icon: 'trophy' },
+          { label: 'Tonton', icon: 'hp' },
+          { label: 'Coba', icon: 'tanaman' },
+          { label: 'Berhasil', icon: 'target' },
         ],
       },
-      icon('bookmark'),
+      icon('simpan'),
     ],
     daftar: [
-      { scene: 'angka', number: '3', icon: 'alert', items: [] },
-      icon('rocket'),
-      icon('notebook'),
-      icon('users'),
-      icon('message'),
+      { scene: 'angka', number: '3', icon: 'peringatan', items: [] },
+      icon('jam'),
+      icon('buku'),
+      icon('orang'),
+      icon('komentar'),
     ],
-    kutipan: [
-      icon('gambar-target'),
-      { scene: 'kutipan', icon: 'stairs', items: [] },
-      icon('heart'),
-    ],
+    kutipan: [icon('target'), { scene: 'kutipan', icon: 'tanaman', items: [] }, icon('hati')],
   },
   en: {
     poin: [
-      icon('gambar-ide'),
+      icon('lampu ide'),
       {
         scene: 'banding',
         items: [
-          { label: 'Long', icon: 'mood-confused' },
-          { label: 'Short', icon: 'mood-happy' },
+          { label: 'Long', icon: 'buku' },
+          { label: 'Short', icon: 'hp' },
         ],
       },
       {
         scene: 'sebab-akibat',
         items: [
-          { label: 'Everyday words', icon: 'message' },
-          { label: 'Easy to follow', icon: 'brain' },
+          { label: 'Everyday words', icon: 'komentar' },
+          { label: 'Easy to follow', icon: 'centang' },
         ],
       },
       {
         scene: 'langkah',
         items: [
-          { label: 'Watch', icon: 'eye' },
-          { label: 'Try', icon: 'tools' },
-          { label: 'Win', icon: 'trophy' },
+          { label: 'Watch', icon: 'hp' },
+          { label: 'Try', icon: 'tanaman' },
+          { label: 'Win', icon: 'target' },
         ],
       },
-      icon('bookmark'),
+      icon('simpan'),
     ],
     daftar: [
-      { scene: 'angka', number: '3', icon: 'alert', items: [] },
-      icon('rocket'),
-      icon('notebook'),
-      icon('users'),
-      icon('message'),
+      { scene: 'angka', number: '3', icon: 'peringatan', items: [] },
+      icon('jam'),
+      icon('buku'),
+      icon('orang'),
+      icon('komentar'),
     ],
-    kutipan: [
-      icon('gambar-target'),
-      { scene: 'kutipan', icon: 'stairs', items: [] },
-      icon('heart'),
-    ],
+    kutipan: [icon('target'), { scene: 'kutipan', icon: 'tanaman', items: [] }, icon('hati')],
   },
 };
 

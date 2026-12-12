@@ -47,10 +47,12 @@ export interface SmCreatorInput {
   /** Recommendations of the latest weekly evaluation. */
   recommendations: string[];
   items: SmCreatorItem[];
+  /** Names of the pictures already in the library (reuse them when they fit). */
+  pictures: string[];
 }
 
 export const SM_CREATOR_SHAPE =
-  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "light bulb", "number": "", "items": [{ "label": "", "icon": "", "value": 0 }] } }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] } }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "bookmark", "items": [] } }, "caption": "", "hashtags": [""] }] }';
+  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "lampu ide", "number": "", "items": [{ "label": "", "icon": "", "value": 0 }] } }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] } }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "bookmark", "items": [] } }, "caption": "", "hashtags": [""] }] }';
 
 /** How the Creator chooses the look, the scenes and the pictures (animasi-2d). */
 const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
@@ -67,7 +69,7 @@ const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
   - grafik: 2–4 "items" dengan "value" angka (perbandingan jumlah), label ≤ 2 kata; hanya bila angkanya masuk akal, sebut "perkiraan" di teks bila bukan data pasti.
   - kutipan: satu kalimat kuat di "text", "heading" = konteks singkat, "icon" kecil.
   Variasikan adegan antar layar (jangan semua "ikon"). Label item sebaiknya kata yang diucapkan di narasi layar itu, karena gambar muncul tepat saat kata itu diucapkan. Di "animasi-2d", "text" layar ≤ 60 karakter (jadi judul), detail diucapkan di narasi.
-- "icon" = nama BENDA/HEWAN/ORANG/SIMBOL yang digambar, 1–3 kata dalam bahasa Inggris (mis. "goat", "water pump", "seedling", "money bag", "farmer", "warning", "check mark"). Pilih benda konkret yang mewakili isi layar; sistem mencari gambar flat berwarna yang paling cocok dari pustaka ±1.700 gambar. Untuk "teks", "visual" boleh dikosongkan.`;
+- "icon" = nama BENDA/HEWAN/ORANG yang digambar, 1–3 kata bahasa Indonesia, huruf kecil (mis. "aerator", "kolam terpal", "pelet ikan", "petani"). Kalau ada di <pustaka>, tulis PERSIS nama dari pustaka; kalau tidak ada, tulis nama benda baru yang konkret dan spesifik — Ilustrator akan menggambarnya. Untuk konsep abstrak pilih benda yang mewakilinya (mis. biaya listrik → "tagihan listrik", aerasi → "aerator"). Jangan pakai nama yang terlalu umum ("alat", "benda", "hal"). Untuk "teks", "visual" boleh dikosongkan.`;
 
 const TEMPLATE_RULES: Record<SmTemplate, string> = {
   poin: '3–5 poin; heading = judul poin singkat (≤ 4 kata), text = 1 kalimat penjelasan (≤ 110 karakter).',
@@ -138,6 +140,10 @@ ${templates}
 - Tanpa janji untung, angka hasil pasti, atau klaim kesehatan yang belum terbukti.
 
 ${VISUAL_RULES}
+
+<pustaka>
+${input.pictures.slice(0, 400).join(', ') || '(kosong)'}
+</pustaka>
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown), satu item per konten (${input.items.map((i) => i.ref).join(', ')}):
 ${SM_CREATOR_SHAPE}`;

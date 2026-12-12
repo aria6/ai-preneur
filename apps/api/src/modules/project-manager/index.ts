@@ -30,6 +30,8 @@ import {
 } from './social/sm.runner.js';
 import { createSmService } from './social/sm.service.js';
 import { coverUrl, createCoverRouter } from './social/sm.cover.js';
+import { createIllustrationService } from './social/sm.illustrations.js';
+import { createIllustrationRouter } from './social/sm.illustrations.routes.js';
 import { createStorageRouter } from './social/sm.storage.routes.js';
 import { createMediaStorageService } from './social/sm.storage.js';
 
@@ -52,7 +54,7 @@ interface PmDeps {
   social: SocialMediaLookup;
 }
 
-function createAi(deps: PmDeps): PmAi {
+function createAi(deps: Pick<PmDeps, 'config' | 'logger'>): PmAi {
   const runner = createClaudeCliRunner({
     bin: deps.config.claudeBin,
     model: deps.config.claudeModel,
@@ -132,6 +134,20 @@ export function createStorageModuleRouter(deps: {
       db: deps.db,
       logger: deps.logger,
       media: createMediaStorage(deps.mediaDir),
+    }),
+  );
+}
+
+/** Sistem → Pustaka Ilustrasi: pictures drawn by the AI Illustrator. */
+export function createIllustrationModuleRouter(
+  deps: Pick<PmDeps, 'db' | 'logger' | 'config'> & { slot: AiSlot },
+): Router {
+  return createIllustrationRouter(
+    createIllustrationService({
+      db: deps.db,
+      ai: createAi(deps),
+      slot: deps.slot,
+      logger: deps.logger,
     }),
   );
 }

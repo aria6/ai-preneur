@@ -16,6 +16,8 @@ import {
   type SmVideoRecipe,
 } from '@ai-preneur/shared';
 
+import { PictureLibrary } from '@ai-preneur/video';
+
 import { AiError } from '../../../core/ai/llm-runner.js';
 import type { Logger } from '../../../core/logger.js';
 import type { SocialMediaLookup, SocialPostSummary } from '../../social-media/index.js';
@@ -26,6 +28,7 @@ import { taskResultsOf } from '../pm.mappers.js';
 import { createSmRepository } from './sm.repository.js';
 import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
+import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
 import {
   campaignHolderRef,
   isResolvedTask,
@@ -183,6 +186,7 @@ export function createSmJobs(deps: {
       const pillarName = new Map(strategy.pillars.map((p) => [p.key, p.name]));
 
       const started = Date.now();
+      const library = new PictureLibrary(await loadLibrary(db));
       const { recipes, meta } = await ai.smCreator(
         {
           language: campaign.language as SmLanguage,
@@ -206,9 +210,22 @@ export function createSmJobs(deps: {
                 }
               : null,
           })),
+          pictures: library.names(),
         },
         signal,
       );
+      // Pictures the scripts ask for that the library lacks: drawn now, used right away.
+      await drawMissingPictures({
+        db,
+        ai,
+        logger,
+        library,
+        recipes: items.flatMap((item) => {
+          const recipe = recipes.get(item.ref);
+          return recipe ? [{ recipe, context: item.title }] : [];
+        }),
+        signal,
+      });
 
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
