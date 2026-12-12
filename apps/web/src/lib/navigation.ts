@@ -167,6 +167,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         icon: 'folder',
         permission: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
       },
+      {
+        type: 'link',
+        to: '/system/illustrations',
+        label: 'Pustaka Ilustrasi',
+        icon: 'lightbulb',
+        permission: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
+      },
     ],
   },
 ];
