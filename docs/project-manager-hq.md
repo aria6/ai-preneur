@@ -84,10 +84,23 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `angka` (angka naik + cincin persen), `grafik`, `daftar-ikon`, `sebab-akibat`, `kutipan` — judul dari
   teks layar dan caption per kata di bawah (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
   1450+). Gambar muncul tepat saat katanya diucapkan (waktu per kata dari Edge TTS; TTS `silent` = perkiraan).
-  Pustaka gambar (`src/assets/`): ilustrasi flat berwarna `gambar-*` (`src/remotion/Illustration.tsx`) dan
-  ±140 ikon garis Tabler Icons (MIT) dari `icon-list.txt` → `icons.generated.ts`
-  (`pnpm --filter @ai-preneur/video icons`). Nama gambar yang tidak ada di katalog / layar tanpa adegan
-  diganti gambar yang cocok dengan teksnya (`assets/catalog.ts`); semua simbol SVG (server tanpa font emoji).
+  Pustaka gambar (`src/assets/catalog.ts`), dicari dengan kata (Indonesia/Inggris), jadi niche baru tidak
+  perlu gambar baru dan katalog tidak masuk prompt: ilustrasi kita `gambar-*`
+  (`src/remotion/Illustration.tsx`), ±1.600 **Fluent Emoji Flat** (Microsoft, MIT; SVG dibaca dari
+  `@iconify-json/fluent-emoji-flat` saat render, indeks nama+kata kunci en/id dari Unicode CLDR di
+  `emoji-index.generated.ts` — `pnpm --filter @ai-preneur/video emoji`), dan ±140 ikon garis Tabler (MIT,
+  `icon-list.txt` → `icons.generated.ts`, `pnpm --filter @ai-preneur/video icons`) untuk simbol abstrak.
+  Creator menulis `icon` sebagai 1–3 kata benda (mis. "goat", "water pump"); nama yang cocok persis menang,
+  ilustrasi berwarna diutamakan atas ikon garis; layar tanpa adegan diberi gambar dari teksnya. Semua
+  simbol SVG (server tanpa font emoji); tidak ada gambar di storage.
+- **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,
+  ≤ 40 karakter; kosong = teks hook) + gambar utama hook + palet + nama akun, semua di y 300–1600 (aman
+  untuk crop 4:5 grid profil). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
+  judul cover/caption/hashtag, video tidak dirender ulang — cover dibuat ulang langsung
+  (`RenderWorker.refreshCover`, render-cli `mode: 'cover'`). Saat diunggah, cover dikirim sebagai
+  `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
+  `SOCIAL_CREDENTIALS_KEY`, tanpa sesi) bila `VIDEO_PUBLIC_URL` diisi; gagal diambil Instagram → diunggah
+  ulang tanpa cover (sama seperti Publisher).
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
   sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);
   efek pop saat gambar muncul, whoosh saat ganti layar, ding saat angka selesai naik.
@@ -106,7 +119,7 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `PUT /projects/:id/video-settings {palette, music}`, `POST /projects/:id/samples {template, visualStyle}`,
   `GET /renders/:renderId/video|thumbnail` (mendukung Range).
 - Env: `VIDEO_RENDER_ENABLED`, `VIDEO_TTS_PROVIDER` (edge|silent), `VIDEO_BROWSER_EXECUTABLE`,
-  `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git).
+  `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git), `VIDEO_PUBLIC_URL` (URL publik API, mis. `https://app.ipreneur.biz.id/api`, untuk cover Reels).
 
 **Setup VPS** (4 CPU / 4 GB):
 
