@@ -11,17 +11,6 @@ import { useAuth } from '../../hooks/use-auth';
 import { canActOnRole } from '../../lib/access';
 import { errorMessage } from '../../lib/errors';
 import * as rolesService from '../../services/roles.service';
-import { PERMISSION_COUNT, PERMISSION_GROUPS } from './permission-groups';
-
-/** "Bank Idea 2/3"-style chips: one per category the role touches. */
-function categorySummary(role: RoleDto): { category: string; text: string }[] {
-  return PERMISSION_GROUPS.flatMap((group) => {
-    const on = group.keys.filter((k) => role.permissions.includes(k)).length;
-    return on > 0
-      ? [{ category: group.category, text: `${group.category} ${on}/${group.keys.length}` }]
-      : [];
-  });
-}
 
 export function RolesPage() {
   const { user: me, can } = useAuth();
@@ -31,6 +20,7 @@ export function RolesPage() {
 
   const [roles, setRoles] = useState<RoleDto[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   const [notice, setNotice] = useState<string | null>(
     () => (location.state as { notice?: string } | null)?.notice ?? null,
   );
@@ -59,6 +49,14 @@ export function RolesPage() {
   const editable = (role: RoleDto) =>
     canManage && me !== null && !role.isSystem && role.id !== me.role.id && canActOnRole(me, role);
 
+  const search = query.trim().toLowerCase();
+  const visibleRoles = (roles ?? []).filter(
+    (role) =>
+      !search ||
+      role.name.toLowerCase().includes(search) ||
+      (role.description ?? '').toLowerCase().includes(search),
+  );
+
   const confirmDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
@@ -81,11 +79,28 @@ export function RolesPage() {
         title="Role & Akses"
         description="Setiap pengguna memiliki satu role. Hak akses role menentukan fitur yang bisa digunakan."
         actions={
-          canManage && (
-            <Button onClick={() => void navigate('/roles/new')}>
-              <Icon name="plus" className="size-4" /> Tambah role
-            </Button>
-          )
+          <>
+            <div className="relative w-full sm:w-64">
+              <Icon
+                name="search"
+                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Cari nama role…"
+                aria-label="Cari role"
+                maxLength={100}
+                className="block h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm shadow-xs placeholder:text-slate-400 focus:border-primary-500 focus:outline-2 focus:outline-primary-100"
+              />
+            </div>
+            {canManage && (
+              <Button onClick={() => void navigate('/roles/new')}>
+                <Icon name="plus" className="size-4" /> Tambah role
+              </Button>
+            )}
+          </>
         }
       />
 
@@ -101,22 +116,24 @@ export function RolesPage() {
         <div className="flex justify-center py-16 text-slate-400">
           <Spinner className="size-7" />
         </div>
-      ) : roles.length === 0 ? (
-        <EmptyState icon="roles" title="Belum ada role" />
+      ) : visibleRoles.length === 0 ? (
+        <EmptyState
+          icon="roles"
+          title={search ? 'Tidak ada hasil' : 'Belum ada role'}
+          description={search ? `Tidak ada role yang cocok dengan “${query.trim()}”.` : undefined}
+        />
       ) : (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full min-w-[560px] text-sm">
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 <th className="px-5 py-3">Role</th>
                 <th className="px-5 py-3">Pengguna</th>
-                <th className="px-5 py-3">Hak akses</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {roles.map((role) => {
-                const summary = categorySummary(role);
+              {visibleRoles.map((role) => {
                 return (
                   <tr key={role.id} className="align-top">
                     <td className="px-5 py-4">
@@ -131,26 +148,6 @@ export function RolesPage() {
                     </td>
                     <td className="px-5 py-4 text-slate-700">{role.userCount}</td>
                     <td className="px-5 py-4">
-                      {role.isSystem ? (
-                        <span className="font-medium text-slate-900">
-                          Semua ({PERMISSION_COUNT} dari {PERMISSION_COUNT})
-                        </span>
-                      ) : (
-                        <>
-                          <span className="font-medium text-slate-900">
-                            {role.permissions.length} dari {PERMISSION_COUNT}
-                          </span>
-                          {summary.length > 0 && (
-                            <div className="mt-1.5 flex flex-wrap gap-1.5">
-                              {summary.map((item) => (
-                                <Badge key={item.category}>{item.text}</Badge>
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </td>
-                    <td className="px-5 py-4">
                       <div className="flex justify-end gap-1 whitespace-nowrap">
                         {editable(role) && (
                           <Link
@@ -158,14 +155,6 @@ export function RolesPage() {
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary-700 hover:bg-primary-50"
                           >
                             <Icon name="edit" className="size-4" /> Ubah
-                          </Link>
-                        )}
-                        {canManage && !role.isSystem && (
-                          <Link
-                            to={`/roles/new?dari=${role.id}`}
-                            className="inline-flex h-8 items-center rounded-lg px-3 text-sm text-slate-600 hover:bg-slate-100"
-                          >
-                            Duplikat
                           </Link>
                         )}
                         {editable(role) && (

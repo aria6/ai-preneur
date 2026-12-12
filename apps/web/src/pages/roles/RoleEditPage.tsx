@@ -6,7 +6,7 @@ import {
   type RoleDto,
 } from '@ai-preneur/shared';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
 import { TextAreaField, TextField } from '../../components/ui/fields';
@@ -34,13 +34,11 @@ interface InitialForm {
 }
 
 /**
- * Add / edit / duplicate a role on its own page.
- * Routes: /roles/new, /roles/new?dari=<id> (duplicate), /roles/:id/edit.
+ * Add / edit a role on its own page. Routes: /roles/new, /roles/:id/edit.
  */
 export function RoleEditPage() {
   const { id } = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams();
-  const sourceId = id ?? searchParams.get('dari');
+  const sourceId = id;
 
   const [role, setRole] = useState<RoleDto | null>(null);
   const [initial, setInitial] = useState<InitialForm | null>(sourceId ? null : EMPTY_FORM);
@@ -52,9 +50,9 @@ export function RoleEditPage() {
     rolesService
       .getRole(sourceId, controller.signal)
       .then((loaded) => {
-        if (id) setRole(loaded);
+        setRole(loaded);
         setInitial({
-          name: id ? loaded.name : `Salinan ${loaded.name}`.slice(0, 100),
+          name: loaded.name,
           description: loaded.description ?? '',
           permissions: loaded.permissions,
         });
@@ -63,7 +61,7 @@ export function RoleEditPage() {
         if (!controller.signal.aborted) setLoadError(errorMessage(error));
       });
     return () => controller.abort();
-  }, [id, sourceId]);
+  }, [sourceId]);
 
   if (loadError) return <Alert>{loadError}</Alert>;
   if (!initial) {
@@ -160,7 +158,7 @@ function RoleForm({ role, initial }: { role: RoleDto | null; initial: InitialFor
   const title = role ? `Ubah role: ${role.name}` : 'Tambah role';
 
   return (
-    <form onSubmit={onSubmit} noValidate className="mx-auto max-w-4xl">
+    <form onSubmit={onSubmit} noValidate>
       <Link
         to="/roles"
         className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
@@ -236,6 +234,7 @@ function RoleForm({ role, initial }: { role: RoleDto | null; initial: InitialFor
               <PermissionGroupCard
                 key={group.category}
                 group={group}
+                forceOpen={query.trim() !== ''}
                 selected={selected}
                 canGrant={canGrant}
                 onSet={setMany}
@@ -246,7 +245,7 @@ function RoleForm({ role, initial }: { role: RoleDto | null; initial: InitialFor
       </fieldset>
 
       <div className="sticky bottom-0 -mx-4 mt-6 -mb-6 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6 lg:-mx-8 lg:-mb-8 lg:px-8">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-500">
             {dirty ? 'Ada perubahan yang belum disimpan' : 'Belum ada perubahan'}
             {sensitiveCount > 0 && ` · ${sensitiveCount} akses sensitif`}
@@ -287,11 +286,14 @@ function filterGroups(query: string): PermissionGroup[] {
 
 function PermissionGroupCard({
   group,
+  forceOpen,
   selected,
   canGrant,
   onSet,
 }: {
   group: PermissionGroup;
+  /** Search results are always shown expanded. */
+  forceOpen: boolean;
   selected: ReadonlySet<Permission>;
   canGrant: (permission: Permission) => boolean;
   onSet: (keys: readonly Permission[], on: boolean) => void;
@@ -301,85 +303,107 @@ function PermissionGroupCard({
   const onCount = full.keys.filter((k) => selected.has(k)).length;
   const all = onCount === full.keys.length;
   const sensitiveOn = full.keys.some((k) => selected.has(k) && PERMISSION_BY_KEY.get(k)?.sensitive);
+  const [expanded, setExpanded] = useState(false);
+  const open = expanded || forceOpen;
+  const panelId = `perm-${group.category.replace(/\W+/g, '-').toLowerCase()}`;
 
   return (
     <Card className="overflow-hidden">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-slate-100 px-5 py-3.5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3',
+          open && 'border-b border-slate-100',
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => setExpanded((value) => !value)}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-2 py-1 text-left"
+        >
+          <Icon
+            name={open ? 'chevronUp' : 'chevronDown'}
+            className="size-4 shrink-0 text-slate-400"
+          />
           <h3 className="font-semibold text-slate-900">{group.category}</h3>
           <Badge>
             {onCount === 0 ? 'Tidak ada akses' : `${onCount} dari ${full.keys.length} akses`}
           </Badge>
           {sensitiveOn && <Badge color="red">Ada akses sensitif</Badge>}
-        </div>
+        </button>
         {full.keys.length > 1 && (
           <Button variant="secondary" size="sm" onClick={() => onSet(full.keys, !all)}>
             {all ? 'Kosongkan' : 'Pilih semua'}
           </Button>
         )}
       </div>
-      {group.sections.map((section) => (
-        <div key={section.title || group.category} className="px-5 pb-1">
-          {section.title && (
-            <p className="pt-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">
-              {section.title}
-            </p>
-          )}
-          <ul className="divide-y divide-slate-100">
-            {section.items.map((definition) => {
-              const grantable = canGrant(definition.key);
-              const dependents = dependentsOf(definition.key, selected);
-              const locked = dependents.length > 0;
-              const menus = menusFor(definition.key);
-              return (
-                <li key={definition.key}>
-                  <label
-                    className={cn(
-                      'flex items-start gap-3 py-3',
-                      grantable && !locked ? 'cursor-pointer' : 'cursor-not-allowed',
-                      !grantable && 'opacity-50',
-                    )}
-                    title={
-                      grantable
-                        ? undefined
-                        : 'Anda tidak memiliki hak akses ini, sehingga tidak dapat memberikannya.'
-                    }
-                  >
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-primary-600"
-                      checked={selected.has(definition.key)}
-                      disabled={!grantable || locked}
-                      onChange={(event) => onSet([definition.key], event.target.checked)}
-                    />
-                    <span className="min-w-0 space-y-0.5">
-                      <span className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium text-slate-900">
-                          {definition.label}
+      <div id={panelId} hidden={!open}>
+        {group.sections.map((section) => (
+          <div key={section.title || group.category} className="px-5 pb-1">
+            {section.title && (
+              <p className="pt-3 text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                {section.title}
+              </p>
+            )}
+            <ul className="divide-y divide-slate-100">
+              {section.items.map((definition) => {
+                const grantable = canGrant(definition.key);
+                const dependents = dependentsOf(definition.key, selected);
+                const locked = dependents.length > 0;
+                const menus = menusFor(definition.key);
+                return (
+                  <li key={definition.key}>
+                    <label
+                      className={cn(
+                        'flex items-start gap-3 py-3',
+                        grantable && !locked ? 'cursor-pointer' : 'cursor-not-allowed',
+                        !grantable && 'opacity-50',
+                      )}
+                      title={
+                        grantable
+                          ? undefined
+                          : 'Anda tidak memiliki hak akses ini, sehingga tidak dapat memberikannya.'
+                      }
+                    >
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 rounded border-slate-300 accent-primary-600"
+                        checked={selected.has(definition.key)}
+                        disabled={!grantable || locked}
+                        onChange={(event) => onSet([definition.key], event.target.checked)}
+                      />
+                      <span className="min-w-0 space-y-0.5">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-medium text-slate-900">
+                            {definition.label}
+                          </span>
+                          {definition.sensitive && <Badge color="red">Sensitif</Badge>}
+                          {definition.usesAi && <Badge color="amber">Pakai kuota AI</Badge>}
                         </span>
-                        {definition.sensitive && <Badge color="red">Sensitif</Badge>}
-                        {definition.usesAi && <Badge color="amber">Pakai kuota AI</Badge>}
+                        <span className="block text-xs text-slate-500">
+                          {definition.description}
+                        </span>
+                        {menus.length > 0 && (
+                          <span className="block text-xs text-slate-600">
+                            Membuka menu: {menus.join(', ')}
+                          </span>
+                        )}
+                        {locked && (
+                          <span className="block text-xs text-primary-700">
+                            Wajib aktif karena {dependents.map((d) => `“${d.label}”`).join(', ')}{' '}
+                            dicentang.
+                          </span>
+                        )}
                       </span>
-                      <span className="block text-xs text-slate-500">{definition.description}</span>
-                      {menus.length > 0 && (
-                        <span className="block text-xs text-slate-600">
-                          Membuka menu: {menus.join(', ')}
-                        </span>
-                      )}
-                      {locked && (
-                        <span className="block text-xs text-primary-700">
-                          Wajib aktif karena {dependents.map((d) => `“${d.label}”`).join(', ')}{' '}
-                          dicentang.
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }
