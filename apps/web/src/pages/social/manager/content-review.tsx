@@ -66,50 +66,75 @@ const parseTags = (text: string) =>
 type Mode = 'view' | 'edit' | 'revise' | 'reschedule';
 type Act = (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
 
+/** One screen of the video: a compact row (like "Ukuran sukses"), fields when opened. */
 function SegmentFields({
   label,
   value,
+  open,
+  onToggle,
   onChange,
   onRemove,
 }: {
   label: string;
   value: SmVideoSegment;
+  open: boolean;
+  onToggle: () => void;
   onChange: (next: SmVideoSegment) => void;
   onRemove?: () => void;
 }) {
   return (
-    <div className="space-y-2 rounded-lg border border-slate-200 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-slate-800">{label}</p>
-        {onRemove && (
-          <button
-            type="button"
-            className="text-xs font-medium text-red-600 hover:underline"
-            onClick={onRemove}
-          >
-            Hapus
-          </button>
-        )}
+    <div className="rounded-lg border border-slate-200">
+      <div className="flex items-center justify-between gap-2 px-3 py-2">
+        <span className="min-w-0 text-sm">
+          <span className="block truncate font-medium text-slate-900">
+            <span className="text-slate-500">{label} · </span>
+            {value.heading || value.text || '(belum diisi)'}
+          </span>
+          {(value.heading ? value.text : value.narration) && (
+            <span className="block truncate text-xs text-slate-500">
+              {value.heading ? value.text : `Narasi: ${value.narration}`}
+            </span>
+          )}
+        </span>
+        <span className="flex shrink-0 gap-1">
+          <Button variant="ghost" size="sm" aria-expanded={open} onClick={onToggle}>
+            <Icon name={open ? 'chevronUp' : 'edit'} className="size-4" /> {open ? 'Tutup' : 'Ubah'}
+          </Button>
+          {onRemove && (
+            <Button
+              variant="dangerGhost"
+              size="sm"
+              aria-label={`Hapus ${label}`}
+              onClick={onRemove}
+            >
+              <Icon name="trash" className="size-4" />
+            </Button>
+          )}
+        </span>
       </div>
-      <TextField
-        label="Judul kecil (opsional)"
-        value={value.heading}
-        maxLength={60}
-        onChange={(event) => onChange({ ...value, heading: event.target.value })}
-      />
-      <TextField
-        label="Teks di layar"
-        value={value.text}
-        maxLength={160}
-        onChange={(event) => onChange({ ...value, text: event.target.value })}
-      />
-      <TextAreaField
-        label="Narasi (yang diucapkan)"
-        rows={2}
-        value={value.narration}
-        maxLength={600}
-        onChange={(event) => onChange({ ...value, narration: event.target.value })}
-      />
+      {open && (
+        <div className="space-y-2 border-t border-slate-100 p-3">
+          <TextField
+            label="Judul kecil (opsional)"
+            value={value.heading}
+            maxLength={60}
+            onChange={(event) => onChange({ ...value, heading: event.target.value })}
+          />
+          <TextField
+            label="Teks di layar"
+            value={value.text}
+            maxLength={160}
+            onChange={(event) => onChange({ ...value, text: event.target.value })}
+          />
+          <TextAreaField
+            label="Narasi (yang diucapkan)"
+            rows={3}
+            value={value.narration}
+            maxLength={600}
+            onChange={(event) => onChange({ ...value, narration: event.target.value })}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -127,6 +152,15 @@ function RecipeEditor({
 }) {
   const [recipe, setRecipe] = useState(initial);
   const [tags, setTags] = useState(tagsText(initial.hashtags));
+  // Stable keys for the points (they can be added and removed).
+  const [uids, setUids] = useState(() => initial.points.map((_, index) => index));
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
   const setPoint = (index: number, next: SmVideoSegment) =>
     setRecipe({ ...recipe, points: recipe.points.map((p, i) => (i === index ? next : p)) });
   const maxPoints = recipe.template === 'kutipan' ? 1 : 6;
@@ -152,46 +186,65 @@ function RecipeEditor({
           </option>
         ))}
       </SelectField>
-      <SegmentFields
-        label="Hook (layar pertama)"
-        value={recipe.hook}
-        onChange={(hook) => setRecipe({ ...recipe, hook })}
-      />
-      {recipe.points.slice(0, maxPoints).map((point, index) => (
+      <div className="space-y-2">
+        <p className="text-sm font-medium text-slate-700">Isi video (urut per layar)</p>
         <SegmentFields
-          // oxlint-disable-next-line react/no-array-index-key -- points have no identity
-          key={index}
-          label={`Poin ${index + 1}`}
-          value={point}
-          onChange={(next) => setPoint(index, next)}
-          {...(recipe.points.length > 1
-            ? {
-                onRemove: () =>
-                  setRecipe({ ...recipe, points: recipe.points.filter((_, i) => i !== index) }),
-              }
-            : {})}
+          label="Hook"
+          value={recipe.hook}
+          open={open.has('hook')}
+          onToggle={() => toggle('hook')}
+          onChange={(hook) => setRecipe({ ...recipe, hook })}
         />
-      ))}
-      {recipe.points.length < maxPoints && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={() =>
-            setRecipe({
-              ...recipe,
-              points: [...recipe.points, { heading: '', text: '', narration: '' }],
-            })
-          }
-        >
-          <Icon name="plus" className="size-4" /> Tambah poin
-        </Button>
-      )}
-      <SegmentFields
-        label="Ajakan penutup (CTA)"
-        value={recipe.cta}
-        onChange={(cta) => setRecipe({ ...recipe, cta })}
-      />
+        {recipe.points.slice(0, maxPoints).map((point, index) => {
+          const key = `p${uids[index] ?? index}`;
+          return (
+            <SegmentFields
+              key={key}
+              label={`Poin ${index + 1}`}
+              value={point}
+              open={open.has(key)}
+              onToggle={() => toggle(key)}
+              onChange={(next) => setPoint(index, next)}
+              {...(recipe.points.length > 1
+                ? {
+                    onRemove: () => {
+                      setRecipe({
+                        ...recipe,
+                        points: recipe.points.filter((_, i) => i !== index),
+                      });
+                      setUids(uids.filter((_, i) => i !== index));
+                    },
+                  }
+                : {})}
+            />
+          );
+        })}
+        {recipe.points.length < maxPoints && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              const uid = Math.max(-1, ...uids) + 1;
+              setRecipe({
+                ...recipe,
+                points: [...recipe.points, { heading: '', text: '', narration: '' }],
+              });
+              setUids([...uids, uid]);
+              setOpen((current) => new Set(current).add(`p${uid}`));
+            }}
+          >
+            <Icon name="plus" className="size-4" /> Tambah poin
+          </Button>
+        )}
+        <SegmentFields
+          label="Penutup (CTA)"
+          value={recipe.cta}
+          open={open.has('cta')}
+          onToggle={() => toggle('cta')}
+          onChange={(cta) => setRecipe({ ...recipe, cta })}
+        />
+      </div>
       <TextAreaField
         label="Caption"
         rows={4}
