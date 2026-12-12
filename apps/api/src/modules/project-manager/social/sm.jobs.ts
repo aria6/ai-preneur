@@ -198,6 +198,7 @@ export function createSmJobs(deps: {
             brief: content.brief,
             template: content.template as SmTemplate,
             ownerEdited: content.ownerEdited,
+            visualStyle: null,
             revision: content.revisionNote
               ? {
                   note: content.revisionNote,

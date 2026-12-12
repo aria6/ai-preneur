@@ -1,10 +1,19 @@
-import type { SmLanguage, SmTemplate, SmVideoRecipe } from '@ai-preneur/shared';
+import type {
+  SmLanguage,
+  SmMusicMood,
+  SmSceneVisual,
+  SmTemplate,
+  SmVideoRecipe,
+  SmVisualStyle,
+} from '@ai-preneur/shared';
 
 /**
  * Fixed sample recipes per template and language: let the owner judge the look and the
  * voice of a campaign before any real content is produced.
  */
-const ID: Record<SmTemplate, Omit<SmVideoRecipe, 'template'>> = {
+type Sample = Omit<SmVideoRecipe, 'template' | 'visualStyle' | 'musicMood'>;
+
+const ID: Record<SmTemplate, Sample> = {
   poin: {
     hook: {
       heading: '',
@@ -94,7 +103,7 @@ const ID: Record<SmTemplate, Omit<SmVideoRecipe, 'template'>> = {
   },
 };
 
-const EN: Record<SmTemplate, Omit<SmVideoRecipe, 'template'>> = {
+const EN: Record<SmTemplate, Sample> = {
   poin: {
     hook: {
       heading: '',
@@ -182,8 +191,120 @@ const EN: Record<SmTemplate, Omit<SmVideoRecipe, 'template'>> = {
   },
 };
 
-export function sampleRecipe(template: SmTemplate, language: SmLanguage): SmVideoRecipe {
-  return { template, ...(language === 'en' ? EN : ID)[template] };
+/** Scenes of the `animasi-2d` samples: [hook, ...points, cta]. */
+type SampleVisuals = Record<SmTemplate, SmSceneVisual[]>;
+const icon = (name: string): SmSceneVisual => ({ scene: 'ikon', icon: name, items: [] });
+
+const VISUALS: Record<SmLanguage, SampleVisuals> = {
+  id: {
+    poin: [
+      icon('gambar-ide'),
+      {
+        scene: 'banding',
+        items: [
+          { label: 'Panjang', icon: 'mood-confused' },
+          { label: 'Singkat', icon: 'mood-happy' },
+        ],
+      },
+      {
+        scene: 'sebab-akibat',
+        items: [
+          { label: 'Bahasa sehari-hari', icon: 'message' },
+          { label: 'Mudah dipahami', icon: 'brain' },
+        ],
+      },
+      {
+        scene: 'langkah',
+        items: [
+          { label: 'Tonton', icon: 'eye' },
+          { label: 'Coba', icon: 'tools' },
+          { label: 'Berhasil', icon: 'trophy' },
+        ],
+      },
+      icon('bookmark'),
+    ],
+    daftar: [
+      { scene: 'angka', number: '3', icon: 'alert', items: [] },
+      icon('rocket'),
+      icon('notebook'),
+      icon('users'),
+      icon('message'),
+    ],
+    kutipan: [
+      icon('gambar-target'),
+      { scene: 'kutipan', icon: 'stairs', items: [] },
+      icon('heart'),
+    ],
+  },
+  en: {
+    poin: [
+      icon('gambar-ide'),
+      {
+        scene: 'banding',
+        items: [
+          { label: 'Long', icon: 'mood-confused' },
+          { label: 'Short', icon: 'mood-happy' },
+        ],
+      },
+      {
+        scene: 'sebab-akibat',
+        items: [
+          { label: 'Everyday words', icon: 'message' },
+          { label: 'Easy to follow', icon: 'brain' },
+        ],
+      },
+      {
+        scene: 'langkah',
+        items: [
+          { label: 'Watch', icon: 'eye' },
+          { label: 'Try', icon: 'tools' },
+          { label: 'Win', icon: 'trophy' },
+        ],
+      },
+      icon('bookmark'),
+    ],
+    daftar: [
+      { scene: 'angka', number: '3', icon: 'alert', items: [] },
+      icon('rocket'),
+      icon('notebook'),
+      icon('users'),
+      icon('message'),
+    ],
+    kutipan: [
+      icon('gambar-target'),
+      { scene: 'kutipan', icon: 'stairs', items: [] },
+      icon('heart'),
+    ],
+  },
+};
+
+const MOODS: Record<SmTemplate, SmMusicMood> = {
+  poin: 'santai',
+  daftar: 'semangat',
+  kutipan: 'serius',
+};
+
+export function sampleRecipe(
+  template: SmTemplate,
+  language: SmLanguage,
+  visualStyle: SmVisualStyle = 'teks',
+): SmVideoRecipe {
+  const base = (language === 'en' ? EN : ID)[template];
+  const recipe: SmVideoRecipe = {
+    template,
+    visualStyle,
+    musicMood: MOODS[template],
+    ...base,
+  };
+  if (visualStyle !== 'animasi-2d') return recipe;
+  const visuals = VISUALS[language][template];
+  const at = (index: number) => visuals[index];
+  return {
+    ...recipe,
+    hook: { ...recipe.hook, visual: at(0) },
+    points: recipe.points.map((point, index) => ({ ...point, visual: at(index + 1) })),
+    cta: { ...recipe.cta, visual: at(recipe.points.length + 1) },
+  };
 }
 
 /** What "Coba dengar" says. */

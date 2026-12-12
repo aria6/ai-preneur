@@ -17,6 +17,7 @@ import {
   type SmStrategyContent,
   type SmStrategyDto,
   ERROR_CODES,
+  SM_PALETTES,
   SM_REVIEW_DEADLINE_MINUTES,
   type SmApproveContentRequest,
   type SmEvaluationContent,
@@ -25,6 +26,8 @@ import {
   type SmTemplate,
   type SmVoiceDto,
   type SmVoicePreviewRequest,
+  type SmVideoSettings,
+  type SmVisualStyle,
   type SmVoiceSettings,
   type startSmCampaignRequestSchema,
 } from '@ai-preneur/shared';
@@ -47,7 +50,12 @@ import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
 import { sampleRecipe, VOICE_PREVIEW_TEXT } from './sm-samples.js';
-import { campaignVoice, openContentReview, queueContentRender } from './sm.content.js';
+import {
+  campaignRenderLook,
+  campaignVoice,
+  openContentReview,
+  queueContentRender,
+} from './sm.content.js';
 import type { RenderWorker } from './sm.render-worker.js';
 import type { CampaignRunner } from './sm.runner.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
@@ -78,6 +86,8 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
     voice: campaignVoice(campaign).voice,
     voiceRate: campaign.voiceRate,
     voicePitch: campaign.voicePitch,
+    palette: SM_PALETTES.find((name) => name === campaign.videoPalette) ?? 'ungu',
+    music: campaign.videoMusic,
     createdAt: campaign.createdAt.toISOString(),
     completedAt: iso(campaign.completedAt),
   };
@@ -89,6 +99,7 @@ function toRenderDto(render: PmSmRenderRow, queue: { id: string }[]): SmRenderDt
     id: render.id,
     kind: render.kind,
     template: render.template as SmTemplate,
+    visualStyle: renderStyle(render),
     status: render.status,
     progress: render.progress,
     queuePosition: position >= 0 ? position : null,
@@ -100,10 +111,18 @@ function toRenderDto(render: PmSmRenderRow, queue: { id: string }[]): SmRenderDt
   };
 }
 
-/** Latest sample per template. */
+const renderStyle = (render: PmSmRenderRow): SmVisualStyle =>
+  (render.recipe as Partial<SmVideoRecipe> | null)?.visualStyle === 'animasi-2d'
+    ? 'animasi-2d'
+    : 'teks';
+
+/** Latest sample per template and visual style. */
 function latestSamples(rows: PmSmRenderRow[]): PmSmRenderRow[] {
   const seen = new Set<string>();
-  return rows.filter((row) => (seen.has(row.template) ? false : (seen.add(row.template), true)));
+  return rows.filter((row) => {
+    const key = `${row.template}:${renderStyle(row)}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
 }
 
 const VOICE_CACHE_MS = 24 * 3_600_000;
@@ -719,11 +738,38 @@ export function createSmService(deps: {
       return detail(projectId);
     },
 
-    /** Renders a fixed sample in a template with the campaign's voice (replaces the old one). */
+    /** Palette and backsound of the campaign's videos (used by the next renders). */
+    async setVideoSettings(
+      auth: AuthContext,
+      projectId: string,
+      settings: SmVideoSettings,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row) => {
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        await createSmRepository(tx).updateCampaign(campaign.id, {
+          videoPalette: settings.palette,
+          videoMusic: settings.music,
+        });
+      });
+      logger.info('Social campaign video look set', {
+        projectId,
+        ...settings,
+        userId: auth.user.id,
+      });
+      return detail(projectId);
+    },
+
+    /**
+     * Renders a fixed sample in a template and visual style with the campaign's voice and
+     * look (replaces the old one).
+     */
     async requestSample(
       auth: AuthContext,
       projectId: string,
       template: SmTemplate,
+      visualStyle: SmVisualStyle,
     ): Promise<SmMandateDetailResponse> {
       if (!video.renderEnabled)
         throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
@@ -734,7 +780,7 @@ export function createSmService(deps: {
         if (!campaign || campaign.status === 'completed')
           throw conflict('Tidak ada campaign aktif.');
         const previous = (await txSm.listSamples(campaign.id)).filter(
-          (render) => render.template === template,
+          (render) => render.template === template && renderStyle(render) === visualStyle,
         );
         if (previous.some((render) => render.status === 'queued' || render.status === 'running'))
           throw conflict('Contoh video gaya ini masih diproses.');
@@ -746,8 +792,8 @@ export function createSmService(deps: {
           campaignId: campaign.id,
           kind: 'sample',
           template,
-          recipe: sampleRecipe(template, campaign.language as SmLanguage),
-          voice: campaignVoice(campaign),
+          recipe: sampleRecipe(template, campaign.language as SmLanguage, visualStyle),
+          voice: campaignRenderLook(campaign),
           requestedById: auth.user.id,
         });
       });

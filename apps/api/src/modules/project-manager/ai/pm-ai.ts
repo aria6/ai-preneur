@@ -233,7 +233,11 @@ export function createPmAi(deps: {
     },
 
     async smCreator(input, signal) {
-      const expected = input.items.map((item) => ({ ref: item.ref, template: item.template }));
+      const expected = input.items.map((item) => ({
+        ref: item.ref,
+        template: item.template,
+        visualStyle: item.visualStyle,
+      }));
       const { value, meta } = await runParsed(
         'sm_creator',
         smCreatorPrompt(input, todayInJakarta()),

@@ -14,13 +14,13 @@ import {
   type DatabaseExecutor,
   type PmSmRenderRow,
 } from '@ai-preneur/database';
-import type { SmVideoRecipe, SmVoiceSettings } from '@ai-preneur/shared';
+import type { SmVideoRecipe } from '@ai-preneur/shared';
 import { RENDER_CLI_PATH, type RenderJob, type RenderResult } from '@ai-preneur/video';
 
 import type { VideoConfig } from '../../../config/env.js';
 import type { Logger } from '../../../core/logger.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
-import { openContentReview, raiseContentIssue } from './sm.content.js';
+import { openContentReview, raiseContentIssue, type SmRenderLook } from './sm.content.js';
 import { createSmRepository } from './sm.repository.js';
 
 const POLL_MS = 5_000;
@@ -180,7 +180,7 @@ export function createRenderWorker(deps: {
     const workDir = await mkdtemp(join(tmpdir(), 'aip-render-'));
     const started = Date.now();
     try {
-      const voice = render.voice as SmVoiceSettings;
+      const voice = render.voice as SmRenderLook;
       const job: RenderJob = {
         recipe: render.recipe as SmVideoRecipe,
         voice: { voice: voice.voice, rate: voice.rate, pitch: voice.pitch },
@@ -189,6 +189,8 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: config.concurrency,
+        ...(voice.palette ? { palette: voice.palette } : {}),
+        music: voice.music ?? true,
       };
       const jobFile = join(workDir, 'job.json');
       await writeFile(jobFile, JSON.stringify(job));

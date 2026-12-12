@@ -1,5 +1,11 @@
 import type { DatabaseExecutor, PmSmCampaignRow, PmSmContentRow } from '@ai-preneur/database';
-import { SM_DEFAULT_VOICES, type SmVideoRecipe, type SmVoiceSettings } from '@ai-preneur/shared';
+import {
+  SM_DEFAULT_VOICES,
+  SM_PALETTES,
+  type SmPalette,
+  type SmVideoRecipe,
+  type SmVoiceSettings,
+} from '@ai-preneur/shared';
 
 import { createPmRepository } from '../pm.repository.js';
 import { createSmRepository } from './sm.repository.js';
@@ -31,6 +37,17 @@ export function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
   };
 }
 
+/** What a render snapshots of the campaign (stored in `pm_sm_renders.voice`). */
+export type SmRenderLook = SmVoiceSettings & { palette?: SmPalette; music?: boolean };
+
+export function campaignRenderLook(campaign: PmSmCampaignRow): SmRenderLook {
+  return {
+    ...campaignVoice(campaign),
+    palette: SM_PALETTES.find((name) => name === campaign.videoPalette) ?? 'ungu',
+    music: campaign.videoMusic,
+  };
+}
+
 /**
  * Queues the content's video with its (new) script: rendering → review. Rendered right away
  * when the owner is waiting (their own edit, or "Produksi sekarang").
@@ -50,7 +67,7 @@ export async function queueContentRender(
     urgent: userId !== null || content.rushRequestedAt !== null,
     template: recipe.template,
     recipe,
-    voice: campaignVoice(campaign),
+    voice: campaignRenderLook(campaign),
     requestedById: userId,
   });
   await createPmRepository(tx).resolveDecision(content.id, 'revised', userId);
