@@ -4,9 +4,14 @@
  */
 import {
   SM_CONTENT_STATUS_LABELS,
+  SM_MUSIC_MOOD_LABELS,
+  SM_MUSIC_MOODS,
   SM_REVIEW_DEADLINE_MINUTES,
+  SM_SCENE_INFO,
   SM_TEMPLATE_INFO,
   SM_TEMPLATES,
+  SM_VISUAL_STYLE_INFO,
+  SM_VISUAL_STYLES,
   type SmContentDto,
   type SmContentStatus,
   type SmMandateDetailResponse,
@@ -173,19 +178,60 @@ function RecipeEditor({
         onSubmit({ ...recipe, hashtags: parseTags(tags) });
       }}
     >
-      <SelectField
-        label="Gaya video"
-        value={recipe.template}
-        onChange={(event) =>
-          setRecipe({ ...recipe, template: event.target.value as SmVideoRecipe['template'] })
-        }
-      >
-        {SM_TEMPLATES.map((key) => (
-          <option key={key} value={key}>
-            {SM_TEMPLATE_INFO[key].label}
-          </option>
-        ))}
-      </SelectField>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SelectField
+          label="Gaya visual"
+          value={recipe.visualStyle}
+          onChange={(event) =>
+            setRecipe({
+              ...recipe,
+              visualStyle: event.target.value as SmVideoRecipe['visualStyle'],
+            })
+          }
+        >
+          {SM_VISUAL_STYLES.map((key) => (
+            <option key={key} value={key}>
+              {SM_VISUAL_STYLE_INFO[key].label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Susunan video"
+          value={recipe.template}
+          onChange={(event) =>
+            setRecipe({ ...recipe, template: event.target.value as SmVideoRecipe['template'] })
+          }
+        >
+          {SM_TEMPLATES.map((key) => (
+            <option key={key} value={key}>
+              {SM_TEMPLATE_INFO[key].label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Musik latar"
+          value={recipe.musicMood ?? ''}
+          onChange={(event) =>
+            setRecipe({
+              ...recipe,
+              musicMood: (event.target.value || null) as SmVideoRecipe['musicMood'],
+            })
+          }
+        >
+          {SM_MUSIC_MOODS.map((key) => (
+            <option key={key} value={key}>
+              {SM_MUSIC_MOOD_LABELS[key]}
+            </option>
+          ))}
+          <option value="">Tanpa musik</option>
+        </SelectField>
+      </div>
+      {recipe.visualStyle === 'animasi-2d' && (
+        <p className="text-xs text-slate-500">
+          Gambar dan adegan tiap layar dipilih AI. Layar tanpa adegan (mis. naskah lama atau poin
+          baru) otomatis diberi gambar yang cocok dengan teksnya.
+        </p>
+      )}
       <div className="space-y-2">
         <p className="text-sm font-medium text-slate-700">Isi video (urut per layar)</p>
         <SegmentFields
@@ -276,12 +322,26 @@ function ScriptView({ recipe }: { recipe: SmVideoRecipe }) {
     ...recipe.points.map((segment, index) => ({ label: `Poin ${index + 1}`, segment })),
     { label: 'Penutup', segment: recipe.cta },
   ];
+  const animated = recipe.visualStyle === 'animasi-2d';
   return (
     <div className="space-y-3 text-sm">
+      <p className="text-xs text-slate-500">
+        Gaya visual: <b>{SM_VISUAL_STYLE_INFO[recipe.visualStyle].label}</b> · Susunan:{' '}
+        <b>{SM_TEMPLATE_INFO[recipe.template].label}</b> · Musik:{' '}
+        <b>{recipe.musicMood ? SM_MUSIC_MOOD_LABELS[recipe.musicMood] : 'Tanpa musik'}</b>
+      </p>
       <ol className="space-y-2">
         {segments.map(({ label, segment }) => (
           <li key={label} className="rounded-lg bg-slate-50 p-2.5">
-            <p className="text-xs font-semibold text-slate-500">{label}</p>
+            <p className="text-xs font-semibold text-slate-500">
+              {label}
+              {animated && segment.visual && (
+                <span className="font-normal">
+                  {' '}
+                  · Adegan: {SM_SCENE_INFO[segment.visual.scene]}
+                </span>
+              )}
+            </p>
             <p className="font-medium text-slate-900">
               {segment.heading && <span className="text-violet-700">{segment.heading} · </span>}
               {segment.text}

@@ -1,15 +1,23 @@
 /**
  * "Pengaturan video": the campaign's narration voice (Edge TTS, filtered by the campaign
- * language, or typed manually), a "Coba dengar" preview, and a sample video per template
- * so the owner can judge the style and voice before production starts.
+ * language, or typed manually), a "Coba dengar" preview, the look (color palette,
+ * backsound), and a sample video per template and visual style so the owner can judge
+ * them before production starts.
  */
 import {
+  SM_PALETTE_COLORS,
+  SM_PALETTES,
   SM_TEMPLATE_INFO,
   SM_TEMPLATES,
+  SM_VISUAL_STYLE_INFO,
+  SM_VISUAL_STYLES,
   type SmCampaignDto,
   type SmMandateDetailResponse,
+  type SmPalette,
   type SmRenderDto,
   type SmTemplate,
+  type SmVideoSettings,
+  type SmVisualStyle,
   type SmVoiceDto,
 } from '@ai-preneur/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -202,6 +210,89 @@ function VoiceSettings({
   );
 }
 
+function LookSettings({
+  campaign,
+  canManage,
+  busy,
+  onSave,
+}: {
+  campaign: SmCampaignDto;
+  canManage: boolean;
+  busy: boolean;
+  onSave: (settings: SmVideoSettings) => void;
+}) {
+  const [palette, setPalette] = useState<SmPalette>(campaign.palette);
+  const [music, setMusic] = useState(campaign.music);
+  const dirty = palette !== campaign.palette || music !== campaign.music;
+  return (
+    <div className="mt-5 space-y-3">
+      <h3 className="text-sm font-semibold text-slate-800">Tampilan & suara latar</h3>
+      <div>
+        <p className="mb-1.5 text-sm text-slate-700">Palet warna</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Palet warna">
+          {SM_PALETTES.map((key) => {
+            const colors = SM_PALETTE_COLORS[key];
+            const selected = key === palette;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={!canManage}
+                onClick={() => setPalette(key)}
+                className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${
+                  selected
+                    ? 'border-primary-500 ring-2 ring-primary-200'
+                    : 'border-slate-200 hover:border-slate-300'
+                } disabled:cursor-not-allowed`}
+              >
+                <span
+                  className="relative size-6 overflow-hidden rounded-full"
+                  style={{ background: `linear-gradient(135deg, ${colors.from}, ${colors.to})` }}
+                >
+                  <span
+                    className="absolute right-0 bottom-0 size-2.5 rounded-full"
+                    style={{ background: colors.accent }}
+                  />
+                </span>
+                {colors.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={music}
+          disabled={!canManage}
+          onChange={(event) => setMusic(event.target.checked)}
+        />
+        <span>
+          Musik latar & efek suara
+          <span className="block text-xs text-slate-500">
+            Musik dibuat otomatis sesuai suasana tiap konten, mengecil saat narasi berbicara, dan
+            memudar pelan di akhir.
+          </span>
+        </span>
+      </label>
+      {canManage && (
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={busy}
+          disabled={!dirty}
+          onClick={() => onSave({ palette, music })}
+        >
+          Simpan tampilan
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function formatSize(bytes: number | null): string {
   if (!bytes) return '';
   return bytes >= 1_048_576
@@ -313,8 +404,9 @@ export function VideoPanel({
     <Card className="p-4">
       <h2 className="font-semibold text-slate-900">Pengaturan video</h2>
       <p className="mb-4 text-sm text-slate-500">
-        Suara narasi dipakai untuk semua video campaign ini. Buat contoh video untuk menilai gaya
-        dan suaranya; render berjalan satu per satu di server, jadi bisa butuh beberapa menit.
+        Suara, palet warna, dan musik latar dipakai untuk semua video campaign ini (gaya visual
+        dipilih AI per konten dan bisa anda ubah saat meninjau). Buat contoh video untuk menilainya;
+        render berjalan satu per satu di server, jadi bisa butuh beberapa menit.
       </p>
       <VoiceSettings
         key={`${campaign.voice}|${campaign.voiceRate}|${campaign.voicePitch}`}
@@ -323,21 +415,81 @@ export function VideoPanel({
         busy={busy === 'voice'}
         onSave={(settings) => void act('voice', () => smService.setVoice(projectId, settings))}
       />
-      <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-800">Contoh video per gaya</h3>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {SM_TEMPLATES.map((template) => (
-          <SampleCard
-            key={template}
-            template={template}
-            render={samples.find((sample) => sample.template === template)}
-            canManage={canManage}
-            busy={busy === `sample:${template}`}
-            onRender={() =>
-              void act(`sample:${template}`, () => smService.requestSample(projectId, template))
-            }
-          />
-        ))}
-      </div>
+      <LookSettings
+        key={`${campaign.palette}|${campaign.music}`}
+        campaign={campaign}
+        canManage={canManage}
+        busy={busy === 'look'}
+        onSave={(settings) =>
+          void act('look', () => smService.setVideoSettings(projectId, settings))
+        }
+      />
+      <SampleList
+        projectId={projectId}
+        samples={samples}
+        canManage={canManage}
+        busy={busy}
+        act={act}
+      />
     </Card>
+  );
+}
+
+function SampleList({
+  projectId,
+  samples,
+  canManage,
+  busy,
+  act,
+}: {
+  projectId: string;
+  samples: SmRenderDto[];
+  canManage: boolean;
+  busy: string | null;
+  act: (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
+}) {
+  const [style, setStyle] = useState<SmVisualStyle>('animasi-2d');
+  return (
+    <>
+      <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-800">Contoh video</h3>
+        <div className="flex rounded-lg border border-slate-200 p-0.5" role="tablist">
+          {SM_VISUAL_STYLES.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={key === style}
+              onClick={() => setStyle(key)}
+              className={`rounded-md px-3 py-1 text-sm ${
+                key === style ? 'bg-primary-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {SM_VISUAL_STYLE_INFO[key].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mb-3 text-xs text-slate-500">{SM_VISUAL_STYLE_INFO[style].description}</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {SM_TEMPLATES.map((template) => {
+          const key = `sample:${template}:${style}`;
+          return (
+            <SampleCard
+              key={`${template}:${style}`}
+              template={template}
+              render={samples.find(
+                (sample) => sample.template === template && sample.visualStyle === style,
+              )}
+              canManage={canManage}
+              busy={busy === key}
+              onRender={() =>
+                void act(key, () => smService.requestSample(projectId, template, style))
+              }
+            />
+          );
+        })}
+      </div>
+    </>
   );
 }
