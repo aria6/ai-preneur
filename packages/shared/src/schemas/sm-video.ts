@@ -153,11 +153,11 @@ export const SM_MUSIC_MOOD_LABELS: Record<SmMusicMood, string> = {
 const onScreen = (max: number, label: string) =>
   z.string().trim().min(1, `${label} wajib diisi`).max(max, `${label} maksimal ${max} karakter`);
 
-/** Name of a picture in the video asset catalog (packages/video). */
-export const smAssetKeySchema = z
-  .string()
-  .trim()
-  .regex(/^[a-z0-9-]{1,40}$/, 'Nama gambar tidak valid');
+/**
+ * A picture: what it shows in a few words ("kambing", "water pump") or an exact name from
+ * the video asset catalog (packages/video). The renderer picks the closest picture.
+ */
+export const smAssetKeySchema = z.string().trim().min(1).max(40, 'Gambar maksimal 40 karakter');
 
 /** What one `animasi-2d` screen shows besides its text (ignored by the `teks` style). */
 export const smSceneVisualSchema = z.object({
@@ -205,6 +205,8 @@ export const smVideoRecipeSchema = z.object({
   points: z.array(smVideoSegmentSchema).min(1, 'Minimal 1 poin').max(6, 'Maksimal 6 poin'),
   /** Last screen: the call to action. */
   cta: smVideoSegmentSchema,
+  /** Big title of the cover (thumbnail); empty = the hook's text. */
+  coverTitle: z.string().trim().max(60, 'Judul cover maksimal 60 karakter').default(''),
   caption: z.string().trim().max(2_200, 'Caption maksimal 2.200 karakter'),
   hashtags: z
     .array(
