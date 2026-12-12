@@ -153,9 +153,9 @@ function IdeaBadges({ idea, followUps }: { idea: BankIdeaSummaryDto; followUps: 
 
 function MarketText({ idea }: { idea: BankIdeaSummaryDto }) {
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1" title="Cakupan pasar yang dipakai saat riset">
       <Icon name={idea.marketScope === 'global' ? 'globe' : 'mapPin'} className="size-3.5" />
-      {BANK_IDEA_MARKET_SCOPE_LABELS[idea.marketScope]}
+      Pasar {BANK_IDEA_MARKET_SCOPE_LABELS[idea.marketScope]}
     </span>
   );
 }
@@ -414,18 +414,24 @@ export function BankIdeaListPage() {
                 className="h-9 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
               />
             </div>
-            <select
-              aria-label="Urutkan"
-              value={sort}
-              onChange={(event) => setSort(event.target.value as Sort)}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-700 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
-            >
-              {(Object.keys(SORT_LABELS) as Sort[]).map((key) => (
-                <option key={key} value={key}>
-                  {SORT_LABELS[key]}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                aria-label="Urutkan"
+                value={sort}
+                onChange={(event) => setSort(event.target.value as Sort)}
+                className="h-9 cursor-pointer appearance-none rounded-lg border border-slate-300 bg-white pr-9 pl-3 text-sm text-slate-700 hover:border-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
+              >
+                {(Object.keys(SORT_LABELS) as Sort[]).map((key) => (
+                  <option key={key} value={key}>
+                    {SORT_LABELS[key]}
+                  </option>
+                ))}
+              </select>
+              <Icon
+                name="chevronDown"
+                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-slate-400"
+              />
+            </div>
             <div
               className="flex rounded-lg border border-slate-300 bg-white p-0.5"
               role="group"
