@@ -1,11 +1,11 @@
 import type { SmPaletteColors, SmSceneVisual } from '@ai-preneur/shared';
 import type { CSSProperties, ReactNode } from 'react';
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 
 import { ICONS } from '../assets/icons.generated';
 import type { ReelSegment, ReelWord } from '../types';
 import { hasIllustration, Illustration } from './Illustration';
-import { fitSize, usePalette } from './theme';
+import { fitSize, usePalette, usePictures } from './theme';
 
 /**
  * The `animasi-2d` style: one animated scene per screen (pictures appear on the word that
@@ -34,8 +34,8 @@ function useFloat(speed = 1, amount = 10): number {
   return Math.sin((frame / 30) * speed * Math.PI) * amount;
 }
 
-/** An illustration, or an outline icon on a round badge. */
-function Picture({
+/** An illustration, a full-color emoji picture, or an outline icon on a round badge. */
+export function Picture({
   name,
   size,
   tone = 'badge',
@@ -46,8 +46,27 @@ function Picture({
 }) {
   const frame = useCurrentFrame();
   const palette = usePalette();
+  const pictures = usePictures();
   const t = (frame % 90) / 90;
   if (hasIllustration(name)) return <Illustration name={name} size={size} t={t} />;
+  const uri = pictures[name];
+  if (uri)
+    return (
+      <div style={{ width: size, height: size, position: 'relative' }}>
+        <div
+          style={{
+            position: 'absolute',
+            left: '12%',
+            right: '12%',
+            bottom: '1%',
+            height: '8%',
+            borderRadius: '50%',
+            background: 'rgba(0,0,0,0.18)',
+          }}
+        />
+        <Img src={uri} style={{ position: 'absolute', inset: '4%', width: '92%', height: '92%' }} />
+      </div>
+    );
   const icon = ICONS[name] ?? ICONS.bulb;
   const shapes = (icon?.s ?? []).map(([tag, attrs], index) => {
     const Tag = tag as 'path';

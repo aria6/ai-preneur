@@ -13,7 +13,7 @@ import {
 
 import type { ReelProps, ReelSegment } from '../types';
 import { Captions, Scene2D } from './Animated';
-import { FONT, fitSize, PaletteContext, usePalette } from './theme';
+import { FONT, fitSize, PaletteContext, PicturesContext, usePalette } from './theme';
 
 function useEnter(delay = 0) {
   const frame = useCurrentFrame();
@@ -227,47 +227,57 @@ function useFonts() {
   }, [handle]);
 }
 
-export function Reel({ template, visualStyle, palette, segments, label, soundSrc }: ReelProps) {
+export function Reel({
+  template,
+  visualStyle,
+  palette,
+  segments,
+  label,
+  soundSrc,
+  pictures,
+}: ReelProps) {
   useFonts();
   const animated = visualStyle === 'animasi-2d';
   return (
     <PaletteContext.Provider value={palette}>
-      <AbsoluteFill style={{ fontFamily: FONT }}>
-        <Background />
-        {soundSrc && <Html5Audio src={soundSrc} />}
-        <Series>
-          {segments.map((segment, index) => (
-            <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
-              {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
-              {animated && segment.visual ? (
-                <>
-                  <Scene2D segment={segment} visual={segment.visual} />
-                  <Captions words={segment.words} />
-                </>
-              ) : (
-                <>
-                  {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
-                  {segment.kind === 'point' && <Point segment={segment} template={template} />}
-                  {segment.kind === 'cta' && <Cta segment={segment} />}
-                </>
-              )}
-            </Series.Sequence>
-          ))}
-        </Series>
-        <Progress />
-        <div
-          style={{
-            position: 'absolute',
-            top: 110,
-            left: 80,
-            fontSize: 34,
-            fontWeight: 600,
-            color: palette.soft,
-          }}
-        >
-          {label}
-        </div>
-      </AbsoluteFill>
+      <PicturesContext.Provider value={pictures}>
+        <AbsoluteFill style={{ fontFamily: FONT }}>
+          <Background />
+          {soundSrc && <Html5Audio src={soundSrc} />}
+          <Series>
+            {segments.map((segment, index) => (
+              <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
+                {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
+                {animated && segment.visual ? (
+                  <>
+                    <Scene2D segment={segment} visual={segment.visual} />
+                    <Captions words={segment.words} />
+                  </>
+                ) : (
+                  <>
+                    {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
+                    {segment.kind === 'point' && <Point segment={segment} template={template} />}
+                    {segment.kind === 'cta' && <Cta segment={segment} />}
+                  </>
+                )}
+              </Series.Sequence>
+            ))}
+          </Series>
+          <Progress />
+          <div
+            style={{
+              position: 'absolute',
+              top: 110,
+              left: 80,
+              fontSize: 34,
+              fontWeight: 600,
+              color: palette.soft,
+            }}
+          >
+            {label}
+          </div>
+        </AbsoluteFill>
+      </PicturesContext.Provider>
     </PaletteContext.Provider>
   );
 }

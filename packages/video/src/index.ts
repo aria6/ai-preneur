@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url';
 
-export { ASSET_KEYS, assetCatalogForPrompt, isAsset } from './assets/catalog.js';
 export { listEdgeVoices, previewVoice, synthesize } from './tts.js';
 export type { EdgeVoice, TtsProvider, VoiceOptions } from './tts.js';
 export type { RenderJob, RenderResult } from './render.js';

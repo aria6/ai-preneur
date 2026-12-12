@@ -25,3 +25,10 @@ export function fitSize(text: string, base: number, min: number): number {
   if (length <= 40) return base;
   return Math.max(min, Math.round(base * Math.sqrt(40 / length)));
 }
+
+/** SVG data URIs of the emoji pictures of this video (key → URI). */
+export const PicturesContext = createContext<Record<string, string>>({});
+
+export function usePictures(): Record<string, string> {
+  return useContext(PicturesContext);
+}

@@ -15,10 +15,10 @@ import {
 } from '@ai-preneur/shared';
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-import { resolveVisual } from './assets/catalog.js';
+import { emojiPictures, pickAsset, resolveAsset, resolveVisual } from './assets/catalog.js';
 import { writeSoundBed, type SoundCue } from './audio.js';
 import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
-import type { ReelProps, ReelSegment, ReelWord } from './types.js';
+import type { CoverProps, ReelProps, ReelSegment, ReelWord } from './types.js';
 
 export interface RenderJob {
   recipe: SmVideoRecipe;
@@ -36,6 +36,8 @@ export interface RenderJob {
   palette?: SmPalette;
   /** Backsound + sound effects (default on). */
   music?: boolean;
+  /** `cover`: only the cover image again (the video is kept). Default: video + cover. */
+  mode?: 'full' | 'cover';
 }
 
 export interface RenderResult {
@@ -105,12 +107,74 @@ async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-/** Narration → durations → Remotion render (H.264 MP4) + JPEG thumbnail. */
+const paletteOf = (job: RenderJob): SmPalette =>
+  job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
+
+/** Cover: the Creator's cover title (or the hook) and the hook's main picture. */
+function coverProps(
+  job: RenderJob,
+  recipe: SmVideoRecipe,
+  palette: SmPalette,
+  hookPicture: string | null | undefined,
+): CoverProps {
+  const title = recipe.coverTitle?.trim() || recipe.hook.text;
+  const picture =
+    hookPicture ??
+    resolveAsset(recipe.hook.visual?.icon) ??
+    pickAsset(`${title} ${recipe.hook.text} ${recipe.hook.narration}`);
+  return {
+    title,
+    picture,
+    palette: SM_PALETTE_COLORS[palette],
+    label: job.label,
+    pictures: emojiPictures([picture]),
+  };
+}
+
+async function renderCover(job: RenderJob, props: CoverProps): Promise<string> {
+  const browserExecutable = job.browserExecutable;
+  if (!browserExecutable) await ensureBrowser();
+  const composition = await selectComposition({
+    serveUrl: BUNDLE_DIR,
+    id: 'Cover',
+    inputProps: props,
+    browserExecutable,
+  });
+  const thumbnailFile = join(job.workDir, 'thumbnail.jpg');
+  await renderStill({
+    composition,
+    serveUrl: BUNDLE_DIR,
+    output: thumbnailFile,
+    inputProps: props,
+    frame: 0,
+    imageFormat: 'jpeg',
+    jpegQuality: 90,
+    browserExecutable,
+  });
+  return thumbnailFile;
+}
+
+/**
+ * Narration → durations → Remotion render (H.264 MP4) + JPEG cover. In `cover` mode only
+ * the cover is made (no narration, no video).
+ */
 export async function renderReel(
   job: RenderJob,
   onProgress: (fraction: number) => void = () => {},
 ): Promise<RenderResult> {
   await mkdir(job.workDir, { recursive: true });
+  if (job.mode === 'cover') {
+    const recipe = job.recipe;
+    const used = new Set<string>();
+    const hookPicture =
+      recipe.visualStyle === 'animasi-2d' ? resolveVisual(recipe.hook, used).icon : null;
+    const thumbnailFile = await renderCover(
+      job,
+      coverProps(job, recipe, paletteOf(job), hookPicture),
+    );
+    onProgress(1);
+    return { videoFile: '', thumbnailFile, durationSec: 0 };
+  }
   const recipe: SmVideoRecipe = {
     ...job.recipe,
     visualStyle: job.recipe.visualStyle ?? 'teks',
@@ -193,7 +257,12 @@ export async function renderReel(
       visual: entry.visual,
       cues: entry.cues,
     }));
-    const palette = job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
+    const palette = paletteOf(job);
+    const pictureKeys = timeline.flatMap((entry) =>
+      entry.visual
+        ? [entry.visual.icon ?? '', ...entry.visual.items.map((item) => item.icon ?? '')]
+        : [],
+    );
     const inputProps: ReelProps = {
       template: recipe.template,
       visualStyle: recipe.visualStyle,
@@ -201,6 +270,7 @@ export async function renderReel(
       label: job.label,
       segments,
       soundSrc: soundFile ? `${url}/${soundFile}` : null,
+      pictures: emojiPictures(pictureKeys),
     };
 
     const browserExecutable = job.browserExecutable;
@@ -225,16 +295,10 @@ export async function renderReel(
       onProgress: ({ progress }) => onProgress(0.15 + progress * 0.8),
     });
 
-    const thumbnailFile = join(job.workDir, 'thumbnail.jpg');
-    await renderStill({
-      composition,
-      serveUrl: BUNDLE_DIR,
-      output: thumbnailFile,
-      inputProps,
-      frame: Math.min(composition.durationInFrames - 1, SM_VIDEO.fps),
-      imageFormat: 'jpeg',
-      browserExecutable,
-    });
+    const thumbnailFile = await renderCover(
+      job,
+      coverProps(job, recipe, palette, timeline[0]?.visual?.icon ?? null),
+    );
     await stat(videoFile);
     onProgress(1);
     return {

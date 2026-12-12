@@ -37,5 +37,18 @@ export interface ReelProps {
   label: string;
   /** Backsound + effects (one track for the whole video), or null. */
   soundSrc: string | null;
+  /** SVG data URIs of the `emoji:*` pictures used. */
+  pictures: Record<string, string>;
+  [key: string]: unknown;
+}
+
+/** The cover image (1080×1920, safe for Instagram's 4:5 grid crop). */
+export interface CoverProps {
+  title: string;
+  /** Catalog name of the main picture. */
+  picture: string;
+  palette: SmPaletteColors;
+  label: string;
+  pictures: Record<string, string>;
   [key: string]: unknown;
 }

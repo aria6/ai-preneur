@@ -4,7 +4,8 @@ import '@fontsource/poppins/800.css';
 
 import { Composition } from 'remotion';
 
-import type { ReelProps } from '../types';
+import type { CoverProps, ReelProps } from '../types';
+import { Cover } from './Cover';
 import { Reel } from './Reel';
 
 const FPS = 30;
@@ -25,6 +26,7 @@ const defaultProps: ReelProps = {
     card: 'rgba(255,255,255,0.10)',
   },
   soundSrc: null,
+  pictures: {},
   label: '@akun',
   segments: [
     {
@@ -57,22 +59,41 @@ const defaultProps: ReelProps = {
   ],
 };
 
+const coverProps: CoverProps = {
+  title: 'Contoh judul cover',
+  picture: 'gambar-ide',
+  palette: defaultProps.palette,
+  label: '@akun',
+  pictures: {},
+};
+
 export function RemotionRoot() {
   return (
-    <Composition
-      id="Reel"
-      component={Reel}
-      width={1080}
-      height={1920}
-      fps={FPS}
-      durationInFrames={180}
-      defaultProps={defaultProps}
-      calculateMetadata={({ props }) => ({
-        durationInFrames: Math.max(
-          1,
-          props.segments.reduce((total, segment) => total + segment.durationInFrames, 0),
-        ),
-      })}
-    />
+    <>
+      <Composition
+        id="Cover"
+        component={Cover}
+        width={1080}
+        height={1920}
+        fps={FPS}
+        durationInFrames={1}
+        defaultProps={coverProps}
+      />
+      <Composition
+        id="Reel"
+        component={Reel}
+        width={1080}
+        height={1920}
+        fps={FPS}
+        durationInFrames={180}
+        defaultProps={defaultProps}
+        calculateMetadata={({ props }) => ({
+          durationInFrames: Math.max(
+            1,
+            props.segments.reduce((total, segment) => total + segment.durationInFrames, 0),
+          ),
+        })}
+      />
+    </>
   );
 }
