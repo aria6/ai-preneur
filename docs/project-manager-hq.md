@@ -84,15 +84,21 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `angka` (angka naik + cincin persen), `grafik`, `daftar-ikon`, `sebab-akibat`, `kutipan` — judul dari
   teks layar dan caption per kata di bawah (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
   1450+). Gambar muncul tepat saat katanya diucapkan (waktu per kata dari Edge TTS; TTS `silent` = perkiraan).
-  Pustaka gambar (`src/assets/catalog.ts`), dicari dengan kata (Indonesia/Inggris), jadi niche baru tidak
-  perlu gambar baru dan katalog tidak masuk prompt: ilustrasi kita `gambar-*`
-  (`src/remotion/Illustration.tsx`), ±1.600 **Fluent Emoji Flat** (Microsoft, MIT; SVG dibaca dari
-  `@iconify-json/fluent-emoji-flat` saat render, indeks nama+kata kunci en/id dari Unicode CLDR di
-  `emoji-index.generated.ts` — `pnpm --filter @ai-preneur/video emoji`), dan ±140 ikon garis Tabler (MIT,
-  `icon-list.txt` → `icons.generated.ts`, `pnpm --filter @ai-preneur/video icons`) untuk simbol abstrak.
-  Creator menulis `icon` sebagai 1–3 kata benda (mis. "goat", "water pump"); nama yang cocok persis menang,
-  ilustrasi berwarna diutamakan atas ikon garis; layar tanpa adegan diberi gambar dari teksnya. Semua
-  simbol SVG (server tanpa font emoji); tidak ada gambar di storage.
+  **Satu gaya ilustrasi flat**: gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
+  `assets/illustration-list.ts`) + **Pustaka Ilustrasi** dari AI Ilustrator (tabel `pm_sm_illustrations`).
+  Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
+  dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
+  cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
+- **AI Ilustrator** (`ai/sm-illustrator.ts`, `social/sm.illustrations.ts`): di job `sm_produce`, setelah naskah
+  ditulis, benda yang belum ada di pustaka digambar (Claude CLI, maks 8 per panggilan, contoh SVG bawaan
+  sebagai acuan gaya) dan **langsung dipakai** sebelum render diantrekan. SVG dibangun ulang dari daftar
+  elemen/atribut yang diizinkan (tanpa script, link, teks, style, `url()`). Gagal → baris `failed` (tidak
+  dicoba otomatis lagi; owner bisa "Gambar ulang"). Gambar ulang berjalan di latar belakang saat slot AI
+  kosong; gambar lama tetap dipakai sampai yang baru jadi.
+- **Sistem → Pustaka Ilustrasi** (`/system/illustrations`, izin `system.storage.manage`): daftar gambar AI,
+  cari, Gambar ulang (dengan catatan), Ubah nama & nama lain, Hapus; daftar nama gambar bawaan.
+  API: `GET /api/system/illustrations`, `PATCH /:id {name, keywords}`, `POST /:id/redraw {note?}`,
+  `DELETE /:id`.
 - **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,
   ≤ 40 karakter; kosong = teks hook) + gambar utama hook + palet + nama akun, semua di y 300–1600 (aman
   untuk crop 4:5 grid profil). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
