@@ -361,6 +361,10 @@ export const pmSmCampaigns = pgTable(
     /** Speaking rate change in percent and pitch change in Hz. */
     voiceRate: integer().notNull().default(0),
     voicePitch: integer().notNull().default(0),
+    /** Color palette of the videos (SmPalette). */
+    videoPalette: varchar({ length: 20 }).notNull().default('ungu'),
+    /** Backsound + sound effects on the videos. */
+    videoMusic: boolean().notNull().default(true),
     /** Last campaign week whose evaluation was written (0 = none yet). */
     evaluatedWeek: integer().notNull().default(0),
     createdById: uuid(),

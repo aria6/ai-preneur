@@ -28,8 +28,158 @@ export const SM_TEMPLATE_INFO: Record<SmTemplate, { label: string; description: 
 
 export const SM_VIDEO = { width: 1080, height: 1920, fps: 30 } as const;
 
+// ---- Visual style, palette, music --------------------------------------------------------
+
+/**
+ * Visual style (independent of the template, which is the screen order): `teks` = kinetic
+ * text on a gradient, `animasi-2d` = 2D motion graphics (icons/illustrations, animated
+ * scenes, per-word captions). The Creator picks one per content; the owner can change it.
+ */
+export const SM_VISUAL_STYLES = ['teks', 'animasi-2d'] as const;
+export type SmVisualStyle = (typeof SM_VISUAL_STYLES)[number];
+export const SM_VISUAL_STYLE_INFO: Record<SmVisualStyle, { label: string; description: string }> = {
+  teks: {
+    label: 'Teks',
+    description: 'Teks besar bergerak di atas latar gradasi. Cocok untuk kutipan dan motivasi.',
+  },
+  'animasi-2d': {
+    label: 'Animasi 2D',
+    description:
+      'Ikon dan ilustrasi bergerak sesuai narasi, dengan teks per kata. Cocok untuk edukasi.',
+  },
+};
+
+/** Scene types of `animasi-2d` (what the content area of one screen shows). */
+export const SM_SCENES = [
+  'ikon',
+  'banding',
+  'langkah',
+  'angka',
+  'grafik',
+  'daftar-ikon',
+  'sebab-akibat',
+  'kutipan',
+] as const;
+export type SmScene = (typeof SM_SCENES)[number];
+export const SM_SCENE_INFO: Record<SmScene, string> = {
+  ikon: 'Ikon besar',
+  banding: 'Perbandingan',
+  langkah: 'Alur/langkah',
+  angka: 'Angka',
+  grafik: 'Grafik batang',
+  'daftar-ikon': 'Daftar berikon',
+  'sebab-akibat': 'Sebab → akibat',
+  kutipan: 'Kutipan',
+};
+
+/** Color palettes of a campaign's videos. */
+export const SM_PALETTES = ['ungu', 'laut', 'hutan', 'senja', 'arang'] as const;
+export type SmPalette = (typeof SM_PALETTES)[number];
+export interface SmPaletteColors {
+  label: string;
+  /** Background gradient. */
+  from: string;
+  to: string;
+  /** Highlights (numbers, active caption word, arrows). */
+  accent: string;
+  /** Second accent (charts, comparison side B). */
+  accent2: string;
+  text: string;
+  soft: string;
+  card: string;
+}
+export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
+  ungu: {
+    label: 'Ungu malam',
+    from: '#1e1b4b',
+    to: '#4c1d95',
+    accent: '#facc15',
+    accent2: '#38bdf8',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.78)',
+    card: 'rgba(255,255,255,0.10)',
+  },
+  laut: {
+    label: 'Biru laut',
+    from: '#082f49',
+    to: '#0e7490',
+    accent: '#fde047',
+    accent2: '#fb923c',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.8)',
+    card: 'rgba(255,255,255,0.11)',
+  },
+  hutan: {
+    label: 'Hijau hutan',
+    from: '#052e16',
+    to: '#166534',
+    accent: '#fcd34d',
+    accent2: '#7dd3fc',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.8)',
+    card: 'rgba(255,255,255,0.11)',
+  },
+  senja: {
+    label: 'Senja',
+    from: '#431407',
+    to: '#be123c',
+    accent: '#fde68a',
+    accent2: '#5eead4',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.82)',
+    card: 'rgba(255,255,255,0.12)',
+  },
+  arang: {
+    label: 'Arang',
+    from: '#0a0a0a',
+    to: '#27272a',
+    accent: '#a3e635',
+    accent2: '#f472b6',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.75)',
+    card: 'rgba(255,255,255,0.09)',
+  },
+};
+
+/** Backsound mood (generated music). The Creator picks one per content. */
+export const SM_MUSIC_MOODS = ['santai', 'semangat', 'serius'] as const;
+export type SmMusicMood = (typeof SM_MUSIC_MOODS)[number];
+export const SM_MUSIC_MOOD_LABELS: Record<SmMusicMood, string> = {
+  santai: 'Santai',
+  semangat: 'Semangat',
+  serius: 'Serius',
+};
+
 const onScreen = (max: number, label: string) =>
   z.string().trim().min(1, `${label} wajib diisi`).max(max, `${label} maksimal ${max} karakter`);
+
+/** Name of a picture in the video asset catalog (packages/video). */
+export const smAssetKeySchema = z
+  .string()
+  .trim()
+  .regex(/^[a-z0-9-]{1,40}$/, 'Nama gambar tidak valid');
+
+/** What one `animasi-2d` screen shows besides its text (ignored by the `teks` style). */
+export const smSceneVisualSchema = z.object({
+  scene: z.enum(SM_SCENES),
+  /** Main picture (ikon, angka, kutipan); optional elsewhere. */
+  icon: smAssetKeySchema.optional(),
+  /** The figure of an `angka` scene, e.g. "70%", "3x", "Rp50 rb". */
+  number: z.string().trim().max(16, 'Angka maksimal 16 karakter').optional(),
+  /** Sides / steps / list rows / bars (2 for banding and sebab-akibat, up to 4 otherwise). */
+  items: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(40, 'Label maksimal 40 karakter'),
+        icon: smAssetKeySchema.optional(),
+        /** Bar height of a `grafik` scene (any unit). */
+        value: z.number().min(0).max(1_000_000_000).optional(),
+      }),
+    )
+    .max(4, 'Maksimal 4 item')
+    .default([]),
+});
+export type SmSceneVisual = z.infer<typeof smSceneVisualSchema>;
 
 export const smVideoSegmentSchema = z.object({
   /** Short label above the text (a point's title); optional. */
@@ -38,11 +188,17 @@ export const smVideoSegmentSchema = z.object({
   text: onScreen(160, 'Teks layar'),
   /** What the voice says on this screen (may be longer than the text). */
   narration: onScreen(600, 'Narasi'),
+  /** `animasi-2d` only; missing → a picture is chosen from the text. */
+  visual: smSceneVisualSchema.optional(),
 });
 export type SmVideoSegment = z.infer<typeof smVideoSegmentSchema>;
 
 export const smVideoRecipeSchema = z.object({
   template: z.enum(SM_TEMPLATES),
+  /** Older recipes have none: `teks`. */
+  visualStyle: z.enum(SM_VISUAL_STYLES).default('teks'),
+  /** Backsound mood; null = no backsound for this content. */
+  musicMood: z.enum(SM_MUSIC_MOODS).nullable().default(null),
   /** First screen: stops the scroll. */
   hook: smVideoSegmentSchema,
   /** The body: points / list items / the quote's explanation. */
@@ -95,3 +251,12 @@ export type SmVoiceDto = z.infer<typeof smVoiceSchema>;
 
 export const smVoiceListResponseSchema = z.object({ items: z.array(smVoiceSchema) });
 export type SmVoiceListResponse = z.infer<typeof smVoiceListResponseSchema>;
+
+// ---- Campaign video look (palette, backsound) ------------------------------------------
+
+export const smVideoSettingsSchema = z.object({
+  palette: z.enum(SM_PALETTES, { error: 'Palet tidak dikenal' }),
+  /** Backsound + sound effects on the campaign's videos. */
+  music: z.boolean(),
+});
+export type SmVideoSettings = z.infer<typeof smVideoSettingsSchema>;

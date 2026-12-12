@@ -10,7 +10,13 @@ import {
   pmSourceSchema,
   pmSuccessCriterionSchema,
 } from './project-manager.js';
-import { SM_TEMPLATES, smVideoRecipeSchema, smVoiceSettingsSchema } from './sm-video.js';
+import {
+  SM_PALETTES,
+  SM_TEMPLATES,
+  SM_VISUAL_STYLES,
+  smVideoRecipeSchema,
+  smVoiceSettingsSchema,
+} from './sm-video.js';
 
 /**
  * Social Media Manager AIgent — the social media department of Project Manager HQ.
@@ -226,6 +232,10 @@ export const smCampaignSchema = z.object({
   voice: z.string(),
   voiceRate: z.number().int(),
   voicePitch: z.number().int(),
+  /** Color palette of the videos. */
+  palette: z.enum(SM_PALETTES),
+  /** Backsound + sound effects on. */
+  music: z.boolean(),
   createdAt: isoDate,
   completedAt: isoDate.nullable(),
 });
@@ -257,6 +267,7 @@ export const smRenderSchema = z.object({
   id: z.string(),
   kind: z.enum(['sample', 'content']),
   template: z.enum(SM_TEMPLATES),
+  visualStyle: z.enum(SM_VISUAL_STYLES),
   status: z.enum(SM_RENDER_STATUSES),
   progress: z.number().int(),
   /** Renders queued before this one (0 = next / running). */
@@ -366,6 +377,7 @@ export type SmEvaluationDto = z.infer<typeof smEvaluationSchema>;
 
 export const smSampleRequestSchema = z.object({
   template: z.enum(SM_TEMPLATES, { error: 'Gaya video tidak dikenal' }),
+  visualStyle: z.enum(SM_VISUAL_STYLES, { error: 'Gaya visual tidak dikenal' }).default('teks'),
 });
 export type SmSampleRequest = z.infer<typeof smSampleRequestSchema>;
 
@@ -399,7 +411,7 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   strategies: z.array(smStrategySchema),
   contents: z.array(smContentSchema),
   activeJob: pmActiveJobSchema.nullable(),
-  /** Latest template sample videos (one per template), newest first. */
+  /** Latest sample videos (one per template and visual style), newest first. */
   samples: z.array(smRenderSchema),
   /** Weekly evaluations, newest first (the final one is the report to HQ). */
   evaluations: z.array(smEvaluationSchema),

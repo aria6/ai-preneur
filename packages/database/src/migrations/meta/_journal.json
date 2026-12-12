@@ -169,6 +169,13 @@
       "when": 1797079043481,
       "tag": "0023_social_manager_permissions",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797112385074,
+      "tag": "0024_sm_video_look",
+      "breakpoints": true
     }
   ]
 }
