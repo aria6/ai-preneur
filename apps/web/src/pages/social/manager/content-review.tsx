@@ -291,6 +291,17 @@ function RecipeEditor({
           onChange={(cta) => setRecipe({ ...recipe, cta })}
         />
       </div>
+      <TextField
+        label="Judul cover (opsional)"
+        value={recipe.coverTitle}
+        maxLength={60}
+        placeholder={recipe.hook.text}
+        onChange={(event) => setRecipe({ ...recipe, coverTitle: event.target.value })}
+      />
+      <p className="-mt-2 text-xs text-slate-500">
+        Kosong = memakai teks hook. Kalau yang diubah hanya judul cover, caption, atau hashtag,
+        videonya tidak dirender ulang (cover dibuat ulang dalam hitungan detik).
+      </p>
       <TextAreaField
         label="Caption"
         rows={4}
@@ -427,34 +438,54 @@ export function ContentPanel({
       )}
 
       <div className="grid gap-4 md:grid-cols-[240px_1fr]">
-        <div className="mx-auto flex aspect-[9/16] w-full max-w-[240px] items-center justify-center overflow-hidden rounded-lg bg-slate-100">
-          {hasVideo && render ? (
-            <video
-              src={smService.renderUrl(render.id, 'video')}
-              poster={smService.renderUrl(render.id, 'thumbnail')}
-              controls
-              preload="metadata"
-              className="size-full object-contain"
-            />
-          ) : status === 'scripting' || status === 'rendering' ? (
-            <div className="flex flex-col items-center gap-2 px-4 text-center text-xs text-slate-500">
-              <Spinner className="size-6" />
-              {status === 'scripting'
-                ? 'Creator sedang menulis naskah'
-                : render?.status === 'running'
-                  ? `Merender ${render.progress}%`
-                  : content.rushRequested
-                    ? 'Menunggu giliran render'
-                    : 'Menunggu giliran render (malam hari, kecuali tayang < 48 jam)'}
-            </div>
-          ) : (
-            <p className="px-4 text-center text-xs text-slate-500">
-              {content.mediaDeleted
-                ? 'Berkas video sudah dihapus setelah tayang.'
-                : status === 'planned'
-                  ? 'Produksi otomatis dimulai sekitar seminggu sebelum jadwal, atau klik "Produksi sekarang".'
-                  : 'Belum ada video.'}
-            </p>
+        <div className="space-y-2">
+          <div className="mx-auto flex aspect-[9/16] w-full max-w-[240px] items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+            {hasVideo && render ? (
+              <video
+                src={smService.renderUrl(render.id, 'video')}
+                poster={`${smService.renderUrl(render.id, 'thumbnail')}?v=${encodeURIComponent(recipe?.coverTitle ?? '')}`}
+                controls
+                preload="metadata"
+                className="size-full object-contain"
+              />
+            ) : status === 'scripting' || status === 'rendering' ? (
+              <div className="flex flex-col items-center gap-2 px-4 text-center text-xs text-slate-500">
+                <Spinner className="size-6" />
+                {status === 'scripting'
+                  ? 'Creator sedang menulis naskah'
+                  : render?.status === 'running'
+                    ? `Merender ${render.progress}%`
+                    : content.rushRequested
+                      ? 'Menunggu giliran render'
+                      : 'Menunggu giliran render (malam hari, kecuali tayang < 48 jam)'}
+              </div>
+            ) : (
+              <p className="px-4 text-center text-xs text-slate-500">
+                {content.mediaDeleted
+                  ? 'Berkas video sudah dihapus setelah tayang.'
+                  : status === 'planned'
+                    ? 'Produksi otomatis dimulai sekitar seminggu sebelum jadwal, atau klik "Produksi sekarang".'
+                    : 'Belum ada video.'}
+              </p>
+            )}
+          </div>
+          {hasVideo && render && (
+            <a
+              href={`${smService.renderUrl(render.id, 'thumbnail')}?v=${encodeURIComponent(recipe?.coverTitle ?? '')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mx-auto flex max-w-[240px] items-center gap-2 rounded-lg border border-slate-200 p-1.5 text-xs text-slate-600 hover:bg-slate-50"
+            >
+              <img
+                src={`${smService.renderUrl(render.id, 'thumbnail')}?v=${encodeURIComponent(recipe?.coverTitle ?? '')}`}
+                alt="Cover Reels"
+                className="h-16 w-9 rounded object-cover"
+              />
+              <span>
+                <span className="block font-medium text-slate-800">Cover Reels</span>
+                Dipasang sebagai cover saat diunggah ke Instagram.
+              </span>
+            </a>
           )}
         </div>
         <div className="min-w-0 space-y-3">
