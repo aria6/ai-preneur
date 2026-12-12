@@ -196,7 +196,7 @@ const STEP_OF: Record<PmProjectStatus, number> = {
   cancelled: -1,
 };
 
-/** Segmented bar + one caption ("Tahap 3 dari 5 · Berjalan"), so step names never truncate. */
+/** Dots joined by a line + one caption ("Tahap 3 dari 5 · Berjalan"), so step names never truncate. */
 function ProjectStepper({ status }: { status: PmProjectStatus }) {
   const current = STEP_OF[status];
   const cancelled = status === 'cancelled';
@@ -207,7 +207,7 @@ function ProjectStepper({ status }: { status: PmProjectStatus }) {
     : `Tahap ${current + 1} dari ${STEPS.length} · ${STEPS[current]}`;
   return (
     <div aria-label={`Tahap: ${PM_PROJECT_STATUS_LABELS[status]}`}>
-      <ol className="flex gap-1">
+      <ol className="flex items-center">
         {STEPS.map((step, index) => {
           const done = !cancelled && (index < current || completed);
           const isCurrent = !cancelled && index === current && !completed;
@@ -216,11 +216,24 @@ function ProjectStepper({ status }: { status: PmProjectStatus }) {
               key={step}
               title={step}
               aria-current={isCurrent ? 'step' : undefined}
-              className={cn(
-                'h-1.5 flex-1 rounded-full',
-                done ? 'bg-emerald-500' : isCurrent ? tone.bar : 'bg-slate-100',
-              )}
+              className={cn('flex items-center', index > 0 && 'flex-1')}
             >
+              {index > 0 && (
+                <span
+                  className={cn(
+                    'h-0.5 flex-1',
+                    done || isCurrent ? 'bg-emerald-400' : 'bg-slate-200',
+                  )}
+                />
+              )}
+              <span
+                className={cn(
+                  'shrink-0 rounded-full',
+                  done && 'size-2.5 bg-emerald-500',
+                  isCurrent && `size-3.5 border-[3px] border-current bg-white ${tone.text}`,
+                  !done && !isCurrent && 'size-2.5 bg-slate-200',
+                )}
+              />
               <span className="sr-only">{step}</span>
             </li>
           );
