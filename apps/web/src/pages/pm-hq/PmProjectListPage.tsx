@@ -1,7 +1,9 @@
 import {
   PERMISSIONS,
   PM_CLOSED_STATUSES,
+  PM_PROJECT_STATUS_LABELS,
   type PmListFilter,
+  type PmProjectStatus,
   type PmProjectSummaryDto,
 } from '@ai-preneur/shared';
 import { useEffect, useMemo, useState } from 'react';
@@ -35,40 +37,162 @@ function inView(project: PmProjectSummaryDto, view: View): boolean {
   return closed;
 }
 
+// ---- Stepper -----------------------------------------------------------------------------
+
+const STEPS = ['Charter', 'Delegasi', 'Berjalan', 'Laporan', 'Selesai'] as const;
+
+/** Index of the step a status belongs to. */
+const STEP_OF: Record<PmProjectStatus, number> = {
+  charter_drafting: 0,
+  charter_review: 0,
+  delegation_drafting: 1,
+  delegation_review: 1,
+  running: 2,
+  report_drafting: 3,
+  report_review: 3,
+  completed: 4,
+  cancelled: -1,
+};
+
+/** Who the current step is waiting on: the user (review), the AI (drafting) or nobody. */
+function stepTone(status: PmProjectStatus): { bar: string; text: string } {
+  if (status.endsWith('_review')) return { bar: 'bg-amber-400', text: 'text-amber-800' };
+  if (status.endsWith('_drafting')) return { bar: 'bg-violet-400', text: 'text-violet-800' };
+  if (status === 'running') return { bar: 'bg-sky-500', text: 'text-sky-800' };
+  return { bar: 'bg-emerald-500', text: 'text-emerald-800' };
+}
+
+function ProjectStepper({ status }: { status: PmProjectStatus }) {
+  const current = STEP_OF[status];
+  const cancelled = status === 'cancelled';
+  const tone = stepTone(status);
+  return (
+    <ol className="flex gap-1" aria-label={`Tahap: ${PM_PROJECT_STATUS_LABELS[status]}`}>
+      {STEPS.map((step, index) => {
+        const done = !cancelled && (index < current || status === 'completed');
+        const isCurrent = !cancelled && index === current && status !== 'completed';
+        return (
+          <li key={step} className="min-w-0 flex-1" aria-current={isCurrent ? 'step' : undefined}>
+            <div
+              className={cn(
+                'h-1.5 rounded-full',
+                done ? 'bg-emerald-500' : isCurrent ? tone.bar : 'bg-slate-100',
+              )}
+            />
+            <p
+              className={cn(
+                'mt-1 truncate text-[11px]',
+                isCurrent ? `font-medium ${tone.text}` : 'text-slate-400',
+                done && 'text-slate-600',
+              )}
+            >
+              {step}
+            </p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// ---- Rows --------------------------------------------------------------------------------
+
+/** What the user is asked to do on a project with open decisions. */
+function decisionText(project: PmProjectSummaryDto): string {
+  if (project.status.endsWith('_review')) return PM_PROJECT_STATUS_LABELS[project.status];
+  return `${project.openDecisions} keputusan menunggu`;
+}
+
+function DecisionPanel({ projects }: { projects: PmProjectSummaryDto[] }) {
+  if (projects.length === 0) return null;
+  return (
+    <section className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-3 sm:p-4">
+      <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-900">
+        <Icon name="alert" className="size-4" />
+        {projects.length} project menunggu keputusan anda
+      </h2>
+      <ul className="space-y-1.5">
+        {projects.map((project) => (
+          <li key={project.id}>
+            <Link
+              to={`/pm-hq/projects/${project.id}`}
+              className="group flex items-center gap-3 rounded-lg bg-white px-3 py-2 text-sm shadow-xs hover:ring-1 hover:ring-amber-300 focus-visible:outline-2 focus-visible:outline-primary-500"
+            >
+              <span className="min-w-0 flex-1 truncate">
+                <span className="font-medium text-slate-900">{project.title}</span>
+                <span className="text-slate-500"> · {decisionText(project)}</span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-amber-800 group-hover:text-amber-900">
+                Review <Icon name="chevronRight" className="size-3.5" />
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function ProjectRow({ project }: { project: PmProjectSummaryDto }) {
+  const { total, done } = project.taskCounts;
+  const percent = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
     <Link
       to={`/pm-hq/projects/${project.id}`}
       className="group block rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition-colors hover:border-primary-300 focus-visible:outline-2 focus-visible:outline-primary-500"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="truncate font-semibold text-slate-900 group-hover:text-primary-700">
-          {project.title}
-        </h2>
-        <ProjectStatusBadge status={project.status} />
-        {project.openDecisions > 0 && (
-          <Badge color="amber">{project.openDecisions} butuh keputusan</Badge>
-        )}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="truncate font-semibold text-slate-900 group-hover:text-primary-700">
+            {project.title}
+          </h2>
+          <p className="mt-0.5 line-clamp-2 text-sm text-slate-600">
+            <span className="text-slate-400">Sasaran: </span>
+            {project.goal}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <ProjectStatusBadge status={project.status} />
+          {project.openDecisions > 0 && !project.status.endsWith('_review') && (
+            <Badge color="amber">{project.openDecisions} butuh keputusan</Badge>
+          )}
+        </div>
       </div>
-      <p className="mt-1 line-clamp-2 text-sm text-slate-600">{project.goal}</p>
-      <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-        {[
-          project.ideaTitle && `Ide: ${project.ideaTitle}`,
-          project.taskCounts.total > 0 &&
-            `${project.taskCounts.done}/${project.taskCounts.total} tugas selesai`,
-          `Dibuat ${formatDateTime(project.createdAt)}`,
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-        {project.activeJob && (
-          <span className="inline-flex items-center gap-1 text-violet-700">
-            · <Spinner className="size-3" /> {jobText(project.activeJob)}
+
+      <div className="mt-3">
+        <ProjectStepper status={project.status} />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-slate-500">
+        {total > 0 && (
+          <span className="inline-flex items-center gap-2">
+            <span className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
+              <span
+                className="block h-full rounded-full bg-sky-500"
+                style={{ width: `${percent}%` }}
+              />
+            </span>
+            {done}/{total} tugas
           </span>
         )}
-      </p>
+        {project.ideaTitle && (
+          <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-violet-50 px-2 py-0.5 text-violet-800">
+            <Icon name="lightbulb" className="size-3.5 shrink-0" />
+            <span className="truncate">{project.ideaTitle}</span>
+          </span>
+        )}
+        <span>Dibuat {formatDateTime(project.createdAt)}</span>
+        {project.activeJob && (
+          <span className="inline-flex items-center gap-1 text-violet-700">
+            <Spinner className="size-3" /> {jobText(project.activeJob)}
+          </span>
+        )}
+      </div>
     </Link>
   );
 }
+
+// ---- Page --------------------------------------------------------------------------------
 
 export function PmProjectListPage() {
   const navigate = useNavigate();
@@ -114,6 +238,21 @@ export function PmProjectListPage() {
     [items, view],
   );
 
+  /** Counts per tab (archive is a separate list, so it has none). */
+  const counts = useMemo(() => {
+    if (!items || filter !== 'active') return null;
+    return {
+      decision: items.filter((p) => inView(p, 'decision')).length,
+      running: items.filter((p) => inView(p, 'running')).length,
+      closed: items.filter((p) => inView(p, 'closed')).length,
+    } as Partial<Record<View, number>>;
+  }, [items, filter]);
+
+  const decisions = useMemo(
+    () => (view === 'running' && items ? items.filter((p) => p.openDecisions > 0) : []),
+    [items, view],
+  );
+
   const addButton = canManage && (
     <Button onClick={() => navigate('/pm-hq/projects/baru')}>
       <Icon name="plus" className="size-4" /> Project baru
@@ -128,29 +267,49 @@ export function PmProjectListPage() {
         actions={addButton}
       />
 
+      <DecisionPanel projects={decisions} />
+
       <div
         className="mb-5 ml-auto flex w-fit flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
         role="group"
         aria-label="Filter project"
       >
-        {(Object.keys(VIEW_LABELS) as View[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={view === key}
-            onClick={() =>
-              setSearchParams(key === 'running' ? {} : { lihat: key }, { replace: true })
-            }
-            className={cn(
-              'h-8 rounded-md px-4 text-sm',
-              view === key
-                ? 'bg-primary-600 font-medium text-white'
-                : 'text-slate-600 hover:bg-slate-100',
-            )}
-          >
-            {VIEW_LABELS[key]}
-          </button>
-        ))}
+        {(Object.keys(VIEW_LABELS) as View[]).map((key) => {
+          const count = counts?.[key];
+          const active = view === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={active}
+              onClick={() =>
+                setSearchParams(key === 'running' ? {} : { lihat: key }, { replace: true })
+              }
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm sm:px-4',
+                active
+                  ? 'bg-primary-600 font-medium text-white'
+                  : 'text-slate-600 hover:bg-slate-100',
+              )}
+            >
+              {VIEW_LABELS[key]}
+              {count !== undefined && count > 0 && (
+                <span
+                  className={cn(
+                    'rounded-full px-1.5 text-xs tabular-nums',
+                    active
+                      ? 'bg-white/20 text-white'
+                      : key === 'decision'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-slate-100 text-slate-600',
+                  )}
+                >
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {current?.error && <Alert className="mb-4">{current.error}</Alert>}
