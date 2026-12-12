@@ -272,3 +272,26 @@ export function TaskExplainer({
     </div>
   );
 }
+
+// ---- Project stages (list + inbox) ----------------------------------------------------
+
+export const STEPS = ['Charter', 'Delegasi', 'Berjalan', 'Laporan', 'Selesai'] as const;
+
+/** Index of the step a status belongs to. */
+export const STEP_OF: Record<PmProjectStatus, number> = {
+  charter_drafting: 0,
+  charter_review: 0,
+  delegation_drafting: 1,
+  delegation_review: 1,
+  running: 2,
+  report_drafting: 3,
+  report_review: 3,
+  completed: 4,
+  cancelled: -1,
+};
+
+/** "Tahap 3 dari 5 · Berjalan", or "Dibatalkan". */
+export function stageCaption(status: PmProjectStatus): string {
+  const step = STEP_OF[status];
+  return step < 0 ? 'Dibatalkan' : `Tahap ${step + 1} dari ${STEPS.length} · ${STEPS[step]}`;
+}

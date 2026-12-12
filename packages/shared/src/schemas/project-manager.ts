@@ -655,6 +655,7 @@ export const pmDecisionSchema = z.object({
   id: z.string(),
   projectId: z.string(),
   projectTitle: z.string(),
+  projectStatus: z.enum(PM_PROJECT_STATUSES),
   kind: z.enum(PM_DECISION_KINDS),
   /** Charter / plan / report document id, or task id. */
   refId: z.string(),
@@ -663,6 +664,8 @@ export const pmDecisionSchema = z.object({
   resolution: z.enum(PM_DECISION_RESOLUTIONS).nullable(),
   createdAt: isoDate,
   resolvedAt: isoDate.nullable(),
+  /** Scheduled publish time, for social content decisions. */
+  dueAt: isoDate.nullable(),
 });
 export type PmDecisionDto = z.infer<typeof pmDecisionSchema>;
 

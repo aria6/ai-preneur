@@ -19,7 +19,7 @@ import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as pmService from '../../services/pm-hq.service';
-import { jobText, ProjectStatusBadge } from './pm-ui';
+import { jobText, ProjectStatusBadge, stageCaption, STEP_OF, STEPS } from './pm-ui';
 
 const POLL_MS = 10_000;
 
@@ -181,30 +181,13 @@ function ProgressRing({ project }: { project: PmProjectSummaryDto }) {
   );
 }
 
-const STEPS = ['Charter', 'Delegasi', 'Berjalan', 'Laporan', 'Selesai'] as const;
-
-/** Index of the step a status belongs to. */
-const STEP_OF: Record<PmProjectStatus, number> = {
-  charter_drafting: 0,
-  charter_review: 0,
-  delegation_drafting: 1,
-  delegation_review: 1,
-  running: 2,
-  report_drafting: 3,
-  report_review: 3,
-  completed: 4,
-  cancelled: -1,
-};
-
 /** Dots joined by a line + one caption ("Tahap 3 dari 5 · Berjalan"), so step names never truncate. */
 function ProjectStepper({ status }: { status: PmProjectStatus }) {
   const current = STEP_OF[status];
   const cancelled = status === 'cancelled';
   const completed = status === 'completed';
   const tone = TONE_STYLES[toneOf(status)];
-  const caption = cancelled
-    ? 'Dibatalkan'
-    : `Tahap ${current + 1} dari ${STEPS.length} · ${STEPS[current]}`;
+  const caption = stageCaption(status);
   return (
     <div aria-label={`Tahap: ${PM_PROJECT_STATUS_LABELS[status]}`}>
       <ol className="flex items-center">
