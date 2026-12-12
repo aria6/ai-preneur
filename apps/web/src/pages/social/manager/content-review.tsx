@@ -330,14 +330,16 @@ export function ContentPanel({
                 ? 'Creator sedang menulis naskah'
                 : render?.status === 'running'
                   ? `Merender ${render.progress}%`
-                  : 'Menunggu giliran render (malam hari, kecuali tayang < 48 jam)'}
+                  : content.rushRequested
+                    ? 'Menunggu giliran render'
+                    : 'Menunggu giliran render (malam hari, kecuali tayang < 48 jam)'}
             </div>
           ) : (
             <p className="px-4 text-center text-xs text-slate-500">
               {content.mediaDeleted
                 ? 'Berkas video sudah dihapus setelah tayang.'
                 : status === 'planned'
-                  ? 'Produksi dimulai sekitar seminggu sebelum jadwal.'
+                  ? 'Produksi otomatis dimulai sekitar seminggu sebelum jadwal, atau klik "Produksi sekarang".'
                   : 'Belum ada video.'}
             </p>
           )}
@@ -462,6 +464,17 @@ export function ContentPanel({
               }
             >
               <Icon name="refresh" className="size-4" /> Buat video lagi
+            </Button>
+          )}
+          {status === 'planned' && !locked && (
+            <Button
+              size="sm"
+              loading={busy === 'content'}
+              onClick={() =>
+                run('content', () => smService.produceContentNow(projectId, content.id))
+              }
+            >
+              <Icon name="play" className="size-4" /> Produksi sekarang
             </Button>
           )}
           {status === 'review' && !locked && (

@@ -402,6 +402,8 @@ export const pmSmContents = pgTable(
     recipe: jsonb(),
     /** "Minta revisi" note for the next Creator run. */
     revisionNote: varchar({ length: 2000 }),
+    /** "Produksi sekarang": produced before its time, rendered right away. */
+    rushRequestedAt: timestamp({ withTimezone: true }),
     /** The latest content render. */
     renderId: uuid(),
     reviewOpenedAt: timestamp({ withTimezone: true }),
@@ -453,6 +455,8 @@ export const pmSmRenders = pgTable(
       .references(() => pmSmCampaigns.id, { onDelete: 'cascade' }),
     contentId: uuid().references(() => pmSmContents.id, { onDelete: 'cascade' }),
     kind: pmSmRenderKind().notNull(),
+    /** Rendered right away, outside the off-peak hours (the owner is waiting for it). */
+    urgent: boolean().notNull().default(false),
     template: varchar({ length: 30 }).notNull(),
     status: pmSmRenderStatus().notNull().default('queued'),
     /** The video recipe (SmVideoRecipe) and the voice settings used. */

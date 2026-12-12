@@ -344,7 +344,8 @@ export function createSmRepository(db: DatabaseExecutor) {
 
     /**
      * Takes the next queued render (one worker, one render at a time): samples first, then
-     * content. Outside the off-peak hours only content due before `contentDueBefore` is taken.
+     * urgent content, then the rest. Outside the off-peak hours only urgent content and content
+     * due before `contentDueBefore` is taken.
      */
     async claimNextRender(contentDueBefore: Date | null): Promise<PmSmRenderRow | undefined> {
       const contentFilter = contentDueBefore
@@ -357,8 +358,9 @@ export function createSmRepository(db: DatabaseExecutor) {
           eq(
             pmSmRenders.id,
             sql`(select r.id from pm_sm_renders r left join pm_sm_contents c on c.id = r.content_id
-                 where r.status = 'queued' and (r.kind = 'sample' or ${contentFilter})
-                 order by (r.kind = 'sample') desc, r.created_at limit 1 for update of r skip locked)`,
+                 where r.status = 'queued' and (r.kind = 'sample' or r.urgent or ${contentFilter})
+                 order by (r.kind = 'sample') desc, r.urgent desc, r.created_at
+                 limit 1 for update of r skip locked)`,
           ),
         )
         .returning();

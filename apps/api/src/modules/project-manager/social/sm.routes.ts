@@ -53,7 +53,7 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * PUT  /projects/:projectId/voice                { voice, rate, pitch } narration of the campaign
  * POST /projects/:projectId/samples              { template } render a sample video (replaces the old one)
  * GET  /renders/:renderId/video|thumbnail        rendered files (Range supported)
- * POST /projects/:projectId/contents/:contentId/approve|revise|reschedule|cancel, PUT …/recipe
+ * POST /projects/:projectId/contents/:contentId/produce|approve|revise|reschedule|cancel, PUT …/recipe
  *                                                content review by the owner
  * POST /projects/:projectId/cancel               stop the campaign, release the account
  */
@@ -99,6 +99,11 @@ export function createSmRouter(deps: { service: SmService }): Router {
       res,
       service.editContentRecipe(requireAuthContext(req), projectId, contentId, recipe),
     );
+  });
+
+  router.post(`${contentUrl}/produce`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    await detail(res, service.produceContentNow(requireAuthContext(req), projectId, contentId));
   });
 
   router.post(`${contentUrl}/revise`, canManage, async (req, res) => {

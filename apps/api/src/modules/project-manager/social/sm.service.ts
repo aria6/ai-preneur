@@ -148,6 +148,7 @@ function toContentDto(
     status: content.status,
     recipe: (content.recipe as SmVideoRecipe | null) ?? null,
     revisionNote: content.revisionNote,
+    rushRequested: content.rushRequestedAt !== null,
     render: render ? toRenderDto(render, queue) : null,
     errorMessage: content.errorMessage,
     approvedAt: iso(content.approvedAt),
@@ -814,6 +815,36 @@ export function createSmService(deps: {
         await queueContentRender(tx, campaign, content, normalized, auth.user.id);
       });
       renders?.wake();
+      return detail(projectId);
+    },
+
+    /**
+     * "Produksi sekarang": a planned content is produced now instead of ~8 days before its
+     * time; its video is rendered right away (not in the off-peak hours).
+     */
+    async produceContentNow(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+    ): Promise<SmMandateDetailResponse> {
+      if (!video.renderEnabled)
+        throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+      await withContent(projectId, contentId, async (tx, campaign, content) => {
+        if (content.status !== 'planned') throw conflict('Konten ini sudah diproduksi.');
+        await createSmRepository(tx).updateContent(content.id, {
+          status: 'scripting',
+          rushRequestedAt: new Date(),
+        });
+        // Start the Creator now (a failed run an hour ago does not hold it back).
+        const last = await createPmRepository(tx).lastJob(campaign.projectId, 'sm_produce');
+        if (last?.status !== 'queued' && last?.status !== 'running')
+          await queueJob(tx, {
+            projectId: campaign.projectId,
+            kind: 'sm_produce',
+            requestedById: auth.user.id,
+          });
+      });
+      logger.info('Social content produced now', { contentId, userId: auth.user.id });
       return detail(projectId);
     },
 

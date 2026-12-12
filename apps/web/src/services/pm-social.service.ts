@@ -118,6 +118,9 @@ export const editContentRecipe = (projectId: string, contentId: string, recipe: 
     schema: smMandateDetailResponseSchema,
   });
 
+export const produceContentNow = (projectId: string, contentId: string) =>
+  post(`${contentUrl(projectId, contentId)}/produce`);
+
 export const reviseContent = (projectId: string, contentId: string, note: string) =>
   post(`${contentUrl(projectId, contentId)}/revise`, { note });
 

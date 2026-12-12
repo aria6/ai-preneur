@@ -167,7 +167,12 @@ export function createSmJobs(deps: {
       if (!campaign || campaign.status !== 'running') throw new SmJobDiscarded();
       const items = (await sm.listContents(campaign.id))
         .filter((content) => content.status === 'scripting')
-        .toSorted((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime())
+        // "Produksi sekarang" first, then by date.
+        .toSorted(
+          (a, b) =>
+            Number(b.rushRequestedAt !== null) - Number(a.rushRequestedAt !== null) ||
+            a.scheduledAt.getTime() - b.scheduledAt.getTime(),
+        )
         .slice(0, CREATOR_BATCH);
       if (items.length === 0) throw new SmJobDiscarded();
       const strategy = (await pm.findApprovedDocument(project.id, 'sm_strategy'))?.content as

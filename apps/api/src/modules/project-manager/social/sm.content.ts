@@ -31,7 +31,10 @@ export function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
   };
 }
 
-/** Queues the content's video with its (new) script: rendering → review. */
+/**
+ * Queues the content's video with its (new) script: rendering → review. Rendered right away
+ * when the owner is waiting (their own edit, or "Produksi sekarang").
+ */
 export async function queueContentRender(
   tx: DatabaseExecutor,
   campaign: PmSmCampaignRow,
@@ -44,6 +47,7 @@ export async function queueContentRender(
     campaignId: campaign.id,
     contentId: content.id,
     kind: 'content',
+    urgent: userId !== null || content.rushRequestedAt !== null,
     template: recipe.template,
     recipe,
     voice: campaignVoice(campaign),

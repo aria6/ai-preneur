@@ -155,6 +155,13 @@
       "when": 1796509488863,
       "tag": "0021_needy_puck",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797073535985,
+      "tag": "0022_flashy_franklin_richards",
+      "breakpoints": true
     }
   ]
 }

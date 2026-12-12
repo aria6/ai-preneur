@@ -283,6 +283,8 @@ export const smContentSchema = z.object({
   /** The Creator's script (null until written). */
   recipe: smVideoRecipeSchema.nullable(),
   revisionNote: z.string().nullable(),
+  /** "Produksi sekarang" was used: rendered right away. */
+  rushRequested: z.boolean(),
   /** The latest video render of this content. */
   render: smRenderSchema.nullable(),
   /** Why it was postponed or failed. */

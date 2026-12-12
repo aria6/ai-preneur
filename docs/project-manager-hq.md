@@ -113,6 +113,9 @@ start di `server.ts` bersama PM HQ worker):
    layar + narasi, caption, hashtag) memakai strategi yang disetujui + rekomendasi evaluasi terakhir. Resep
    → render `kind=content`. Render konten hanya di jam sepi (`VIDEO_RENDER_HOURS`, default 0–6 WIB) kecuali
    tayang < 48 jam; contoh template selalu langsung. Job gagal dicoba ulang otomatis setelah 1 jam.
+   Tombol **Produksi sekarang** (konten `planned`, `POST …/contents/:id/produce`) memulai Creator saat itu
+   juga untuk konten itu; rendernya `urgent` (langsung, di luar jam sepi), begitu juga render setelah
+   owner mengubah naskah. Video yang sudah jadi tidak dirender ulang saat jadwal produksi normal.
 2. **Review**: video jadi → `review` + keputusan `sm_content_review` di Inbox (tautan
    `/social/manager/:projectId?konten=<id>`). Owner bisa Setujui (boleh ubah caption/hashtag tanpa render
    ulang), Ubah naskah (render ulang → review lagi), Minta revisi (Creator menulis ulang dengan catatan),
