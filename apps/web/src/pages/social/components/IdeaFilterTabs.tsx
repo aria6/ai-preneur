@@ -17,13 +17,16 @@ export function useIdeaListFilter(): [IdeaListFilter, (next: IdeaListFilter) => 
 export function IdeaFilterTabs({
   value,
   onChange,
+  className = 'mb-5 ml-auto',
 }: {
   value: IdeaListFilter;
   onChange: (next: IdeaListFilter) => void;
+  /** Placement classes; defaults to its own right-aligned row. */
+  className?: string;
 }) {
   return (
     <div
-      className="mb-5 ml-auto flex w-fit rounded-lg border border-slate-300 bg-white p-0.5"
+      className={cn('flex w-fit rounded-lg border border-slate-300 bg-white p-0.5', className)}
       role="group"
       aria-label="Filter ide"
     >
