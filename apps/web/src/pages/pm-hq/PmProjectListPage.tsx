@@ -196,35 +196,38 @@ const STEP_OF: Record<PmProjectStatus, number> = {
   cancelled: -1,
 };
 
+/** Segmented bar + one caption ("Tahap 3 dari 5 · Berjalan"), so step names never truncate. */
 function ProjectStepper({ status }: { status: PmProjectStatus }) {
   const current = STEP_OF[status];
   const cancelled = status === 'cancelled';
+  const completed = status === 'completed';
   const tone = TONE_STYLES[toneOf(status)];
+  const caption = cancelled
+    ? 'Dibatalkan'
+    : `Tahap ${current + 1} dari ${STEPS.length} · ${STEPS[current]}`;
   return (
-    <ol className="flex gap-1" aria-label={`Tahap: ${PM_PROJECT_STATUS_LABELS[status]}`}>
-      {STEPS.map((step, index) => {
-        const done = !cancelled && (index < current || status === 'completed');
-        const isCurrent = !cancelled && index === current && status !== 'completed';
-        return (
-          <li key={step} className="min-w-0 flex-1" aria-current={isCurrent ? 'step' : undefined}>
-            <div
+    <div aria-label={`Tahap: ${PM_PROJECT_STATUS_LABELS[status]}`}>
+      <ol className="flex gap-1">
+        {STEPS.map((step, index) => {
+          const done = !cancelled && (index < current || completed);
+          const isCurrent = !cancelled && index === current && !completed;
+          return (
+            <li
+              key={step}
+              title={step}
+              aria-current={isCurrent ? 'step' : undefined}
               className={cn(
-                'h-1.5 rounded-full',
+                'h-1.5 flex-1 rounded-full',
                 done ? 'bg-emerald-500' : isCurrent ? tone.bar : 'bg-slate-100',
               )}
-            />
-            <p
-              className={cn(
-                'mt-1 truncate text-[11px]',
-                isCurrent ? `font-medium ${tone.text}` : done ? 'text-slate-600' : 'text-slate-400',
-              )}
             >
-              {step}
-            </p>
-          </li>
-        );
-      })}
-    </ol>
+              <span className="sr-only">{step}</span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className={cn('mt-1.5 truncate text-xs font-medium', tone.text)}>{caption}</p>
+    </div>
   );
 }
 
