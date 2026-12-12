@@ -217,7 +217,7 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     section: 'Penyimpanan Aset',
     label: 'Kelola penyimpanan aset',
     description:
-      'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, dan menghapus berkas lama.',
+      'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, menghapus berkas lama, dan mengelola Pustaka Ilustrasi (gambar ulang, ubah nama, hapus).',
     sensitive: true,
   },
 ];
