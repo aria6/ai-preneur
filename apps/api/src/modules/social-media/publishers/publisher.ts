@@ -12,6 +12,8 @@ export interface PublishJob {
   /** A video already on this server (campaign videos): used instead of videoFileId. */
   localVideoPath?: string;
   thumbnailFileId: string | null;
+  /** A ready public cover URL (wins over thumbnailFileId). */
+  coverUrl?: string;
   /** Decrypted account credentials (shape defined by each platform). */
   credentials: unknown;
   /** Platform account ID the post goes to. */

@@ -79,7 +79,7 @@ const campaignRunner = pmHqWorker
       db: database.db,
       logger,
       social: socialLookup,
-      mediaDir: config.pmHq.video.mediaDir,
+      video: config.pmHq.video,
       wakeAi: () => pmHqWorker.wake(),
     })
   : null;

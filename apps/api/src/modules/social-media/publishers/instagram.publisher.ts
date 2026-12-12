@@ -237,7 +237,8 @@ export function createInstagramPublisher(deps: {
         });
       }
       const caption = buildInstagramCaption(job.caption, job.hashtags);
-      const coverUrl = job.thumbnailFileId ? driveCoverUrl(job.thumbnailFileId) : undefined;
+      const coverUrl =
+        job.coverUrl ?? (job.thumbnailFileId ? driveCoverUrl(job.thumbnailFileId) : undefined);
 
       let uploaded = await uploadToContainer({
         job,

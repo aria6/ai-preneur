@@ -11,7 +11,7 @@ import type {
  * Fixed sample recipes per template and language: let the owner judge the look and the
  * voice of a campaign before any real content is produced.
  */
-type Sample = Omit<SmVideoRecipe, 'template' | 'visualStyle' | 'musicMood'>;
+type Sample = Omit<SmVideoRecipe, 'template' | 'visualStyle' | 'musicMood' | 'coverTitle'>;
 
 const ID: Record<SmTemplate, Sample> = {
   poin: {
@@ -294,6 +294,7 @@ export function sampleRecipe(
     template,
     visualStyle,
     musicMood: MOODS[template],
+    coverTitle: '',
     ...base,
   };
   if (visualStyle !== 'animasi-2d') return recipe;

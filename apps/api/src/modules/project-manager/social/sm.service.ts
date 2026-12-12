@@ -116,6 +116,33 @@ const renderStyle = (render: PmSmRenderRow): SmVisualStyle =>
     ? 'animasi-2d'
     : 'teks';
 
+/** Two recipes make the same video (cover title, caption and hashtags aside). */
+const videoKey = (recipe: SmVideoRecipe) =>
+  canonical({
+    ...recipe,
+    visualStyle: recipe.visualStyle ?? 'teks',
+    musicMood: recipe.musicMood ?? null,
+    coverTitle: '',
+    caption: '',
+    hashtags: [],
+  });
+
+function sameVideo(a: SmVideoRecipe, b: SmVideoRecipe): boolean {
+  return videoKey(a) === videoKey(b);
+}
+
+/** JSON with sorted keys (jsonb does not keep key order); empty values dropped. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object')
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined && item !== '')
+      .toSorted(([x], [y]) => x.localeCompare(y))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+      .join(',')}}`;
+  return JSON.stringify(value ?? null);
+}
+
 /** Latest sample per template and visual style. */
 function latestSamples(rows: PmSmRenderRow[]): PmSmRenderRow[] {
   const seen = new Set<string>();
@@ -276,7 +303,7 @@ export function createSmService(deps: {
   worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
   media: MediaStorage;
   video: VideoConfig;
-  renders: Pick<RenderWorker, 'wake'> | null;
+  renders: Pick<RenderWorker, 'wake' | 'refreshCover'> | null;
   runner: Pick<CampaignRunner, 'wake'> | null;
 }) {
   const { db, logger, social, worker, media, video, renders, runner } = deps;
@@ -851,16 +878,44 @@ export function createSmService(deps: {
     ): Promise<SmMandateDetailResponse> {
       if (!video.renderEnabled)
         throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+      let coverOnly: string | null = null;
       await withContent(projectId, contentId, async (tx, campaign, content) => {
         if (!['review', 'approved', 'postponed', 'failed'].includes(content.status))
           throw conflict('Naskah konten ini belum bisa diubah sekarang.');
         requireBeforeDeadline(content);
         const normalized = { ...recipe, hashtags: recipe.hashtags.map((t) => t.replace(/^#/, '')) };
+        const txSm = createSmRepository(tx);
+        const current = content.recipe as SmVideoRecipe | null;
+        const render = content.renderId ? await txSm.findRender(content.renderId) : undefined;
+        // Only the cover title / caption / hashtags changed: the video stays as it is.
+        if (
+          current &&
+          render?.status === 'succeeded' &&
+          render.videoKey &&
+          ['review', 'approved'].includes(content.status) &&
+          sameVideo(current, normalized)
+        ) {
+          await txSm.updateContent(content.id, { recipe: normalized });
+          if ((current.coverTitle ?? '') !== normalized.coverTitle) {
+            await txSm.updateRender(render.id, { recipe: normalized });
+            coverOnly = render.id;
+          }
+          return;
+        }
         if (normalized.template !== content.template)
-          await createSmRepository(tx).updateContent(content.id, { template: normalized.template });
+          await txSm.updateContent(content.id, { template: normalized.template });
         await queueContentRender(tx, campaign, content, normalized, auth.user.id);
       });
-      renders?.wake();
+      if (coverOnly) {
+        if (!renders) throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+        try {
+          await renders.refreshCover(coverOnly);
+        } catch (error) {
+          throw conflict(
+            `Judul cover tersimpan, tapi gambarnya gagal dibuat ulang: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      } else renders?.wake();
       return detail(projectId);
     },
 

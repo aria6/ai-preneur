@@ -13,7 +13,6 @@ import {
   type SmVideoRecipe,
   type SmVisualStyle,
 } from '@ai-preneur/shared';
-import { assetCatalogForPrompt, isAsset } from '@ai-preneur/video';
 
 import { extractJson, OutputError } from '../../../core/ai/json-output.js';
 import { RULES } from './prompts.js';
@@ -51,28 +50,24 @@ export interface SmCreatorInput {
 }
 
 export const SM_CREATOR_SHAPE =
-  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "gambar-ide", "number": "", "items": [{ "label": "", "icon": "", "value": 0 }] } }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] } }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "bookmark", "items": [] } }, "caption": "", "hashtags": [""] }] }';
+  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "light bulb", "number": "", "items": [{ "label": "", "icon": "", "value": 0 }] } }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] } }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "bookmark", "items": [] } }, "caption": "", "hashtags": [""] }] }';
 
 /** How the Creator chooses the look, the scenes and the pictures (animasi-2d). */
-function visualRules(): string {
-  return `Gaya visual & musik (pilih per konten):
-- visualStyle: "animasi-2d" (ikon/ilustrasi bergerak sesuai narasi + teks per kata; utamakan untuk edukasi, tips, cara kerja, perbandingan, angka) atau "teks" (teks besar saja; cocok untuk kutipan/motivasi singkat). Kalau konten punya "gaya visual pilihan owner", WAJIB pakai itu.
+const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
+- visualStyle: "animasi-2d" (gambar bergerak sesuai narasi + teks per kata; utamakan untuk edukasi, tips, cara kerja, perbandingan, angka) atau "teks" (teks besar saja; cocok untuk kutipan/motivasi singkat).
 - musicMood: "santai" (edukasi ringan), "semangat" (tips cepat, ajakan), atau "serius" (masalah, peringatan, data).
+- coverTitle: judul cover/thumbnail Reels, ≤ 40 karakter, bikin penasaran dan jelas topiknya (boleh beda dari hook).
 - Untuk "animasi-2d", setiap layar (hook, tiap poin, cta) diberi "visual":
-  - ikon: satu gambar besar (isi "icon").
+  - ikon: satu gambar besar ("icon").
   - angka: satu angka/persen menonjol, isi "number" (mis. "90%", "3x", "Rp50 rb") + "icon"; hanya untuk angka yang umum dan aman.
-  - banding: tepat 2 "items" (A vs B), masing-masing "label" ≤ 3 kata + "icon".
+  - banding: tepat 2 "items" (A vs B), label ≤ 3 kata + "icon".
   - sebab-akibat: tepat 2 "items" (sebab lalu akibat), label ≤ 5 kata + "icon".
   - langkah: 2–4 "items" berurutan (alur/proses), label ≤ 4 kata + "icon".
-  - daftar-ikon: 2–4 "items" (hal-hal yang dibutuhkan/dihindari), label ≤ 5 kata + "icon".
+  - daftar-ikon: 2–4 "items" (hal yang dibutuhkan/dihindari), label ≤ 5 kata + "icon".
   - grafik: 2–4 "items" dengan "value" angka (perbandingan jumlah), label ≤ 2 kata; hanya bila angkanya masuk akal, sebut "perkiraan" di teks bila bukan data pasti.
   - kutipan: satu kalimat kuat di "text", "heading" = konteks singkat, "icon" kecil.
   Variasikan adegan antar layar (jangan semua "ikon"). Label item sebaiknya kata yang diucapkan di narasi layar itu, karena gambar muncul tepat saat kata itu diucapkan. Di "animasi-2d", "text" layar ≤ 60 karakter (jadi judul), detail diucapkan di narasi.
-- "icon" HANYA boleh dari daftar gambar di bawah (tulis namanya persis, tanpa keterangan dalam kurung). Untuk "teks", "visual" boleh dikosongkan.
-<gambar>
-${assetCatalogForPrompt()}
-</gambar>`;
-}
+- "icon" = nama BENDA/HEWAN/ORANG/SIMBOL yang digambar, 1–3 kata dalam bahasa Inggris (mis. "goat", "water pump", "seedling", "money bag", "farmer", "warning", "check mark"). Pilih benda konkret yang mewakili isi layar; sistem mencari gambar flat berwarna yang paling cocok dari pustaka ±1.700 gambar. Untuk "teks", "visual" boleh dikosongkan.`;
 
 const TEMPLATE_RULES: Record<SmTemplate, string> = {
   poin: '3–5 poin; heading = judul poin singkat (≤ 4 kata), text = 1 kalimat penjelasan (≤ 110 karakter).',
@@ -142,7 +137,7 @@ ${templates}
 - hashtags: 5–12, tanpa tanda #, relevan dengan niche dan bahasa konten.
 - Tanpa janji untung, angka hasil pasti, atau klaim kesehatan yang belum terbukti.
 
-${visualRules()}
+${VISUAL_RULES}
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown), satu item per konten (${input.items.map((i) => i.ref).join(', ')}):
 ${SM_CREATOR_SHAPE}`;
@@ -156,11 +151,9 @@ const record = (value: unknown): Record<string, unknown> =>
     ? (value as Record<string, unknown>)
     : {};
 
-const asset = (value: unknown): string | undefined => {
-  // The AI sometimes copies the catalog's "(keywords)" too.
-  const key = (cut(value, 80).toLowerCase().split(/[\s(]/)[0] ?? '').slice(0, 40);
-  return isAsset(key) ? key : undefined;
-};
+/** A picture name or description (resolved to a real picture by the renderer). */
+const asset = (value: unknown): string | undefined =>
+  cut(value, 40).replace(/\s*\(.*$/, '') || undefined;
 
 /** The screen's scene, cleaned up; anything unusable is dropped (the renderer fills in). */
 function visual(value: unknown): SmSceneVisual | undefined {
@@ -243,6 +236,7 @@ export function parseSmCreator(
       template,
       visualStyle: style,
       musicMood: mood,
+      coverTitle: cut(entry.coverTitle, 60),
       hook,
       points,
       cta,

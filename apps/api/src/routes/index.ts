@@ -7,6 +7,7 @@ import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
 import {
   createPmModuleRouter,
+  createSmCoverRouter,
   createStorageModuleRouter,
 } from '../modules/project-manager/index.js';
 import { createSocialMediaLookup, createSocialMediaRouter } from '../modules/social-media/index.js';
@@ -25,6 +26,11 @@ export function createApiRouter(deps: AppDependencies): Router {
   });
 
   router.use('/health', createHealthRouter({ database: deps.database }));
+  // Reels covers for Instagram: public, guarded by a signed link (see sm.cover.ts).
+  router.use(
+    '/public/sm-covers',
+    createSmCoverRouter({ db: deps.database.db, video: deps.config.pmHq.video }),
+  );
 
   // Per-IP burst limit in front of the password-hashing endpoints, applied before
   // the hash runs. Complements the durable per-email/IP DB throttle.
