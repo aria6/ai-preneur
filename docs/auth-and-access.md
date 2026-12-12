@@ -13,22 +13,25 @@ Implemented by the `iam` module (`apps/api/src/modules/iam`) and the
 - **System role** (`roles.is_system = true`, seeded as **Super Admin**) — implicitly holds
   every permission, including ones added later. It cannot be edited or deleted through the API.
 
-| Permission       | Grants                                                 |
-| ---------------- | ------------------------------------------------------ |
-| `dashboard.view` | Dashboard page                                         |
-| `users.view`     | User list and details                                  |
-| `users.create`   | Create users                                           |
-| `users.update`   | Change name/role/status of users, reset their password |
-| `users.delete`   | Delete users                                           |
-| `roles.view`     | Role list with permissions                             |
-| `roles.manage`   | Create, edit and delete roles                          |
+The full catalog (keys, labels, categories) lives in `packages/shared/src/constants/permissions.ts`.
+Each definition may also carry:
+
+- `section` — sub-heading inside its category in the role editor (e.g. "Pengguna" under "Sistem").
+  Categories are listed in sidebar order.
+- `requires` — the permission it depends on (usually the matching "view"). The role editor keeps it
+  checked, and the API adds it on create/update via `withRequiredPermissions()`.
+- `sensitive` / `usesAi` — shown as "Sensitif" / "Pakai kuota AI" tags in the role editor.
+
+The role editor (`/roles/new`, `/roles/:id/edit`, duplicate via `/roles/new?dari=<id>`) also shows
+which sidebar menus each permission opens, derived from `apps/web/src/lib/navigation.ts`.
 
 Every logged-in user can always view their profile, change their name and change their password.
 
 ### Adding a permission for a new feature
 
 1. Add it to `PERMISSIONS` and `PERMISSION_DEFINITIONS` in `@ai-preneur/shared`.
-2. Run `pnpm db:seed` (syncs the `permissions` table).
+2. Run `pnpm db:seed` (syncs the `permissions` table). Production deploys only run migrations, so
+   also add a migration that inserts the new row (see `0023_social_manager_permissions.sql`).
 3. Guard the API: `router.get('/', requirePermission(PERMISSIONS.X), handler)` (import from `modules/iam/index.ts`).
 4. Guard the page with `<RequirePermission permission={PERMISSIONS.X}>` and add the menu entry to
    `apps/web/src/lib/navigation.ts`.

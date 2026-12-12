@@ -14,6 +14,8 @@ export const PERMISSIONS = {
   USERS_DELETE: 'users.delete',
   ROLES_VIEW: 'roles.view',
   ROLES_MANAGE: 'roles.manage',
+  SOCIAL_MANAGER_VIEW: 'social.manager.view',
+  SOCIAL_MANAGER_MANAGE: 'social.manager.manage',
   SOCIAL_PUBLISHER_VIEW: 'social.publisher.view',
   SOCIAL_PUBLISHER_MANAGE: 'social.publisher.manage',
   SOCIAL_SETTINGS_MANAGE: 'social.settings.manage',
@@ -32,93 +34,30 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 
 export interface PermissionDefinition {
   key: Permission;
-  /** UI grouping, e.g. "Pengguna". */
+  /** UI grouping, e.g. "Sistem". Categories follow the sidebar order. */
   category: string;
+  /** Optional sub-heading inside a category, e.g. "Pengguna" under "Sistem". */
+  section?: string;
   label: string;
   description: string;
+  /**
+   * Permission that must be held together with this one (usually the matching "view").
+   * Granting this one grants it too; the role editor keeps it checked.
+   */
+  requires?: Permission;
+  /** Risky: deletes data, changes access or global settings. Highlighted in the role editor. */
+  sensitive?: boolean;
+  /** Runs AI with the server's Claude quota. */
+  usesAi?: boolean;
 }
 
 export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
+  // Order = sidebar order; the role editor groups by category, then section.
   {
     key: PERMISSIONS.DASHBOARD_VIEW,
     category: 'Dashboard',
     label: 'Lihat dashboard',
     description: 'Mengakses halaman dashboard.',
-  },
-  {
-    key: PERMISSIONS.USERS_VIEW,
-    category: 'Pengguna',
-    label: 'Lihat pengguna',
-    description: 'Melihat daftar dan detail pengguna.',
-  },
-  {
-    key: PERMISSIONS.USERS_CREATE,
-    category: 'Pengguna',
-    label: 'Tambah pengguna',
-    description: 'Membuat akun pengguna baru.',
-  },
-  {
-    key: PERMISSIONS.USERS_UPDATE,
-    category: 'Pengguna',
-    label: 'Ubah pengguna',
-    description: 'Mengubah nama, role, status, dan mereset password pengguna.',
-  },
-  {
-    key: PERMISSIONS.USERS_DELETE,
-    category: 'Pengguna',
-    label: 'Hapus pengguna',
-    description: 'Menghapus akun pengguna secara permanen.',
-  },
-  {
-    key: PERMISSIONS.ROLES_VIEW,
-    category: 'Role & Akses',
-    label: 'Lihat role',
-    description: 'Melihat daftar role beserta hak aksesnya.',
-  },
-  {
-    key: PERMISSIONS.ROLES_MANAGE,
-    category: 'Role & Akses',
-    label: 'Kelola role',
-    description: 'Membuat, mengubah, dan menghapus role serta hak aksesnya.',
-  },
-  {
-    key: PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
-    category: 'Social Media AIgency',
-    label: 'Lihat Publisher AIgent',
-    description: 'Melihat batch publikasi, antrean konten, dan status unggahan.',
-  },
-  {
-    key: PERMISSIONS.SOCIAL_PUBLISHER_MANAGE,
-    category: 'Social Media AIgency',
-    label: 'Kelola Publisher AIgent',
-    description:
-      'Membuat batch, mengatur antrean dan jadwal, menghubungkan akun, dan mengonfirmasi jadwal.',
-  },
-  {
-    key: PERMISSIONS.SOCIAL_SETTINGS_MANAGE,
-    category: 'Social Media AIgency',
-    label: 'Kelola pengaturan Social Media AIgency',
-    description: 'Mengubah batas waktu kunci edit dan jeda minimal konfirmasi jadwal.',
-  },
-  {
-    key: PERMISSIONS.SOCIAL_PERFORMANCE_VIEW,
-    category: 'Social Media AIgency',
-    label: 'Lihat Performance AIgent',
-    description:
-      'Melihat data performa akun dan postingan media sosial yang terhubung ke tiap ide.',
-  },
-  {
-    key: PERMISSIONS.SOCIAL_ANALYSIS_VIEW,
-    category: 'Social Media AIgency',
-    label: 'Lihat Analysis Engine',
-    description:
-      'Melihat komentar dan DM yang sudah dikumpulkan Data Collection AIgent beserta riwayat pengambilannya.',
-  },
-  {
-    key: PERMISSIONS.SOCIAL_ANALYSIS_COLLECT,
-    category: 'Social Media AIgency',
-    label: 'Ambil data Analysis Engine',
-    description: 'Menjalankan "Ambil data" dan "Perbarui data" (komentar dan DM) untuk tiap ide.',
   },
   {
     key: PERMISSIONS.BANK_IDEA_VIEW,
@@ -131,6 +70,8 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     category: 'Bank Idea',
     label: 'Kelola Bank Idea',
     description: 'Menambah, mengubah, mengarsipkan, dan menghapus permanen ide.',
+    requires: PERMISSIONS.BANK_IDEA_VIEW,
+    sensitive: true,
   },
   {
     key: PERMISSIONS.BANK_IDEA_RESEARCH,
@@ -138,26 +79,146 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     label: 'Riset ide dengan AI',
     description:
       'Merapikan ide mentah dan menjalankan riset AI (memakai kuota Claude yang terhubung di server).',
+    requires: PERMISSIONS.BANK_IDEA_VIEW,
+    usesAi: true,
   },
   {
     key: PERMISSIONS.PM_HQ_VIEW,
     category: 'Project Manager HQ',
     label: 'Lihat Project Manager HQ',
-    description: 'Melihat project, charter, rencana delegasi, task, laporan, dan Inbox Keputusan.',
+    description: 'Melihat project, charter, rencana delegasi, tugas, laporan, dan Inbox Keputusan.',
   },
   {
     key: PERMISSIONS.PM_HQ_MANAGE,
     category: 'Project Manager HQ',
     label: 'Kelola Project Manager HQ',
     description:
-      'Membuat project, menyetujui/merevisi charter, rencana delegasi, hasil task, dan laporan akhir (menjalankan AI dengan kuota Claude di server).',
+      'Membuat project, menyetujui/merevisi charter, rencana delegasi, hasil tugas, dan laporan akhir (menjalankan AI dengan kuota Claude di server).',
+    requires: PERMISSIONS.PM_HQ_VIEW,
+    usesAi: true,
+  },
+  {
+    key: PERMISSIONS.SOCIAL_MANAGER_VIEW,
+    category: 'Social Media AIgency',
+    section: 'Social Media Manager',
+    label: 'Lihat Social Media Manager AIgent',
+    description: 'Melihat campaign, strategi, kalender konten, video, dan hasil review.',
+  },
+  {
+    key: PERMISSIONS.SOCIAL_MANAGER_MANAGE,
+    category: 'Social Media AIgency',
+    section: 'Social Media Manager',
+    label: 'Kelola Social Media Manager AIgent',
+    description:
+      'Menyetujui strategi dan kalender, mereview konten, membuat video, dan menghubungkan akun campaign (menjalankan AI dengan kuota Claude di server).',
+    requires: PERMISSIONS.SOCIAL_MANAGER_VIEW,
+    usesAi: true,
+  },
+  {
+    key: PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
+    category: 'Social Media AIgency',
+    section: 'Publisher & Akun',
+    label: 'Lihat Publisher AIgent',
+    description: 'Melihat batch publikasi, antrean konten, dan status unggahan.',
+  },
+  {
+    key: PERMISSIONS.SOCIAL_PUBLISHER_MANAGE,
+    category: 'Social Media AIgency',
+    section: 'Publisher & Akun',
+    label: 'Kelola Publisher AIgent',
+    description:
+      'Membuat batch, mengatur antrean dan jadwal, menghubungkan akun, dan mengonfirmasi jadwal.',
+    requires: PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
+  },
+  {
+    key: PERMISSIONS.SOCIAL_PERFORMANCE_VIEW,
+    category: 'Social Media AIgency',
+    section: 'Performance',
+    label: 'Lihat Performance AIgent',
+    description: 'Melihat data performa akun dan postingan media sosial yang terhubung.',
+  },
+  {
+    key: PERMISSIONS.SOCIAL_ANALYSIS_VIEW,
+    category: 'Social Media AIgency',
+    section: 'Analysis Engine',
+    label: 'Lihat Analysis Engine',
+    description:
+      'Melihat komentar dan DM yang sudah dikumpulkan Data Collection AIgent beserta riwayat pengambilannya.',
+  },
+  {
+    key: PERMISSIONS.SOCIAL_ANALYSIS_COLLECT,
+    category: 'Social Media AIgency',
+    section: 'Analysis Engine',
+    label: 'Ambil data Analysis Engine',
+    description: 'Menjalankan "Ambil data" dan "Perbarui data" (komentar dan DM).',
+    requires: PERMISSIONS.SOCIAL_ANALYSIS_VIEW,
+  },
+  {
+    key: PERMISSIONS.SOCIAL_SETTINGS_MANAGE,
+    category: 'Social Media AIgency',
+    section: 'Pengaturan',
+    label: 'Kelola pengaturan Social Media AIgency',
+    description: 'Mengubah batas waktu kunci edit dan jeda minimal konfirmasi jadwal.',
+    sensitive: true,
+  },
+  {
+    key: PERMISSIONS.USERS_VIEW,
+    category: 'Sistem',
+    section: 'Pengguna',
+    label: 'Lihat pengguna',
+    description: 'Melihat daftar dan detail pengguna.',
+  },
+  {
+    key: PERMISSIONS.USERS_CREATE,
+    category: 'Sistem',
+    section: 'Pengguna',
+    label: 'Tambah pengguna',
+    description: 'Membuat akun pengguna baru.',
+    requires: PERMISSIONS.USERS_VIEW,
+  },
+  {
+    key: PERMISSIONS.USERS_UPDATE,
+    category: 'Sistem',
+    section: 'Pengguna',
+    label: 'Ubah pengguna',
+    description:
+      'Mengubah nama, role, status, dan mereset password pengguna. Role yang bisa diberikan tidak melebihi role sendiri.',
+    requires: PERMISSIONS.USERS_VIEW,
+    sensitive: true,
+  },
+  {
+    key: PERMISSIONS.USERS_DELETE,
+    category: 'Sistem',
+    section: 'Pengguna',
+    label: 'Hapus pengguna',
+    description: 'Menghapus akun pengguna secara permanen.',
+    requires: PERMISSIONS.USERS_VIEW,
+    sensitive: true,
+  },
+  {
+    key: PERMISSIONS.ROLES_VIEW,
+    category: 'Sistem',
+    section: 'Role & Akses',
+    label: 'Lihat role',
+    description: 'Melihat daftar role beserta hak aksesnya.',
+  },
+  {
+    key: PERMISSIONS.ROLES_MANAGE,
+    category: 'Sistem',
+    section: 'Role & Akses',
+    label: 'Kelola role',
+    description: 'Membuat, mengubah, dan menghapus role serta hak aksesnya.',
+    requires: PERMISSIONS.ROLES_VIEW,
+    sensitive: true,
   },
   {
     key: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
     category: 'Sistem',
+    section: 'Penyimpanan Aset',
     label: 'Kelola penyimpanan aset',
     description:
       'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, dan menghapus berkas lama.',
+    sensitive: true,
   },
 ];
 
@@ -167,4 +228,21 @@ const PERMISSION_SET: ReadonlySet<string> = new Set(ALL_PERMISSIONS);
 
 export function isPermission(value: string): value is Permission {
   return PERMISSION_SET.has(value);
+}
+
+const REQUIRES: ReadonlyMap<Permission, Permission> = new Map(
+  PERMISSION_DEFINITIONS.flatMap((p) => (p.requires ? [[p.key, p.requires] as const] : [])),
+);
+
+/** Adds every permission the given ones depend on (e.g. "manage" pulls in "view"). */
+export function withRequiredPermissions(permissions: Iterable<Permission>): Permission[] {
+  const result = new Set<Permission>();
+  for (const permission of permissions) {
+    let current: Permission | undefined = permission;
+    while (current && !result.has(current)) {
+      result.add(current);
+      current = REQUIRES.get(current);
+    }
+  }
+  return ALL_PERMISSIONS.filter((p) => result.has(p));
 }

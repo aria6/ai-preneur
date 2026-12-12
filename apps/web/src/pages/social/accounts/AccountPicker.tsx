@@ -41,7 +41,7 @@ export function AccountPicker({
   placeholder?: string;
 }) {
   const { can } = useAuth();
-  const canAdd = can(PERMISSIONS.SOCIAL_PUBLISHER_MANAGE) || can(PERMISSIONS.PM_HQ_MANAGE);
+  const canAdd = can(PERMISSIONS.SOCIAL_PUBLISHER_MANAGE) || can(PERMISSIONS.SOCIAL_MANAGER_MANAGE);
   const [choices, setChoices] = useState<AccountChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);

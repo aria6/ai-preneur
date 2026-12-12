@@ -1,5 +1,11 @@
 import { isForeignKeyViolation, isUniqueViolation, type Database } from '@ai-preneur/database';
-import type { CreateRoleRequest, Permission, RoleDto, UpdateRoleRequest } from '@ai-preneur/shared';
+import {
+  withRequiredPermissions,
+  type CreateRoleRequest,
+  type Permission,
+  type RoleDto,
+  type UpdateRoleRequest,
+} from '@ai-preneur/shared';
 
 import { conflict, fieldError, forbidden, notFound } from '../../../core/errors.js';
 import type { Logger } from '../../../core/logger.js';
@@ -51,6 +57,8 @@ export function createRolesService(deps: { db: Database; logger: Logger }) {
     },
 
     async create(ctx: AuthContext, input: CreateRoleRequest): Promise<RoleDto> {
+      // "Manage" without its "view" is useless; the dependencies are always granted together.
+      input = { ...input, permissions: withRequiredPermissions(input.permissions) };
       assertCanGrant(ctx, input.permissions);
       await assertNameAvailable(input.name);
 
@@ -77,14 +85,16 @@ export function createRolesService(deps: { db: Database; logger: Logger }) {
     async update(ctx: AuthContext, id: string, input: UpdateRoleRequest): Promise<RoleDto> {
       const role = await getRoleOrThrow(id);
       assertCanModify(ctx, role);
-      if (input.permissions) assertCanGrant(ctx, input.permissions);
+      // "Manage" without its "view" is useless; the dependencies are always granted together.
+      const permissions = input.permissions && withRequiredPermissions(input.permissions);
+      if (permissions) assertCanGrant(ctx, permissions);
       if (input.name !== undefined) await assertNameAvailable(input.name, id);
 
       try {
         await db.transaction(async (tx) => {
           const txRoles = createRolesRepository(tx);
           await txRoles.update(id, { name: input.name, description: input.description });
-          if (input.permissions) await txRoles.replacePermissions(id, input.permissions);
+          if (permissions) await txRoles.replacePermissions(id, permissions);
         });
       } catch (error) {
         if (isUniqueViolation(error)) throw fieldError('name', NAME_TAKEN);

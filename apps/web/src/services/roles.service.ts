@@ -29,3 +29,12 @@ export async function updateRole(id: string, input: UpdateRoleRequest): Promise<
 export async function deleteRole(id: string): Promise<void> {
   await apiClient.delete(`/roles/${encodeURIComponent(id)}`);
 }
+
+export async function getRole(id: string, signal?: AbortSignal): Promise<RoleDto> {
+  return (
+    await apiClient.get(`/roles/${encodeURIComponent(id)}`, {
+      schema: roleResponseSchema,
+      signal: signal ?? null,
+    })
+  ).role;
+}

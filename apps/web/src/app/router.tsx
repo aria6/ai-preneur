@@ -19,6 +19,7 @@ import { PmProjectCreatePage } from '../pages/pm-hq/PmProjectCreatePage';
 import { PmProjectDetailPage } from '../pages/pm-hq/PmProjectDetailPage';
 import { PmProjectListPage } from '../pages/pm-hq/PmProjectListPage';
 import { ProfilePage } from '../pages/ProfilePage';
+import { RoleEditPage } from '../pages/roles/RoleEditPage';
 import { RolesPage } from '../pages/roles/RolesPage';
 import { StoragePage } from '../pages/system/StoragePage';
 import { AudienceInsightPage } from '../pages/social/analysis/AudienceInsightPage';
@@ -129,7 +130,7 @@ export const router = createBrowserRouter([
       {
         path: 'social/manager',
         element: (
-          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+          <RequirePermission permission={PERMISSIONS.SOCIAL_MANAGER_VIEW}>
             <SmManagerListPage />
           </RequirePermission>
         ),
@@ -137,7 +138,7 @@ export const router = createBrowserRouter([
       {
         path: 'social/manager/:projectId',
         element: (
-          <RequirePermission permission={PERMISSIONS.PM_HQ_VIEW}>
+          <RequirePermission permission={PERMISSIONS.SOCIAL_MANAGER_VIEW}>
             <SmManagerDetailPage />
           </RequirePermission>
         ),
@@ -223,6 +224,22 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.ROLES_VIEW}>
             <RolesPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'roles/new',
+        element: (
+          <RequirePermission permission={PERMISSIONS.ROLES_MANAGE}>
+            <RoleEditPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'roles/:id/edit',
+        element: (
+          <RequirePermission permission={PERMISSIONS.ROLES_MANAGE}>
+            <RoleEditPage />
           </RequirePermission>
         ),
       },
