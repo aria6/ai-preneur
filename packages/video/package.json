@@ -17,6 +17,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.remotion.json",
+    "icons": "node scripts/build-icons.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
@@ -30,6 +31,7 @@
     "remotion": "4.0.548"
   },
   "devDependencies": {
+    "@tabler/icons": "^3.57.0",
     "@types/node": "^22.18.0",
     "@types/react": "^19.1.13",
     "typescript": "^5.9.2"

@@ -9,8 +9,22 @@ import { Reel } from './Reel';
 
 const FPS = 30;
 
+const extra = { words: [], visual: null, cues: [] };
+
 const defaultProps: ReelProps = {
   template: 'poin',
+  visualStyle: 'teks',
+  palette: {
+    label: 'Ungu malam',
+    from: '#1e1b4b',
+    to: '#4c1d95',
+    accent: '#facc15',
+    accent2: '#38bdf8',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.78)',
+    card: 'rgba(255,255,255,0.10)',
+  },
+  soundSrc: null,
   label: '@akun',
   segments: [
     {
@@ -20,6 +34,7 @@ const defaultProps: ReelProps = {
       text: 'Contoh hook',
       audioSrc: null,
       durationInFrames: 60,
+      ...extra,
     },
     {
       kind: 'point',
@@ -28,6 +43,7 @@ const defaultProps: ReelProps = {
       text: 'Contoh isi',
       audioSrc: null,
       durationInFrames: 60,
+      ...extra,
     },
     {
       kind: 'cta',
@@ -36,6 +52,7 @@ const defaultProps: ReelProps = {
       text: 'Ikuti akun ini',
       audioSrc: null,
       durationInFrames: 60,
+      ...extra,
     },
   ],
 };

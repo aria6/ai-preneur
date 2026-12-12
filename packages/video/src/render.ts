@@ -4,11 +4,21 @@ import { createServer, type Server } from 'node:http';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SM_VIDEO, type SmVideoRecipe } from '@ai-preneur/shared';
+import {
+  SM_PALETTE_COLORS,
+  SM_PALETTES,
+  SM_VIDEO,
+  type SmPalette,
+  type SmSceneVisual,
+  type SmVideoRecipe,
+  type SmVideoSegment,
+} from '@ai-preneur/shared';
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-import { synthesize, type TtsProvider, type VoiceOptions } from './tts.js';
-import type { ReelProps, ReelSegment } from './types.js';
+import { resolveVisual } from './assets/catalog.js';
+import { writeSoundBed, type SoundCue } from './audio.js';
+import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
+import type { ReelProps, ReelSegment, ReelWord } from './types.js';
 
 export interface RenderJob {
   recipe: SmVideoRecipe;
@@ -22,6 +32,10 @@ export interface RenderJob {
   browserExecutable: string | null;
   /** Frames rendered in parallel (1 keeps memory low on small servers). */
   concurrency: number;
+  /** Campaign look; missing in jobs queued before these settings existed. */
+  palette?: SmPalette;
+  /** Backsound + sound effects (default on). */
+  music?: boolean;
 }
 
 export interface RenderResult {
@@ -34,6 +48,42 @@ const BUNDLE_DIR = fileURLToPath(new URL('./bundle', import.meta.url));
 /** Breathing room after each narration before the next screen. */
 const PAUSE_SEC = 0.35;
 const MIN_SEGMENT_SEC = 1.5;
+/** How long the number of an `angka` scene counts up (keep in sync with Reel). */
+const COUNT_SEC = 1.2;
+
+const simplify = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * When each part of a scene appears: the main picture right away, then every item at the
+ * word that names it (or spread over the screen when the narration never says it).
+ */
+function cueFrames(visual: SmSceneVisual, words: ReelWord[], duration: number): number[] {
+  const first = Math.round(0.15 * SM_VIDEO.fps);
+  const frames = [first];
+  const count = visual.items.length;
+  let lastWord = -1;
+  visual.items.forEach((item, index) => {
+    const keys = item.label
+      .split(/\s+/)
+      .map(simplify)
+      .filter((key) => key.length >= 3)
+      .map((key) => key.slice(0, 5));
+    const found = words.findIndex(
+      (word, wordIndex) =>
+        wordIndex > lastWord && keys.some((key) => simplify(word.text).startsWith(key)),
+    );
+    const spread = first + 12 + (index * (duration * 0.7 - first - 12)) / Math.max(1, count);
+    let frame = found >= 0 ? words[found]!.from : spread;
+    if (found >= 0) lastWord = found;
+    frame = Math.min(duration - 10, Math.max(frame, frames.at(-1)! + 8));
+    frames.push(Math.round(frame));
+  });
+  return frames;
+}
 
 /** Serves the narration clips to the headless browser (localhost only). */
 async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
@@ -61,48 +111,97 @@ export async function renderReel(
   onProgress: (fraction: number) => void = () => {},
 ): Promise<RenderResult> {
   await mkdir(job.workDir, { recursive: true });
-  const { recipe } = job;
-  const parts: Omit<ReelSegment, 'audioSrc' | 'durationInFrames'>[] = [
-    { kind: 'hook', number: 0, heading: recipe.hook.heading, text: recipe.hook.text },
-    ...recipe.points.map((point, index) => ({
+  const recipe: SmVideoRecipe = {
+    ...job.recipe,
+    visualStyle: job.recipe.visualStyle ?? 'teks',
+    musicMood: job.recipe.musicMood ?? null,
+  };
+  const animated = recipe.visualStyle === 'animasi-2d';
+  const sources: { kind: ReelSegment['kind']; number: number; segment: SmVideoSegment }[] = [
+    { kind: 'hook', number: 0, segment: recipe.hook },
+    ...recipe.points.map((segment, index) => ({
       kind: 'point' as const,
       number: index + 1,
-      heading: point.heading,
-      text: point.text,
+      segment,
     })),
-    { kind: 'cta', number: 0, heading: recipe.cta.heading, text: recipe.cta.text },
-  ];
-  const narrations = [
-    recipe.hook.narration,
-    ...recipe.points.map((point) => point.narration),
-    recipe.cta.narration,
+    { kind: 'cta', number: 0, segment: recipe.cta },
   ];
 
-  const clips: { name: string; seconds: number }[] = [];
-  for (const [index, narration] of narrations.entries()) {
+  const clips: { name: string; seconds: number; words: SpokenWord[] }[] = [];
+  for (const [index, { segment }] of sources.entries()) {
     const clip = await synthesize(
       job.tts,
-      narration,
+      segment.narration,
       job.voice,
       join(job.workDir, `narasi-${index + 1}.mp3`),
     );
-    clips.push({ name: basename(clip.file), seconds: clip.seconds });
-    onProgress(((index + 1) / narrations.length) * 0.15);
+    clips.push({ name: basename(clip.file), seconds: clip.seconds, words: clip.words });
+    onProgress(((index + 1) / sources.length) * 0.15);
+  }
+
+  const used = new Set<string>();
+  let startFrame = 0;
+  const speech: [number, number][] = [];
+  const soundCues: SoundCue[] = [];
+  const timeline = sources.map(({ kind, number, segment }, index) => {
+    const clip = clips[index]!;
+    const durationInFrames = Math.ceil(
+      Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC) * SM_VIDEO.fps,
+    );
+    const words: ReelWord[] = clip.words.map((word) => ({
+      text: word.text,
+      from: Math.round(word.start * SM_VIDEO.fps),
+      to: Math.max(Math.round(word.start * SM_VIDEO.fps) + 1, Math.round(word.end * SM_VIDEO.fps)),
+    }));
+    const visual = animated ? resolveVisual(segment, used, kind === 'cta') : null;
+    const cues = visual ? cueFrames(visual, words, durationInFrames) : [];
+    const startSec = startFrame / SM_VIDEO.fps;
+    speech.push([startSec, startSec + clip.seconds]);
+    if (index > 0) soundCues.push({ at: startSec, kind: 'whoosh' });
+    cues.forEach((frame, cueIndex) => {
+      const at = startSec + frame / SM_VIDEO.fps;
+      soundCues.push({ at, kind: 'pop' });
+      if (cueIndex === 0 && visual?.scene === 'angka')
+        soundCues.push({ at: at + COUNT_SEC, kind: 'ding' });
+    });
+    startFrame += durationInFrames;
+    return { kind, number, segment, clip, durationInFrames, words, visual, cues };
+  });
+  const totalSec = startFrame / SM_VIDEO.fps;
+
+  let soundFile: string | null = null;
+  if (job.music ?? true) {
+    soundFile = 'suara-latar.wav';
+    await writeSoundBed(join(job.workDir, soundFile), {
+      durationSec: totalSec,
+      mood: recipe.musicMood,
+      speech,
+      cues: soundCues,
+    });
   }
 
   const { server, url } = await serveDir(job.workDir);
   try {
-    const segments: ReelSegment[] = parts.map((part, index) => {
-      const clip = clips[index]!;
-      return {
-        ...part,
-        audioSrc: `${url}/${encodeURIComponent(clip.name)}`,
-        durationInFrames: Math.ceil(
-          Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC) * SM_VIDEO.fps,
-        ),
-      };
-    });
-    const inputProps: ReelProps = { template: recipe.template, label: job.label, segments };
+    const segments: ReelSegment[] = timeline.map((entry) => ({
+      kind: entry.kind,
+      number: entry.number,
+      heading: entry.segment.heading,
+      text: entry.segment.text,
+      audioSrc: `${url}/${encodeURIComponent(entry.clip.name)}`,
+      durationInFrames: entry.durationInFrames,
+      words: entry.words,
+      visual: entry.visual,
+      cues: entry.cues,
+    }));
+    const palette = job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
+    const inputProps: ReelProps = {
+      template: recipe.template,
+      visualStyle: recipe.visualStyle,
+      palette: SM_PALETTE_COLORS[palette],
+      label: job.label,
+      segments,
+      soundSrc: soundFile ? `${url}/${soundFile}` : null,
+    };
 
     const browserExecutable = job.browserExecutable;
     if (!browserExecutable) await ensureBrowser();

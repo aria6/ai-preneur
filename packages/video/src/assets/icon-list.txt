@@ -1,0 +1,145 @@
+# key | tabler outline icon | kata kunci (id, en) — sumber: Tabler Icons (MIT)
+fish | fish | ikan, lele, nila, fish
+leaf | leaf | daun, organik, alami, leaf, organic
+plant | plant | tanaman, tumbuhan, bibit, plant
+plant-2 | plant-2 | pohon kecil, tunas, sprout
+seedling | seedling | benih, semai, kecambah, seed
+tree | tree | pohon, hutan, tree
+flower | flower | bunga, flower
+salad | salad | sayur, sayuran, selada, vegetable, salad
+carrot | carrot | wortel, sayur, carrot
+apple | apple | buah, apel, fruit
+egg | egg | telur, egg
+meat | meat | daging, protein, meat
+milk | milk | susu, milk
+bread | bread | roti, makanan, bread
+bowl | bowl | mangkuk, makan, makanan, bowl
+chef-hat | chef-hat | masak, resep, koki, cook
+coffee | coffee | kopi, minum, coffee
+droplet | droplet | air, tetes, cairan, water
+bucket | bucket | ember, wadah, bucket
+bottle | bottle | botol, bottle
+recycle | recycle | daur ulang, sirkulasi, recycle
+sun | sun | matahari, cahaya, panas, sun
+cloud-rain | cloud-rain | hujan, cuaca, rain
+temperature | temperature | suhu, panas, dingin, temperature
+wind | wind | angin, udara, oksigen, wind
+bolt | bolt | listrik, energi, cepat, power
+flame | flame | api, panas, populer, fire
+snowflake | snowflake | dingin, beku, cold
+plug | plug | listrik, colokan, plug
+battery | battery-2 | baterai, energi, battery
+home | home | rumah, tempat tinggal, home
+building-store | building-store | toko, warung, usaha, store
+building | building | gedung, kantor, perusahaan, building
+building-factory | building-factory-2 | pabrik, produksi, factory
+tractor | tractor | traktor, pertanian, farm
+shovel | shovel | sekop, tanam, gali
+tools | tools | alat, peralatan, tools
+hammer | hammer | palu, perbaikan, build
+settings | settings | pengaturan, sistem, mesin, settings
+pipe | ripple | aliran, pompa, flow
+filter | filter | saring, filter
+flask | flask | eksperimen, kimia, lab, science
+microscope | microscope | penelitian, riset, research
+dna | dna | genetik, biologi, dna
+virus | virus | virus, penyakit, hama
+bug | bug | hama, serangga, bug
+pill | pill | obat, vitamin, medicine
+heart | heart | hati, suka, cinta, sehat, love
+heart-rate | heart-rate-monitor | kesehatan, detak, health
+first-aid | first-aid-kit | pertolongan, kesehatan, first aid
+run | run | lari, olahraga, run
+barbell | barbell | gym, latihan, beban, workout
+bed | bed | tidur, istirahat, sleep
+brain | brain | otak, pikiran, belajar, mind
+bulb | bulb | ide, tips, solusi, idea
+book | book | buku, belajar, ilmu, book
+school | school | sekolah, pendidikan, edukasi, school
+pencil | pencil | tulis, catat, write
+notebook | notebook | catatan, jurnal, notes
+clipboard-check | clipboard-check | daftar, cek, checklist
+checklist | checklist | daftar tugas, langkah, checklist
+target | target | target, tujuan, sasaran, goal
+flag | flag | bendera, tujuan, finish
+trophy | trophy | juara, sukses, menang, trophy
+medal | medal | medali, prestasi, award
+star | star | bintang, unggulan, favorit, star
+rocket | rocket | roket, cepat, mulai, launch
+trending-up | trending-up | naik, tumbuh, meningkat, growth
+trending-down | trending-down | turun, menurun, rugi, decline
+chart-bar | chart-bar | grafik, data, statistik, chart
+chart-pie | chart-pie | persen, porsi, bagian, pie
+chart-line | chart-line | tren, perkembangan, trend
+report-money | report-money | laporan keuangan, laba, profit
+coin | coin | koin, uang, harga, money
+coins | coins | modal, tabungan, uang, savings
+cash | cash | tunai, uang, cash
+wallet | wallet | dompet, keuangan, wallet
+pig-money | pig-money | celengan, menabung, saving
+receipt | receipt | struk, biaya, tagihan, bill
+discount | discount | diskon, promo, hemat, discount
+tag | tag | harga, label, price
+shopping-cart | shopping-cart | belanja, beli, keranjang, cart
+shopping-bag | shopping-bag | belanja, produk, bag
+package | package | paket, produk, kirim, package
+truck-delivery | truck-delivery | kirim, pengiriman, delivery
+scale | scale | timbangan, berat, adil, balance
+calculator | calculator | hitung, biaya, kalkulator
+percentage | percentage | persen, persentase, percent
+building-bank | building-bank | bank, pinjaman, bank
+briefcase | briefcase | bisnis, kerja, pekerjaan, business
+handshake | heart-handshake | kerja sama, mitra, deal, partner
+users | users | orang, tim, komunitas, people
+user | user | orang, pelanggan, kamu, person
+users-group | users-group | kelompok, keluarga, group
+baby | baby-carriage | bayi, anak, baby
+mood-happy | mood-happy | senang, puas, happy
+mood-sad | mood-sad | sedih, kecewa, sad
+mood-confused | mood-confused | bingung, ragu, confused
+thumb-up | thumb-up | bagus, setuju, suka, like
+thumb-down | thumb-down | buruk, tidak setuju, dislike
+message | message-circle | pesan, komentar, chat, comment
+speakerphone | speakerphone | promosi, umumkan, iklan, marketing
+bell | bell | notifikasi, pengingat, bell
+share | share | bagikan, share
+bookmark | bookmark | simpan, save
+eye | eye | lihat, perhatikan, view
+search | search | cari, riset, search
+phone | device-mobile | hp, ponsel, aplikasi, phone
+laptop | device-laptop | laptop, komputer, online
+world | world | dunia, global, internet, world
+wifi | wifi | internet, jaringan, wifi
+camera | camera | foto, kamera, camera
+video | video | video, rekam, konten, video
+brand-instagram | brand-instagram | instagram, media sosial, social
+robot | robot | ai, robot, otomatis, automation
+cpu | cpu | teknologi, chip, tech
+code | code | kode, program, coding
+lock | lock | aman, kunci, keamanan, secure
+shield-check | shield-check | terlindungi, aman, garansi, safe
+alert | alert-triangle | peringatan, bahaya, hati-hati, warning
+x | circle-x | salah, jangan, tidak, wrong
+check | circle-check | benar, ya, berhasil, correct
+question | help-circle | tanya, pertanyaan, kenapa, question
+clock | clock | waktu, jam, durasi, time
+hourglass | hourglass | menunggu, sabar, proses, wait
+calendar | calendar | jadwal, tanggal, hari, calendar
+map-pin | map-pin | lokasi, tempat, location
+car | car | mobil, kendaraan, car
+bike | bike | sepeda, bike
+plane | plane | pesawat, perjalanan, travel
+gift | gift | hadiah, bonus, gift
+sparkles | sparkles | keren, istimewa, magic
+infinity | infinity | berkelanjutan, terus, forever
+arrows-cycle | refresh | ulang, siklus, rutin, cycle
+puzzle | puzzle | solusi, cocok, strategi, puzzle
+key | key | kunci, rahasia, kunci sukses, key
+mountain | mountain | tantangan, puncak, challenge
+stairs | stairs-up | tahap, naik level, progress
+ladder | ladder | karier, tangga, step
+anchor | anchor | stabil, kuat, anchor
+crown | crown | raja, terbaik, premium, king
+diamond | diamond | berharga, premium, value
+paw | paw | hewan, ternak, peliharaan, animal
+feather | feather | ayam, unggas, ringan, poultry
