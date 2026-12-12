@@ -1,13 +1,13 @@
 import {
-  analysisIdeaListResponseSchema,
-  analysisIdeaResponseSchema,
+  analysisAccountListResponseSchema,
+  analysisAccountResponseSchema,
   collectedCommentPageSchema,
   collectedPostListResponseSchema,
   collectionRunListResponseSchema,
   collectionStatusResponseSchema,
   dmConversationDetailResponseSchema,
   dmConversationPageSchema,
-  type AnalysisIdeaDto,
+  type AnalysisAccountDto,
   type CollectedCommentPageDto,
   type CollectedPostDto,
   type CollectionRunDto,
@@ -15,13 +15,13 @@ import {
   type CommentAuthorFilter,
   type DmConversationDetailResponse,
   type DmConversationPageDto,
-  type IdeaListFilter,
 } from '@ai-preneur/shared';
 
 import { apiClient } from './api-client';
 
-const ideaUrl = (id: string) => `/social/analysis/ideas/${encodeURIComponent(id)}`;
-const instagramUrl = (id: string) => `${ideaUrl(id)}/instagram`;
+/** Data Collection works per account (Akun Sosial Media). */
+const accountUrl = (id: string) => `/social/analysis/accounts/${encodeURIComponent(id)}`;
+const instagramUrl = (id: string) => `${accountUrl(id)}/instagram`;
 
 function withQuery(path: string, params: Record<string, string | number | undefined>): string {
   const query = new URLSearchParams();
@@ -31,22 +31,25 @@ function withQuery(path: string, params: Record<string, string | number | undefi
   return query.size > 0 ? `${path}?${query.toString()}` : path;
 }
 
-export async function listAnalysisIdeas(
-  filter: IdeaListFilter,
-  signal?: AbortSignal,
-): Promise<AnalysisIdeaDto[]> {
+export async function listAnalysisAccounts(signal?: AbortSignal): Promise<AnalysisAccountDto[]> {
   return (
-    await apiClient.get(`/social/analysis/ideas?filter=${filter}`, {
-      schema: analysisIdeaListResponseSchema,
+    await apiClient.get('/social/analysis/accounts', {
+      schema: analysisAccountListResponseSchema,
       signal: signal ?? null,
     })
   ).items;
 }
 
-export async function getAnalysisIdea(id: string, signal?: AbortSignal): Promise<AnalysisIdeaDto> {
+export async function getAnalysisAccount(
+  id: string,
+  signal?: AbortSignal,
+): Promise<AnalysisAccountDto> {
   return (
-    await apiClient.get(ideaUrl(id), { schema: analysisIdeaResponseSchema, signal: signal ?? null })
-  ).idea;
+    await apiClient.get(accountUrl(id), {
+      schema: analysisAccountResponseSchema,
+      signal: signal ?? null,
+    })
+  ).account;
 }
 
 export async function getCollectionStatus(

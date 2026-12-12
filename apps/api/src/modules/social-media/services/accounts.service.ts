@@ -1,13 +1,15 @@
-import { isUniqueViolation, type Database } from '@ai-preneur/database';
+import { randomUUID } from 'node:crypto';
+
+import { isForeignKeyViolation, isUniqueViolation, type Database } from '@ai-preneur/database';
 import type {
   BatchDetailDto,
   ConnectInstagramRequest,
   InstagramAccountOption,
-  LookupInstagramAccountsRequest,
+  SocialAccountItemDto,
   SocialPlatform,
 } from '@ai-preneur/shared';
 
-import { fieldError } from '../../../core/errors.js';
+import { conflict, fieldError, notFound } from '../../../core/errors.js';
 import type { Logger } from '../../../core/logger.js';
 import type { AuthContext } from '../../iam/index.js';
 import {
@@ -21,7 +23,8 @@ import {
   CredentialsKeyMissingError,
   type CredentialsCipher,
 } from '../security/credentials-cipher.js';
-import { batchPlatforms } from '../social.mappers.js';
+import { batchPlatforms, toAccountItemDto } from '../social.mappers.js';
+import { accountUsage } from './account-usage.js';
 import {
   assertDraft,
   assertNotArchived,
@@ -59,10 +62,20 @@ function pickAccount(
   return only;
 }
 
+async function accountsForToken(accessToken: string): Promise<InstagramAccount[]> {
+  try {
+    return await listInstagramAccounts(accessToken);
+  } catch (error) {
+    if (error instanceof InstagramApiError) throw fieldError('accessToken', error.message);
+    throw error;
+  }
+}
+
 /**
- * Social accounts belong to one idea (batch) per platform, and one platform account
- * can never serve two ideas (enforced by a unique index). Tokens are encrypted at
- * rest and never returned to the client.
+ * Akun Sosial Media: the registry of platform accounts. Tokens are encrypted at rest
+ * (associated data: the account's credentials scope + platform) and never returned.
+ * Ideas link to an account per platform; a busy account (running schedule / held by a
+ * campaign) is refused when another schedule or campaign tries to take it.
  */
 export function createAccountsService(deps: {
   db: Database;
@@ -70,110 +83,154 @@ export function createAccountsService(deps: {
   logger: Logger;
 }) {
   const { db, cipher, logger } = deps;
+  const accounts = createAccountsRepository(db);
 
-  /** Checks the batch can take an Instagram account, then asks Instagram for the token's accounts. */
-  async function accountsForToken(
-    batchId: string,
-    accessToken: string,
-    action: string,
-  ): Promise<InstagramAccount[]> {
-    const current = await loadWorkingSet(db, batchId, new Date());
-    // Selesai may change its account too (it becomes Draft once the account is saved).
-    assertNotArchived(current.batch);
-    if (current.batch.status !== 'completed') assertDraft(current.batch, action);
-    if (!batchPlatforms(current.batch).includes('instagram')) {
-      throw fieldError(
-        'accessToken',
-        'Centang Instagram pada pilihan media sosial terlebih dahulu.',
-      );
-    }
-    try {
-      return await listInstagramAccounts(accessToken);
-    } catch (error) {
-      if (error instanceof InstagramApiError) throw fieldError('accessToken', error.message);
-      throw error;
-    }
+  async function item(id: string): Promise<SocialAccountItemDto> {
+    const account = await accounts.findById(id);
+    if (!account) throw notFound('Akun tidak ditemukan.');
+    const usage = await accountUsage(db, [id]);
+    return toAccountItemDto(account, usage.get(id)!);
   }
 
   return {
+    async list(): Promise<SocialAccountItemDto[]> {
+      const rows = await accounts.listAll();
+      const usage = await accountUsage(
+        db,
+        rows.map((row) => row.id),
+      );
+      return rows.map((row) => toAccountItemDto(row, usage.get(row.id)!));
+    },
+
+    get: item,
+
     /**
      * "Tes token": the Instagram accounts the token can publish to, so the user can pick
      * one when a business-portfolio token reaches several. Nothing is stored.
      */
-    async lookupInstagramAccounts(
-      _ctx: AuthContext,
-      batchId: string,
-      input: LookupInstagramAccountsRequest,
-    ): Promise<InstagramAccountOption[]> {
-      const accounts = await accountsForToken(batchId, input.accessToken, 'Menghubungkan akun');
-      const connected = await createAccountsRepository(db).findByExternalIds(
+    async lookupInstagram(accessToken: string): Promise<InstagramAccountOption[]> {
+      const found = await accountsForToken(accessToken);
+      const existing = await accounts.findByExternalIds(
         'instagram',
-        accounts.map((account) => account.userId),
+        found.map((account) => account.userId),
       );
-      return accounts.map((account) => ({
+      return found.map((account) => ({
         id: account.userId,
         username: account.username,
-        usedByOtherBatch: connected.some(
-          (row) => row.externalAccountId === account.userId && row.batchId !== batchId,
-        ),
+        existingAccountId:
+          existing.find((row) => row.externalAccountId === account.userId)?.id ?? null,
       }));
     },
 
+    /** Adds the Instagram account, or gives an existing one its new token. */
     async connectInstagram(
       ctx: AuthContext,
-      batchId: string,
       input: ConnectInstagramRequest,
-    ): Promise<BatchDetailDto> {
+    ): Promise<SocialAccountItemDto> {
       if (!cipher.configured) throw credentialsKeyError(new CredentialsKeyMissingError());
-      const accounts = await accountsForToken(batchId, input.accessToken, 'Menghubungkan akun');
+      const account = pickAccount(
+        await accountsForToken(input.accessToken),
+        input.instagramAccountId,
+      );
 
-      const account = pickAccount(accounts, input.instagramAccountId);
-
+      let id: string;
       try {
-        await db.transaction(async (tx) => {
-          const locked = await loadWorkingSet(tx, batchId, new Date(), { forUpdate: true });
-          assertDraft(await reopenIfCompleted(tx, locked.batch), 'Menghubungkan akun');
-          await createAccountsRepository(tx).upsertForBatch({
-            batchId,
-            platform: 'instagram',
-            externalAccountId: account.userId,
+        id = await db.transaction(async (tx) => {
+          const repo = createAccountsRepository(tx);
+          const [existing] = await repo.findByExternalIds('instagram', [account.userId]);
+          const accountId = existing?.id ?? randomUUID();
+          const connection = {
             username: account.username,
             accountType: account.accountType,
+            credentialsScope: accountId,
             encryptedCredentials: cipher.encrypt(
               { accessToken: input.accessToken },
-              credentialsContext(batchId, 'instagram'),
+              credentialsContext(accountId, 'instagram'),
             ),
-          });
+          };
+          if (existing) await repo.reconnect(existing.id, connection);
+          else
+            await repo.insert({
+              id: accountId,
+              platform: 'instagram',
+              externalAccountId: account.userId,
+              ...connection,
+            });
+          return accountId;
         });
       } catch (error) {
-        if (isUniqueViolation(error)) {
-          throw fieldError(
-            'accessToken',
-            `Akun @${account.username} sudah terhubung ke ide lain. Satu akun hanya boleh dipakai satu ide.`,
-          );
-        }
+        if (isUniqueViolation(error))
+          throw fieldError('accessToken', 'Akun ini baru saja ditambahkan. Coba lagi.');
         throw credentialsKeyError(error);
       }
 
       logger.info('Social account connected', {
         actorId: ctx.user.id,
-        batchId,
+        accountId: id,
         platform: 'instagram',
+      });
+      return item(id);
+    },
+
+    /** Removes an account that no idea uses and nothing holds (collected data goes too). */
+    async remove(ctx: AuthContext, id: string): Promise<void> {
+      const current = await item(id);
+      if (current.usage.ideas.length > 0)
+        throw conflict(
+          `Akun ini masih dipakai ${current.usage.ideas.map((idea) => `Ide #${idea.ideaNumber}`).join(', ')} di Publisher. Lepaskan dulu dari ide tersebut.`,
+        );
+      if (current.usage.busyReason) throw conflict(`${current.usage.busyReason}.`);
+      try {
+        await accounts.delete(id);
+      } catch (error) {
+        if (isForeignKeyViolation(error))
+          throw conflict('Akun ini masih dipakai. Muat ulang halaman lalu coba lagi.');
+        throw error;
+      }
+      logger.info('Social account removed', { actorId: ctx.user.id, accountId: id });
+    },
+
+    // ---- Publisher ideas ------------------------------------------------------------
+
+    /** The idea publishes to this account on the account's platform. */
+    async linkToBatch(
+      ctx: AuthContext,
+      batchId: string,
+      platform: SocialPlatform,
+      accountId: string,
+    ): Promise<BatchDetailDto> {
+      const account = await accounts.findById(accountId);
+      if (!account || account.platform !== platform)
+        throw fieldError('accountId', 'Akun tidak ditemukan untuk platform ini.');
+      await db.transaction(async (tx) => {
+        const working = await loadWorkingSet(tx, batchId, new Date(), { forUpdate: true });
+        assertNotArchived(working.batch);
+        // Selesai may change its account too (it becomes Draft).
+        assertDraft(await reopenIfCompleted(tx, working.batch), 'Mengganti akun');
+        if (!batchPlatforms(working.batch).includes(platform))
+          throw fieldError('accountId', 'Centang platform ini pada pilihan media sosial dulu.');
+        await createAccountsRepository(tx).link(batchId, platform, accountId);
+      });
+      logger.info('Publisher idea account linked', {
+        actorId: ctx.user.id,
+        batchId,
+        platform,
+        accountId,
       });
       return loadBatchDetail(db, batchId);
     },
 
-    async disconnect(
+    async unlinkFromBatch(
       ctx: AuthContext,
       batchId: string,
       platform: SocialPlatform,
     ): Promise<BatchDetailDto> {
       await db.transaction(async (tx) => {
         const working = await loadWorkingSet(tx, batchId, new Date(), { forUpdate: true });
-        assertDraft(await reopenIfCompleted(tx, working.batch), 'Memutuskan akun');
-        await createAccountsRepository(tx).deleteForBatch(batchId, platform);
+        assertDraft(await reopenIfCompleted(tx, working.batch), 'Melepas akun');
+        await createAccountsRepository(tx).unlink(batchId, platform);
       });
-      logger.info('Social account disconnected', { actorId: ctx.user.id, batchId, platform });
+      logger.info('Publisher idea account unlinked', { actorId: ctx.user.id, batchId, platform });
       return loadBatchDetail(db, batchId);
     },
   };

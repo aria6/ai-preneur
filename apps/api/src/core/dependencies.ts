@@ -24,4 +24,8 @@ export interface AppDependencies {
   aiSlot: AiSlot;
   /** Project Manager HQ AI worker; null when PM_HQ_WORKER_ENABLED=false. */
   pmHqWorker: { wake(): void; cancel(jobId: string): boolean } | null;
+  /** Video render worker (Social Media Manager), or null when VIDEO_RENDER_ENABLED=false. */
+  videoRenderWorker: { wake(): void } | null;
+  /** Social campaign runner (posting, deadlines), or null without the PM HQ worker. */
+  campaignRunner: { wake(): void } | null;
 }

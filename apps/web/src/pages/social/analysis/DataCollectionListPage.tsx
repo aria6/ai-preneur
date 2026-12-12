@@ -1,18 +1,17 @@
-import type { AnalysisIdeaDto, IdeaListFilter } from '@ai-preneur/shared';
+import type { AnalysisAccountDto } from '@ai-preneur/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
-import { Alert, EmptyState, PageHeader } from '../../../components/ui/feedback';
+import { Alert, Badge, EmptyState, PageHeader } from '../../../components/ui/feedback';
 import { Spinner } from '../../../components/ui/Spinner';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
 import * as analysisService from '../../../services/social-analysis.service';
-import { IdeaFilterTabs, useIdeaListFilter } from '../components/IdeaFilterTabs';
-import { AccountStatusList, formatMetric } from '../performance/performance-ui';
+import { formatMetric } from '../performance/performance-ui';
 
-function CollectionSummary({ idea }: { idea: AnalysisIdeaDto }) {
-  const summary = idea.instagram;
-  if (idea.instagramRunning) {
+function CollectionSummary({ account }: { account: AnalysisAccountDto }) {
+  const summary = account.instagram;
+  if (account.instagramRunning) {
     return (
       <p className="flex items-center gap-2 text-xs text-primary-700">
         <Spinner className="size-4" /> Sedang mengambil data…
@@ -46,78 +45,69 @@ function CollectionSummary({ idea }: { idea: AnalysisIdeaDto }) {
   );
 }
 
-function IdeaCollectionCard({ idea }: { idea: AnalysisIdeaDto }) {
+function AccountCollectionCard({ account }: { account: AnalysisAccountDto }) {
   return (
     <Link
-      to={`/social/analysis/collection/${idea.id}`}
+      to={`/social/analysis/collection/${account.id}`}
       className="group flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-xs transition-colors hover:border-primary-300 focus-visible:outline-2 focus-visible:outline-primary-500"
     >
       <p className="flex items-center gap-2 text-xs font-medium text-slate-500">
-        IDEA_ID {idea.ideaNumber}
-        {idea.archivedAt && (
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-slate-600">Arsip</span>
-        )}
+        <Badge color="violet">Instagram</Badge>
+        {account.usage.ideas.length > 0 &&
+          `Ide ${account.usage.ideas.map((idea) => `#${idea.ideaNumber}`).join(', ')}`}
       </p>
-      <h2 className="mt-0.5 truncate font-semibold text-slate-900 group-hover:text-primary-700">
-        {idea.title}
+      <h2 className="mt-1 truncate font-semibold text-slate-900 group-hover:text-primary-700">
+        @{account.username ?? account.externalAccountId}
       </h2>
-      <div className="mt-4">
-        <AccountStatusList accounts={idea.accounts} />
-      </div>
+      {account.status !== 'connected' && (
+        <p className="mt-1 text-xs text-red-600">{account.lastError ?? 'Perlu token baru.'}</p>
+      )}
       <div className="mt-4 border-t border-slate-100 pt-4">
-        <CollectionSummary idea={idea} />
+        <CollectionSummary account={account} />
       </div>
     </Link>
   );
 }
 
+/** Data Collection AIgent: one card per account (Akun Sosial Media). */
 export function DataCollectionListPage() {
-  const [filter, setFilter] = useIdeaListFilter();
-  const [loaded, setLoaded] = useState<{
-    filter: IdeaListFilter;
-    ideas: AnalysisIdeaDto[] | null;
-    error: string | null;
-  } | null>(null);
-  const current = loaded?.filter === filter ? loaded : null;
-  const ideas = current?.ideas ?? null;
-  const loadError = current?.error ?? null;
+  const [accounts, setAccounts] = useState<AnalysisAccountDto[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .listAnalysisIdeas(filter, controller.signal)
-      .then((items) => setLoaded({ filter, ideas: items, error: null }))
+      .listAnalysisAccounts(controller.signal)
+      .then(setAccounts)
       .catch((error: unknown) => {
-        if (!controller.signal.aborted)
-          setLoaded({ filter, ideas: null, error: errorMessage(error) });
+        if (!controller.signal.aborted) setLoadError(errorMessage(error));
       });
     return () => controller.abort();
-  }, [filter]);
+  }, []);
 
   return (
     <>
       <PageHeader
         title="Data Collection AIgent"
-        description="Mengumpulkan komentar dan DM akun media sosial tiap ide ke database. Pengambilan pertama membaca 90 hari terakhir; setelah itu hanya data baru yang diambil."
+        description="Mengumpulkan komentar dan DM setiap akun media sosial ke database. Pengambilan pertama membaca 90 hari terakhir; setelah itu hanya data baru yang diambil."
       />
-      <IdeaFilterTabs value={filter} onChange={setFilter} />
 
       {loadError ? (
         <Alert>{loadError}</Alert>
-      ) : ideas === null ? (
+      ) : accounts === null ? (
         <div className="flex justify-center py-16 text-slate-400">
           <Spinner className="size-7" />
         </div>
-      ) : ideas.length === 0 ? (
+      ) : accounts.length === 0 ? (
         <EmptyState
           icon="search"
-          title={filter === 'archived' ? 'Belum ada ide yang diarsip' : 'Belum ada ide'}
-          description="Buat ide di Publisher AIgent dan hubungkan akun media sosialnya untuk mengumpulkan komentar dan DM-nya di sini."
+          title="Belum ada akun"
+          description="Tambahkan akun di menu Akun Sosial Media untuk mengumpulkan komentar dan DM-nya di sini."
         />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {ideas.map((idea) => (
-            <IdeaCollectionCard key={idea.id} idea={idea} />
+          {accounts.map((account) => (
+            <AccountCollectionCard key={account.id} account={account} />
           ))}
         </div>
       )}

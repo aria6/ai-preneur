@@ -24,6 +24,8 @@ import { sendNoContent, sendSuccess } from '../../core/http.js';
 import { parseInput } from '../../core/validation.js';
 import { requireAuthContext, requirePermission } from '../iam/index.js';
 import type { PmService } from './pm.service.js';
+import { createSmRouter } from './social/sm.routes.js';
+import type { SmService } from './social/sm.service.js';
 
 const projectParams = z.object({ id: uuidSchema });
 const taskParams = z.object({ id: uuidSchema, taskId: uuidSchema });
@@ -52,10 +54,14 @@ const canManage = requirePermission(PERMISSIONS.PM_HQ_MANAGE);
  * GET    /decisions/count
  * POST   /drafts                                command → title/goal/objective (queued for the AI slot)
  * GET    /drafts/:draftId · DELETE /drafts/:draftId
+ * /social/…                                     Social Media Manager AIgent (social/sm.routes.ts)
  */
-export function createPmRouter(deps: { service: PmService }): Router {
+export function createPmRouter(deps: { service: PmService; social: SmService }): Router {
   const { service } = deps;
   const router = express.Router();
+
+  // Social Media Manager AIgent (department of PM HQ).
+  router.use('/social', createSmRouter({ service: deps.social }));
 
   const project = async (
     res: express.Response,

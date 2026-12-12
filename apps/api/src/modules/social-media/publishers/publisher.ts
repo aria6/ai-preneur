@@ -9,6 +9,8 @@ export interface PublishJob {
   caption: string;
   hashtags: string[];
   videoFileId: string;
+  /** A video already on this server (campaign videos): used instead of videoFileId. */
+  localVideoPath?: string;
   thumbnailFileId: string | null;
   /** Decrypted account credentials (shape defined by each platform). */
   credentials: unknown;

@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 
 import { Button } from '../../../components/ui/Button';
-import { Alert, Card, EmptyState } from '../../../components/ui/feedback';
+import { Alert, Card } from '../../../components/ui/feedback';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
 import { formatDateTime } from '../../../lib/format';
@@ -342,13 +342,13 @@ function PostsCard({
   );
 }
 
-/** Instagram tab of an idea: account summary, daily charts and every post's metrics. */
+/** An Instagram account: summary, daily charts and every post's metrics. */
 export function InstagramPanel({
-  ideaId,
+  accountId,
   account,
 }: {
-  ideaId: string;
-  account: PerformanceAccountDto | undefined;
+  accountId: string;
+  account: PerformanceAccountDto;
 }) {
   const [days, setDays] = useState<PerformanceRangeDays>(7);
   const [overview, setOverview] = useState<InstagramOverviewDto | null>(null);
@@ -358,12 +358,12 @@ export function InstagramPanel({
   const [postsError, setPostsError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const usable = account?.status === 'connected';
+  const usable = account.status === 'connected';
 
   const loadOverview = useCallback(
     (range: PerformanceRangeDays, refresh: boolean, signal?: AbortSignal) =>
       performanceService
-        .getInstagramOverview(ideaId, { days: range, refresh, ...(signal ? { signal } : {}) })
+        .getInstagramOverview(accountId, { days: range, refresh, ...(signal ? { signal } : {}) })
         .then((next) => {
           setOverview(next);
           setOverviewError(null);
@@ -371,13 +371,13 @@ export function InstagramPanel({
         .catch((error: unknown) => {
           if (!signal?.aborted) setOverviewError(errorMessage(error));
         }),
-    [ideaId],
+    [accountId],
   );
 
   const loadPosts = useCallback(
     (refresh: boolean, signal?: AbortSignal) =>
       performanceService
-        .getInstagramMedia(ideaId, { refresh, ...(signal ? { signal } : {}) })
+        .getInstagramMedia(accountId, { refresh, ...(signal ? { signal } : {}) })
         .then((page) => {
           setPosts(page.items);
           setNextCursor(page.nextCursor);
@@ -386,7 +386,7 @@ export function InstagramPanel({
         .catch((error: unknown) => {
           if (!signal?.aborted) setPostsError(errorMessage(error));
         }),
-    [ideaId],
+    [accountId],
   );
 
   useEffect(() => {
@@ -403,30 +403,12 @@ export function InstagramPanel({
     return () => controller.abort();
   }, [usable, loadPosts]);
 
-  if (!account) {
-    return (
-      <EmptyState
-        icon="chart"
-        title="Belum ada akun Instagram"
-        description="Hubungkan akun Instagram untuk ide ini di Publisher AIgent, lalu kembali ke sini."
-        action={
-          <Link
-            to={`/social/publisher/${ideaId}`}
-            className="text-sm font-medium text-primary-700 hover:underline"
-          >
-            Buka di Publisher AIgent
-          </Link>
-        }
-      />
-    );
-  }
-
   if (!usable) {
     return (
       <Alert>
-        {account.lastError ?? 'Akun Instagram ide ini bermasalah.'}{' '}
-        <Link to={`/social/publisher/${ideaId}`} className="font-medium underline">
-          Hubungkan ulang di Publisher AIgent
+        {account.lastError ?? 'Akun Instagram ini perlu token baru.'}{' '}
+        <Link to="/social/accounts" className="font-medium underline">
+          Perbarui di Akun Sosial Media
         </Link>
       </Alert>
     );
@@ -442,7 +424,7 @@ export function InstagramPanel({
     if (!nextCursor) return;
     setLoadingMore(true);
     try {
-      const page = await performanceService.getInstagramMedia(ideaId, { after: nextCursor });
+      const page = await performanceService.getInstagramMedia(accountId, { after: nextCursor });
       setPosts((current) => [...(current ?? []), ...page.items]);
       setNextCursor(page.nextCursor);
       setPostsError(null);

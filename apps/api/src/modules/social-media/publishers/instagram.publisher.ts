@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -211,20 +211,31 @@ export function createInstagramPublisher(deps: {
 
   async function publish(job: PublishJob, hooks: PublishHooks): Promise<PublishResult> {
     const { accessToken } = parseInstagramCredentials(job.credentials);
-    if (!job.videoFileId) throw new PublishError('Baris ini belum punya video.');
+    const local = job.localVideoPath;
+    if (!job.videoFileId && !local) throw new PublishError('Baris ini belum punya video.');
 
     const attemptStartedAt = new Date();
     await mkdir(tempDir, { recursive: true });
-    const filePath = join(tempDir, `${randomUUID()}.mp4`);
+    const filePath = local ?? join(tempDir, `${randomUUID()}.mp4`);
 
     try {
-      hooks.onProgress('downloading', 0);
-      const fileSize = await drive.downloadToFile(job.videoFileId, filePath, {
-        maxBytes: MAX_VIDEO_BYTES,
-        signal: hooks.signal,
-        onProgress: (received, total) =>
-          hooks.onProgress('downloading', total ? Math.floor((received / total) * 100) : null),
-      });
+      let fileSize: number;
+      if (local) {
+        fileSize = await stat(local).then(
+          (info) => info.size,
+          () => {
+            throw new PublishError('Berkas video tidak ditemukan di server.');
+          },
+        );
+      } else {
+        hooks.onProgress('downloading', 0);
+        fileSize = await drive.downloadToFile(job.videoFileId, filePath, {
+          maxBytes: MAX_VIDEO_BYTES,
+          signal: hooks.signal,
+          onProgress: (received, total) =>
+            hooks.onProgress('downloading', total ? Math.floor((received / total) * 100) : null),
+        });
+      }
       const caption = buildInstagramCaption(job.caption, job.hashtags);
       const coverUrl = job.thumbnailFileId ? driveCoverUrl(job.thumbnailFileId) : undefined;
 
@@ -296,7 +307,7 @@ export function createInstagramPublisher(deps: {
     } catch (error) {
       throw toPublishError(error);
     } finally {
-      await rm(filePath, { force: true }).catch(() => undefined);
+      if (!local) await rm(filePath, { force: true }).catch(() => undefined);
     }
   }
 

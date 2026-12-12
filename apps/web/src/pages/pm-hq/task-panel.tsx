@@ -1,5 +1,11 @@
-import { PM_DEPARTMENT_INFO, PM_NOTE_MAX_LENGTH, type PmTaskDto } from '@ai-preneur/shared';
+import {
+  PM_DEPARTMENT_INFO,
+  PM_NOTE_MAX_LENGTH,
+  type PmMandateProgress,
+  type PmTaskDto,
+} from '@ai-preneur/shared';
 import { useState } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge } from '../../components/ui/feedback';
@@ -8,7 +14,14 @@ import { Icon } from '../../components/ui/Icon';
 import { Markdown } from '../../components/ui/Markdown';
 import { Spinner } from '../../components/ui/Spinner';
 import { formatDateTime } from '../../lib/format';
-import { dayLabel, executorLabel, ReviseForm, TaskExplainer, TaskStatusBadge } from './pm-ui';
+import {
+  dayLabel,
+  executorLabel,
+  mandateProgressText,
+  ReviseForm,
+  TaskExplainer,
+  TaskStatusBadge,
+} from './pm-ui';
 
 export interface TaskActions {
   approve: () => void;
@@ -140,12 +153,17 @@ function OwnerTaskForm({
 
 export function TaskPanel({
   task,
+  progress = null,
+  projectId,
   canManage,
   projectRunning,
   busy,
   actions,
 }: {
   task: PmTaskDto;
+  /** The department's progress (Social Media: its campaign), when it has started. */
+  progress?: PmMandateProgress | null;
+  projectId: string;
   canManage: boolean;
   /** Changes are only possible while the project is "Berjalan". */
   projectRunning: boolean;
@@ -158,7 +176,7 @@ export function TaskPanel({
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <TaskStatusBadge status={task.status} />
+        <TaskStatusBadge status={task.status} progress={progress} />
         <Badge color="gray">{executorLabel(task)}</Badge>
         <span className="text-slate-500">
           Target: {dayLabel(task.dueDay)}
@@ -201,7 +219,29 @@ export function TaskPanel({
       )}
       {task.assignee === 'department' &&
         task.department &&
-        task.status === 'waiting_department' && (
+        task.status === 'waiting_department' &&
+        progress && (
+          <Alert variant="info">
+            <p className="font-medium">{mandateProgressText(progress)}</p>
+            <p className="mt-1">
+              Dikerjakan {PM_DEPARTMENT_INFO[task.department].manager}. Task ini selesai otomatis
+              saat departemen mengirim laporan akhirnya ke HQ (sehari setelah konten terakhir
+              tayang).
+            </p>
+            {task.department === 'social_media' && (
+              <Link
+                to={`/social/manager/${projectId}`}
+                className="mt-2 inline-flex items-center gap-1 font-medium text-primary-700 hover:underline"
+              >
+                Buka campaign <Icon name="external" className="size-3.5" />
+              </Link>
+            )}
+          </Alert>
+        )}
+      {task.assignee === 'department' &&
+        task.department &&
+        task.status === 'waiting_department' &&
+        !progress && (
           <Alert variant="info">
             Mandat sudah dikirim ke {PM_DEPARTMENT_INFO[task.department].manager}. Departemen ini{' '}
             {PM_DEPARTMENT_INFO[task.department].availabilityNote.toLowerCase()}, jadi task menunggu

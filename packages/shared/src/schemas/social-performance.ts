@@ -3,13 +3,15 @@ import { z } from 'zod';
 import { socialPlatformSchema } from './social.js';
 
 /**
- * Social Media Performance AIgent — reads each idea's connected accounts straight from
+ * Social Media Performance AIgent — reads each account (Akun Sosial Media) straight from
  * the platform (nothing is stored). Instagram only for now; the other platforms show
  * "segera hadir".
  */
 
-// ---- Ideas with their connected accounts -------------------------------------------
+// ---- Accounts ------------------------------------------------------------------------
+// The list and the detail header use Akun Sosial Media (socialAccountItemSchema).
 
+/** The fields of an account the panels need (a subset of SocialAccountDto). */
 export const performanceAccountSchema = z.object({
   platform: socialPlatformSchema,
   username: z.string().nullable(),
@@ -17,24 +19,6 @@ export const performanceAccountSchema = z.object({
   lastError: z.string().nullable(),
 });
 export type PerformanceAccountDto = z.infer<typeof performanceAccountSchema>;
-
-export const performanceIdeaSchema = z.object({
-  id: z.string(),
-  ideaNumber: z.number().int(),
-  title: z.string(),
-  description: z.string().nullable(),
-  archivedAt: z.string().nullable(),
-  accounts: z.array(performanceAccountSchema),
-});
-export type PerformanceIdeaDto = z.infer<typeof performanceIdeaSchema>;
-
-export const performanceIdeaListResponseSchema = z.object({
-  items: z.array(performanceIdeaSchema),
-});
-export type PerformanceIdeaListResponse = z.infer<typeof performanceIdeaListResponseSchema>;
-
-export const performanceIdeaResponseSchema = z.object({ idea: performanceIdeaSchema });
-export type PerformanceIdeaResponse = z.infer<typeof performanceIdeaResponseSchema>;
 
 // ---- Instagram account overview ----------------------------------------------------
 

@@ -9,9 +9,11 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
+  text,
   pgEnum,
   pgTable,
   timestamp,
@@ -39,7 +41,13 @@ export const pmProjectStatus = pgEnum('pm_project_status', [
   'completed',
   'cancelled',
 ]);
-export const pmDocumentKind = pgEnum('pm_document_kind', ['charter', 'delegation', 'report']);
+export const pmDocumentKind = pgEnum('pm_document_kind', [
+  'charter',
+  'delegation',
+  'report',
+  'sm_strategy',
+  'sm_evaluation',
+]);
 export const pmDocumentStatus = pgEnum('pm_document_status', ['pending', 'approved', 'superseded']);
 export const pmDocumentSource = pgEnum('pm_document_source', ['ai', 'edited']);
 export const pmDepartment = pgEnum('pm_department', [
@@ -63,12 +71,21 @@ export const pmTaskStatus = pgEnum('pm_task_status', [
   'done',
   'cancelled',
 ]);
-export const pmMandateStatus = pgEnum('pm_mandate_status', ['awaiting_department']);
+export const pmMandateStatus = pgEnum('pm_mandate_status', [
+  'awaiting_department',
+  'in_progress',
+  'completed',
+]);
 export const pmDecisionKind = pgEnum('pm_decision_kind', [
   'charter_review',
   'delegation_review',
   'task_review',
   'report_review',
+  'sm_strategy_review',
+  /** A content video is ready: approve before it is posted. */
+  'sm_content_review',
+  /** A content piece needs the owner: postponed (not approved in time) or failed. */
+  'sm_content_issue',
 ]);
 export const pmDecisionStatus = pgEnum('pm_decision_status', ['open', 'resolved']);
 export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
@@ -76,7 +93,18 @@ export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
   'revised',
   'cancelled',
 ]);
-export const pmJobKind = pgEnum('pm_job_kind', ['charter', 'delegation', 'task', 'report', 'sync']);
+export const pmJobKind = pgEnum('pm_job_kind', [
+  'charter',
+  'delegation',
+  'task',
+  'report',
+  'sync',
+  'sm_strategy',
+  /** Creator: video recipes (script, caption) for the coming week's contents. */
+  'sm_produce',
+  /** Weekly evaluation (and the final department report). */
+  'sm_evaluation',
+]);
 export const pmJobStatus = pgEnum('pm_job_status', [
   'queued',
   'running',
@@ -278,9 +306,200 @@ export const pmAiJobs = pgTable(
   ],
 );
 
+// ---- Social Media Manager AIgent (department of PM HQ) -------------------------------
+
+export const pmSmCampaignStatus = pgEnum('pm_sm_campaign_status', [
+  'strategy_drafting',
+  'strategy_review',
+  /** Strategy approved; production waits until an account is attached. */
+  'waiting_account',
+  'running',
+  'completed',
+  'cancelled',
+]);
+export const pmSmContentStatus = pgEnum('pm_sm_content_status', [
+  'planned',
+  /** Waiting for / in the Creator AI job. */
+  'scripting',
+  'rendering',
+  /** Video ready, waiting for the owner. */
+  'review',
+  'approved',
+  'publishing',
+  'published',
+  /** Not approved 30 minutes before its time: never posted, the owner decides. */
+  'postponed',
+  'failed',
+  'cancelled',
+]);
+
+/**
+ * A social media mandate carried out as a campaign. `accountId` is the Instagram account
+ * (Akun Sosial Media) it posts to — optional until production; no FK: sm_accounts
+ * belongs to the social-media module, which also keeps the account's reservation.
+ */
+export const pmSmCampaigns = pgTable(
+  'pm_sm_campaigns',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    mandateId: uuid()
+      .notNull()
+      .references(() => pmMandates.id, { onDelete: 'cascade' }),
+    status: pmSmCampaignStatus().notNull().default('strategy_drafting'),
+    accountId: uuid(),
+    /** Snapshot for display (the account may be reconnected later). */
+    accountUsername: varchar({ length: 150 }),
+    /** Language of the content itself (scripts, captions, voice). */
+    language: varchar({ length: 10 }).notNull().default('id'),
+    /** Day 1 of the calendar (Asia/Jakarta). */
+    startDate: date({ mode: 'string' }).notNull(),
+    /** Narration voice (Edge TTS short name); null = the language's default voice. */
+    voice: varchar({ length: 100 }),
+    /** Speaking rate change in percent and pitch change in Hz. */
+    voiceRate: integer().notNull().default(0),
+    voicePitch: integer().notNull().default(0),
+    /** Last campaign week whose evaluation was written (0 = none yet). */
+    evaluatedWeek: integer().notNull().default(0),
+    createdById: uuid(),
+    completedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('pm_sm_campaigns_project_idx').on(t.projectId),
+    uniqueIndex('pm_sm_campaigns_one_open_per_mandate')
+      .on(t.mandateId)
+      .where(sql`${t.status} <> 'cancelled'`),
+  ],
+);
+
+/** One planned content piece of an approved campaign calendar. */
+export const pmSmContents = pgTable(
+  'pm_sm_contents',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    campaignId: uuid()
+      .notNull()
+      .references(() => pmSmCampaigns.id, { onDelete: 'cascade' }),
+    /** K1, K2 … as in the strategy. */
+    ref: varchar({ length: 10 }).notNull(),
+    sortOrder: integer().notNull(),
+    scheduledAt: timestamp({ withTimezone: true }).notNull(),
+    pillar: varchar({ length: 100 }).notNull(),
+    /** For the owner: the topic and what the viewer gets. */
+    title: varchar({ length: 200 }).notNull(),
+    summary: varchar({ length: 1000 }).notNull(),
+    /** For the Creator AI: angle, hook idea, key points. */
+    brief: varchar({ length: 2000 }).notNull().default(''),
+    template: varchar({ length: 30 }).notNull(),
+    /** The owner changed the topic text: it wins over `brief` for the Creator. */
+    ownerEdited: boolean().notNull().default(false),
+    status: pmSmContentStatus().notNull().default('planned'),
+    /** The Creator's video recipe (SmVideoRecipe); edited by the owner during review. */
+    recipe: jsonb(),
+    /** "Minta revisi" note for the next Creator run. */
+    revisionNote: varchar({ length: 2000 }),
+    /** "Produksi sekarang": produced before its time, rendered right away. */
+    rushRequestedAt: timestamp({ withTimezone: true }),
+    /** The latest content render. */
+    renderId: uuid(),
+    reviewOpenedAt: timestamp({ withTimezone: true }),
+    remindedAt: timestamp({ withTimezone: true }),
+    approvedAt: timestamp({ withTimezone: true }),
+    approvedById: uuid(),
+    /** Why it was postponed / failed, shown to the owner. */
+    errorMessage: varchar({ length: 1000 }),
+    // Publishing (same crash-safe steps as the Publisher: container → publish request).
+    publishAttempts: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }),
+    containerId: varchar({ length: 128 }),
+    publishStartedAt: timestamp({ withTimezone: true }),
+    publishRequestedAt: timestamp({ withTimezone: true }),
+    externalMediaId: varchar({ length: 128 }),
+    externalUrl: varchar({ length: 500 }),
+    publishedAt: timestamp({ withTimezone: true }),
+    /** Video files removed from media storage (retention). */
+    mediaDeletedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    uniqueIndex('pm_sm_contents_campaign_ref').on(t.campaignId, t.ref),
+    index('pm_sm_contents_scheduled_idx').on(t.scheduledAt),
+    index('pm_sm_contents_status_scheduled_idx').on(t.status, t.scheduledAt),
+  ],
+);
+
+export const pmSmRenderStatus = pgEnum('pm_sm_render_status', [
+  'queued',
+  'running',
+  'succeeded',
+  'failed',
+  'cancelled',
+]);
+export const pmSmRenderKind = pgEnum('pm_sm_render_kind', ['sample', 'content']);
+
+/**
+ * A video render (Remotion): a template sample for the owner, or a content piece. Run one
+ * at a time by the render worker; files live in media storage under the campaign.
+ */
+export const pmSmRenders = pgTable(
+  'pm_sm_renders',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    campaignId: uuid()
+      .notNull()
+      .references(() => pmSmCampaigns.id, { onDelete: 'cascade' }),
+    contentId: uuid().references(() => pmSmContents.id, { onDelete: 'cascade' }),
+    kind: pmSmRenderKind().notNull(),
+    /** Rendered right away, outside the off-peak hours (the owner is waiting for it). */
+    urgent: boolean().notNull().default(false),
+    template: varchar({ length: 30 }).notNull(),
+    status: pmSmRenderStatus().notNull().default('queued'),
+    /** The video recipe (SmVideoRecipe) and the voice settings used. */
+    recipe: jsonb().notNull(),
+    voice: jsonb().notNull(),
+    /** 0–100 while running. */
+    progress: integer().notNull().default(0),
+    videoKey: varchar({ length: 300 }),
+    thumbnailKey: varchar({ length: 300 }),
+    durationSec: integer(),
+    sizeBytes: integer(),
+    errorMessage: text(),
+    requestedById: uuid(),
+    startedAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('pm_sm_renders_campaign_idx').on(t.campaignId),
+    index('pm_sm_renders_status_idx').on(t.status, t.createdAt),
+  ],
+);
+
 export type PmProjectRow = typeof pmProjects.$inferSelect;
 export type PmDocumentRow = typeof pmDocuments.$inferSelect;
 export type PmMandateRow = typeof pmMandates.$inferSelect;
 export type PmTaskRow = typeof pmTasks.$inferSelect;
 export type PmDecisionRow = typeof pmDecisions.$inferSelect;
 export type PmAiJobRow = typeof pmAiJobs.$inferSelect;
+export type PmSmCampaignRow = typeof pmSmCampaigns.$inferSelect;
+export type PmSmContentRow = typeof pmSmContents.$inferSelect;
+export type PmSmRenderRow = typeof pmSmRenders.$inferSelect;
+
+// ---- Media storage (Sistem → Penyimpanan Aset) ----------------------------------------
+
+/**
+ * Single row (id = 1): how long rendered campaign videos are kept after they were posted.
+ * `retentionDays` null = keep forever; 0 = delete right after posting.
+ */
+export const pmMediaSettings = pgTable('pm_media_settings', {
+  id: integer().primaryKey().default(1),
+  retentionDays: integer().default(0),
+  updatedById: uuid(),
+  updatedAt: updatedAt(),
+});
+export type PmMediaSettingsRow = typeof pmMediaSettings.$inferSelect;

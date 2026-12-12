@@ -1,75 +1,62 @@
-import type { Database, SmAccountRow, SmBatchRow } from '@ai-preneur/database';
+import type { Database, SmAccountRow } from '@ai-preneur/database';
 
 import { conflict, notFound } from '../../../core/errors.js';
 import { parseInstagramCredentials } from '../publishers/instagram.publisher.js';
 import { createAccountsRepository } from '../repositories/accounts.repository.js';
-import { createBatchesRepository } from '../repositories/batches.repository.js';
 import { credentialsContext, type CredentialsCipher } from '../security/credentials-cipher.js';
 import { credentialsKeyError } from './batch-context.js';
 
 export interface InstagramAccess {
-  batch: SmBatchRow;
   account: SmAccountRow;
   accessToken: string;
 }
 
 /**
- * The idea's connected Instagram account and its decrypted token, for the read-only
- * agents (Performance AIgent, Data Collection AIgent). Throws a message the page can
- * show when something is missing.
+ * An Instagram account (Akun Sosial Media) and its decrypted token, for the read-only
+ * agents (Performance AIgent, Data Collection AIgent, Social Media Manager). Throws a
+ * message the page can show when something is missing.
  */
 export function createInstagramAccess(deps: { db: Database; cipher: CredentialsCipher }) {
-  const batches = createBatchesRepository(deps.db);
   const accounts = createAccountsRepository(deps.db);
 
   /** The usable account and token, or the reason there is none (not thrown). */
   async function resolve(
-    batchId: string,
+    accountId: string,
   ): Promise<
-    { batch: SmBatchRow; account: SmAccountRow | null } & (
+    { account: SmAccountRow } & (
       { accessToken: string; problem: null } | { accessToken: null; problem: Error }
     )
   > {
-    const batch = await batches.findById(batchId);
-    if (!batch) throw notFound('Ide tidak ditemukan.');
-    const account = (await accounts.findForBatch(batchId, 'instagram')) ?? null;
-    if (!account) {
-      return {
-        batch,
-        account,
-        accessToken: null,
-        problem: conflict(
-          'Ide ini belum punya akun Instagram yang terhubung. Hubungkan akun di Publisher AIgent.',
-        ),
-      };
-    }
+    const account = await accounts.findById(accountId);
+    if (!account || account.platform !== 'instagram') throw notFound('Akun tidak ditemukan.');
     if (account.status === 'error') {
       return {
-        batch,
         account,
         accessToken: null,
         problem: conflict(
           account.lastError ??
-            'Akun Instagram ide ini bermasalah. Hubungkan ulang akun di Publisher AIgent.',
+            'Akun Instagram ini bermasalah. Hubungkan ulang di menu Akun Sosial Media.',
         ),
       };
     }
     try {
       const { accessToken } = parseInstagramCredentials(
-        deps.cipher.decrypt(account.encryptedCredentials, credentialsContext(batchId, 'instagram')),
+        deps.cipher.decrypt(
+          account.encryptedCredentials,
+          credentialsContext(account.credentialsScope, 'instagram'),
+        ),
       );
-      return { batch, account, accessToken, problem: null };
+      return { account, accessToken, problem: null };
     } catch (error) {
       const keyError = credentialsKeyError(error);
       return {
-        batch,
         account,
         accessToken: null,
         problem:
           keyError !== error && keyError instanceof Error
             ? keyError
             : conflict(
-                'Kredensial Instagram tidak terbaca. Hubungkan ulang akun di Publisher AIgent.',
+                'Kredensial Instagram tidak terbaca. Hubungkan ulang di menu Akun Sosial Media.',
               ),
       };
     }
@@ -77,14 +64,10 @@ export function createInstagramAccess(deps: { db: Database; cipher: CredentialsC
 
   return {
     resolve,
-    async load(batchId: string): Promise<InstagramAccess> {
-      const result = await resolve(batchId);
+    async load(accountId: string): Promise<InstagramAccess> {
+      const result = await resolve(accountId);
       if (result.problem) throw result.problem;
-      return {
-        batch: result.batch,
-        account: result.account as SmAccountRow,
-        accessToken: result.accessToken,
-      };
+      return { account: result.account, accessToken: result.accessToken };
     },
   };
 }

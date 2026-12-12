@@ -31,11 +31,11 @@ function Attachments({ types }: { types: readonly string[] }) {
 }
 
 function ConversationView({
-  ideaId,
+  accountId,
   conversationId,
   version,
 }: {
-  ideaId: string;
+  accountId: string;
   conversationId: string;
   version: number;
 }) {
@@ -45,7 +45,7 @@ function ConversationView({
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .getConversation(ideaId, conversationId, controller.signal)
+      .getConversation(accountId, conversationId, controller.signal)
       .then((result) => {
         setDetail(result);
         setError(null);
@@ -54,7 +54,7 @@ function ConversationView({
         if (!controller.signal.aborted) setError(errorMessage(reason));
       });
     return () => controller.abort();
-  }, [ideaId, conversationId, version]);
+  }, [accountId, conversationId, version]);
 
   if (error) return <Alert>{error}</Alert>;
   if (!detail || detail.conversation.id !== conversationId) {
@@ -115,11 +115,11 @@ function ConversationView({
 }
 
 export function DmTab({
-  ideaId,
+  accountId,
   version,
   dmCollected,
 }: {
-  ideaId: string;
+  accountId: string;
   version: number;
   dmCollected: boolean;
 }) {
@@ -134,7 +134,7 @@ export function DmTab({
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .listConversations(ideaId, { page, ...(q ? { q } : {}), signal: controller.signal })
+      .listConversations(accountId, { page, ...(q ? { q } : {}), signal: controller.signal })
       .then((result) => {
         setData(result);
         setError(null);
@@ -143,7 +143,7 @@ export function DmTab({
         if (!controller.signal.aborted) setError(errorMessage(reason));
       });
     return () => controller.abort();
-  }, [ideaId, page, q, version]);
+  }, [accountId, page, q, version]);
 
   if (!dmCollected) {
     return (
@@ -225,7 +225,7 @@ export function DmTab({
           </div>
           <div className="min-h-[24rem] min-w-0 md:min-h-0">
             {activeId && (
-              <ConversationView ideaId={ideaId} conversationId={activeId} version={version} />
+              <ConversationView accountId={accountId} conversationId={activeId} version={version} />
             )}
           </div>
         </Card>

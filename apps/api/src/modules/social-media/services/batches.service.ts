@@ -36,6 +36,7 @@ import {
   type GoogleDriveClient,
 } from '../integrations/google-drive.client.js';
 import { createAccountsRepository } from '../repositories/accounts.repository.js';
+import { accountUsage, busyMessage } from './account-usage.js';
 import { createBatchesRepository } from '../repositories/batches.repository.js';
 import { createItemsRepository } from '../repositories/items.repository.js';
 import { batchPlatforms, toBatchSummary } from '../social.mappers.js';
@@ -180,12 +181,12 @@ export function createBatchesService(deps: {
           }
 
           if (input.platforms) {
-            // Deselecting a platform frees its account so it can serve another idea.
+            // A deselected platform no longer uses its account.
             const removed = batchPlatforms(batch).filter(
               (platform) => !input.platforms?.includes(platform),
             );
             const accounts = createAccountsRepository(tx);
-            for (const platform of removed) await accounts.deleteForBatch(id, platform);
+            for (const platform of removed) await accounts.unlink(id, platform);
           }
 
           await txBatches.update(id, {
@@ -463,6 +464,20 @@ export function createBatchesService(deps: {
           now,
         });
         if (problems.length > 0) throw conflict('Batch belum bisa dikonfirmasi.', problems);
+
+        // An account serves one running schedule/campaign at a time.
+        const accountsRepo = createAccountsRepository(tx);
+        await accountsRepo.lock(accounts.map((account) => account.id));
+        const usage = await accountUsage(
+          tx,
+          accounts.map((account) => account.id),
+          { batchId: id },
+        );
+        const busy = accounts.flatMap((account) => {
+          const reason = usage.get(account.id)?.busyReason;
+          return reason ? [busyMessage(account, reason)] : [];
+        });
+        if (busy.length > 0) throw conflict('Batch belum bisa dikonfirmasi.', busy);
 
         await createBatchesRepository(tx).update(id, { status: 'scheduled', confirmedAt: now });
       });

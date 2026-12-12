@@ -1,0 +1,37 @@
+{
+  "name": "@ai-preneur/video",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Video production for the Social Media AIgency: Remotion motion-graphic templates, Edge TTS narration and the render CLI.",
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.remotion.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@ai-preneur/shared": "workspace:*",
+    "@fontsource/poppins": "^5.3.0",
+    "@remotion/bundler": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "msedge-tts": "2.1.1",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/react": "^19.1.13",
+    "typescript": "^5.9.2"
+  }
+}

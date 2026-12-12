@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
-import { performanceAccountSchema } from './social-performance.js';
+import { socialAccountItemSchema } from './social.js';
 
 /**
  * Social Media Analysis Engine — Data Collection AIgent.
  *
- * Collects the comments and DMs of each idea's connected accounts into the database,
+ * Collects the comments and DMs of each account (Akun Sosial Media) into the database,
  * incrementally: the first fetch ("Ambil data") reads the last COLLECTION_INITIAL_DAYS
  * days, every later one ("Perbarui data") only what is new since. Instagram only for now.
  */
@@ -72,26 +72,23 @@ export const collectionSummarySchema = z.object({
 });
 export type CollectionSummaryDto = z.infer<typeof collectionSummarySchema>;
 
-export const analysisIdeaSchema = z.object({
-  id: z.string(),
-  ideaNumber: z.number().int(),
-  title: z.string(),
-  description: z.string().nullable(),
-  archivedAt: nullableIso,
-  accounts: z.array(performanceAccountSchema),
+/** An account (Akun Sosial Media) with what has been collected from it so far. */
+export const analysisAccountSchema = socialAccountItemSchema.extend({
   /** Instagram data collected so far (null = nothing collected yet). */
   instagram: collectionSummarySchema.nullable(),
   instagramRunning: z.boolean(),
 });
-export type AnalysisIdeaDto = z.infer<typeof analysisIdeaSchema>;
+export type AnalysisAccountDto = z.infer<typeof analysisAccountSchema>;
 
-export const analysisIdeaListResponseSchema = z.object({ items: z.array(analysisIdeaSchema) });
-export type AnalysisIdeaListResponse = z.infer<typeof analysisIdeaListResponseSchema>;
+export const analysisAccountListResponseSchema = z.object({
+  items: z.array(analysisAccountSchema),
+});
+export type AnalysisAccountListResponse = z.infer<typeof analysisAccountListResponseSchema>;
 
-export const analysisIdeaResponseSchema = z.object({ idea: analysisIdeaSchema });
-export type AnalysisIdeaResponse = z.infer<typeof analysisIdeaResponseSchema>;
+export const analysisAccountResponseSchema = z.object({ account: analysisAccountSchema });
+export type AnalysisAccountResponse = z.infer<typeof analysisAccountResponseSchema>;
 
-/** State of one idea's Instagram collection: shown above the data, polled while running. */
+/** State of one account's Instagram collection: shown above the data, polled while running. */
 export const collectionStatusSchema = z.object({
   summary: collectionSummarySchema.nullable(),
   /** The running collection, if any. */
@@ -121,7 +118,7 @@ export type CommentAuthorFilter = (typeof COMMENT_AUTHOR_FILTERS)[number];
 export const commentListQuerySchema = z.object({
   ...pageQuery,
   postId: z.uuid({ error: 'Post tidak valid' }).optional(),
-  /** audience = everyone except the idea's own account. */
+  /** audience = everyone except the account itself. */
   author: z.enum(COMMENT_AUTHOR_FILTERS).default('all'),
 });
 export type CommentListQuery = z.infer<typeof commentListQuerySchema>;

@@ -4,6 +4,7 @@ import {
   PM_CLOSED_STATUSES,
   PM_DECISION_KIND_LABELS,
   PM_JOB_KIND_LABELS,
+  PM_MANDATE_STATUS_LABELS,
   type PmJobKind,
   type PmProjectDetailResponse,
   type PmTaskDto,
@@ -31,6 +32,8 @@ import {
   ProjectStatusBadge,
   SuccessCriteriaList,
   TaskStatusBadge,
+  mandateProgressText,
+  taskProgress,
 } from './pm-ui';
 import { ReportPanel, ReportSummary } from './report-panel';
 import { TaskPanel } from './task-panel';
@@ -529,12 +532,20 @@ export function PmProjectDetailPage() {
                           {executorLabel(task)} · {dayLabel(task.dueDay)}
                           {task.dependsOn.length > 0 && ` · setelah ${task.dependsOn.join(', ')}`}
                         </span>
+                        {task.status === 'waiting_department' && taskProgress(task, mandates) && (
+                          <span className="mt-0.5 block text-xs font-medium text-violet-700">
+                            {mandateProgressText(taskProgress(task, mandates)!)}
+                          </span>
+                        )}
                       </span>
                       <span className="flex shrink-0 items-center gap-2">
                         {(task.status === 'queued' || task.status === 'running') && (
                           <Spinner className="size-4 text-violet-600" />
                         )}
-                        <TaskStatusBadge status={task.status} />
+                        <TaskStatusBadge
+                          status={task.status}
+                          progress={taskProgress(task, mandates)}
+                        />
                       </span>
                     </button>
                   </li>
@@ -668,11 +679,21 @@ export function PmProjectDetailPage() {
                 key={mandate.id}
                 mandate={mandate}
                 footer={
-                  <p className="mt-2">
-                    <Badge color="gray">Menunggu departemen</Badge>{' '}
+                  <p className="mt-2 flex flex-wrap items-center gap-2">
+                    <Badge color={mandate.status === 'in_progress' ? 'green' : 'gray'}>
+                      {PM_MANDATE_STATUS_LABELS[mandate.status]}
+                    </Badge>
                     <span className="text-xs text-slate-500">
                       Dikirim {formatDateTime(mandate.createdAt)}
                     </span>
+                    {mandate.department === 'social_media' && (
+                      <Link
+                        to={`/social/manager/${project.id}`}
+                        className="text-xs font-medium text-primary-700 hover:underline"
+                      >
+                        Buka di Social Media Manager AIgent →
+                      </Link>
+                    )}
                   </p>
                 }
               />
@@ -698,6 +719,8 @@ export function PmProjectDetailPage() {
             <TaskPanel
               key={selectedTask.id}
               task={selectedTask}
+              progress={taskProgress(selectedTask, mandates)}
+              projectId={project.id}
               canManage={canManage}
               projectRunning={running}
               busy={busy === 'task'}

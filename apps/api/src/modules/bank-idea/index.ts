@@ -6,7 +6,8 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { Database } from '@ai-preneur/database';
+import type { BankIdeaResearchRunRow, BankIdeaRow, Database } from '@ai-preneur/database';
+import type { BankIdeaResearchResult } from '@ai-preneur/shared';
 import type { Router } from 'express';
 
 import type { AiSlot } from '../../core/ai/ai-slot.js';
@@ -89,6 +90,62 @@ export interface BankIdeaLookup {
   } | null>;
   /** Stage → "Dieksekusi" when an idea is followed up (no change for archived ideas). */
   markExecuted(id: string): Promise<void>;
+  /**
+   * The idea and its latest research as plain text for another AI (PM HQ, its
+   * departments): content, verdict, target markets, competitors, criteria reasons.
+   */
+  brief(id: string): Promise<string | null>;
+}
+
+const BRIEF_MAX = 9_000;
+const cut = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
+function ideaBrief(idea: BankIdeaRow, run: BankIdeaResearchRunRow | undefined): string {
+  const lines = [
+    `Judul: ${idea.title}`,
+    `Ringkasan: ${idea.summary}`,
+    idea.problem && `Masalah: ${idea.problem}`,
+    idea.solution && `Solusi: ${idea.solution}`,
+    `Cakupan pasar: ${idea.marketScope === 'global' ? 'Global' : 'Indonesia'}`,
+    idea.rawInput && `Tulisan asli owner: ${cut(idea.rawInput, 2_500)}`,
+  ];
+  const result = run?.result as BankIdeaResearchResult | null | undefined;
+  if (result) {
+    lines.push(
+      '',
+      `Hasil riset Bank Idea v${run!.version} (skor ${result.totalScore}/100):`,
+      `Kesimpulan: ${result.summary.verdict}`,
+      `Kekuatan: ${result.summary.strengths.join('; ') || '-'}`,
+      `Risiko: ${result.summary.risks.join('; ') || '-'}`,
+      `Langkah berikutnya yang disarankan: ${result.summary.nextSteps.join('; ') || '-'}`,
+    );
+    const segments = result.targetSegments ?? [];
+    if (segments.length > 0)
+      lines.push(
+        'Target market potensial (urut terbaik):',
+        ...segments
+          .slice(0, 5)
+          .map(
+            (s) =>
+              `- ${s.segment}${s.sizeEstimate ? ` (${s.sizeEstimate})` : ''}: ${cut(s.reason, 300)}`,
+          ),
+      );
+    if (result.competitors.length > 0)
+      lines.push(
+        'Kompetitor/pembanding:',
+        ...result.competitors.slice(0, 8).map((c) => `- ${c.name}: ${cut(c.note, 200)}`),
+      );
+    lines.push(
+      'Alasan per kriteria:',
+      ...result.dimensions.flatMap((d) =>
+        d.criteria.map((c) => `- ${c.key} (${c.score}/10): ${cut(c.reason, 300)}`),
+      ),
+    );
+  } else {
+    lines.push('', 'Ide ini belum punya hasil riset Bank Idea.');
+  }
+  return cut(lines.filter(Boolean).join('\n'), BRIEF_MAX);
 }
 
 export function createBankIdeaLookup(db: Database): BankIdeaLookup {
@@ -105,6 +162,12 @@ export function createBankIdeaLookup(db: Database): BankIdeaLookup {
         latestLabel: idea.latestLabel,
         archived: idea.archivedAt !== null,
       };
+    },
+    async brief(id) {
+      const idea = await repo.findIdea(id);
+      if (!idea) return null;
+      const run = (await repo.listRuns(id)).find((candidate) => candidate.status === 'succeeded');
+      return ideaBrief(idea, run);
     },
     async markExecuted(id) {
       const idea = await repo.findIdea(id);

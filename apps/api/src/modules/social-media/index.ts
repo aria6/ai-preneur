@@ -76,3 +76,11 @@ export function createSocialPublisherWorker(deps: SocialMediaDeps): PublisherWor
 }
 
 export type { PublisherWorker } from './publishers/publisher.worker.js';
+export { PublishError, type PublishHooks, type PublishResult } from './publishers/publisher.js';
+export {
+  AccountUnavailableError,
+  createSocialMediaLookup,
+  type SocialAccountOption,
+  type SocialMediaLookup,
+  type SocialPostSummary,
+} from './lookup.js';

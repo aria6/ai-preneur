@@ -9,6 +9,7 @@ import {
   type PmDelegationContent,
   type PmIdeaLinksResponse,
   type PmIdeaSnapshot,
+  type PmMandateProgress,
   type PmListFilter,
   type PmProjectDetailResponse,
   type PmProjectDto,
@@ -35,6 +36,10 @@ import { createPmRepository, type ActiveJob } from './pm.repository.js';
 import type { PmDrafts } from './pm.drafts.js';
 import type { PmWorker } from './pm.worker.js';
 import { advanceProject, queueJob } from './pm.workflow.js';
+import { campaignMediaPrefix, type MediaStorage } from '../../core/media-storage.js';
+import type { SocialMediaLookup } from '../social-media/index.js';
+import { createSmRepository } from './social/sm.repository.js';
+import { cancelOpenCampaign, releaseProjectAccounts } from './social/sm.workflow.js';
 
 type CreateInput = z.output<typeof createPmProjectRequestSchema>;
 type OwnerTaskInput = z.output<typeof updatePmOwnerTaskRequestSchema>;
@@ -115,8 +120,12 @@ export function createPmService(deps: {
   /** Null when PM_HQ_WORKER_ENABLED=false: jobs stay queued. */
   worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
   drafts: PmDrafts;
+  /** Releases a social campaign's account when the project is cancelled/deleted. */
+  social: Pick<SocialMediaLookup, 'release'>;
+  /** Rendered campaign videos, removed with the project. */
+  media: MediaStorage;
 }) {
-  const { db, logger, ideas, worker, drafts } = deps;
+  const { db, logger, ideas, worker, drafts, social, media } = deps;
   const repo = createPmRepository(db);
 
   async function extrasFor(): Promise<(id: string) => ProjectExtras> {
@@ -218,6 +227,28 @@ export function createPmService(deps: {
     return task;
   }
 
+  /** Social Media: the progress of each mandate's campaign (latest, cancelled ones skipped). */
+  async function mandateProgress(projectId: string): Promise<Map<string, PmMandateProgress>> {
+    const sm = createSmRepository(db);
+    const result = new Map<string, PmMandateProgress>();
+    const campaigns = (await sm.campaignsOfProject(projectId))
+      .filter((campaign) => campaign.status !== 'cancelled')
+      .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    for (const campaign of campaigns) {
+      const contents = (await sm.listContents(campaign.id)).filter((c) => c.status !== 'cancelled');
+      const count = (...statuses: string[]) =>
+        contents.filter((c) => statuses.includes(c.status)).length;
+      result.set(campaign.mandateId, {
+        campaignStatus: campaign.status,
+        published: count('published'),
+        total: contents.length,
+        review: count('review'),
+        issues: count('postponed', 'failed'),
+      });
+    }
+    return result;
+  }
+
   return {
     // ---- Reading ----
 
@@ -238,6 +269,7 @@ export function createPmService(deps: {
         repo.listDecisions({ projectId: id }),
         repo.listJobs(id),
       ]);
+      const progress = await mandateProgress(id);
       return {
         project,
         charters: documents
@@ -249,7 +281,9 @@ export function createPmService(deps: {
         reports: documents
           .filter((doc) => doc.kind === 'report')
           .map((doc) => toDocumentDto<PmReportContent>(doc)),
-        mandates: mandates.map(toMandateDto),
+        mandates: mandates.map((mandate) =>
+          toMandateDto(mandate, progress.get(mandate.id) ?? null),
+        ),
         tasks: tasks.map(toTaskDto),
         decisions: decisions.map(toDecisionDto).toReversed(),
         jobs: jobs.map(toJobDto),
@@ -392,6 +426,8 @@ export function createPmService(deps: {
         await txRepo.supersedePending(id, 'charter');
         await txRepo.supersedePending(id, 'delegation');
         await txRepo.supersedePending(id, 'report');
+        // The social campaign stops too and its Instagram account is released.
+        await cancelOpenCampaign(tx, social, id, auth.user.id);
         await txRepo.updateProject(id, { status: 'cancelled', closedAt: new Date() });
         return job;
       });
@@ -416,14 +452,18 @@ export function createPmService(deps: {
     },
 
     async delete(auth: AuthContext, id: string): Promise<void> {
+      let campaignIds: string[] = [];
       await withProject(id, async (tx, project) => {
         if (!isClosed(project))
           throw conflict('Batalkan project dulu sebelum menghapusnya permanen.');
         const txRepo = createPmRepository(tx);
         if (await txRepo.cancelQueuedJobs(id))
           throw conflict('AI masih menyelesaikan proses terakhir. Coba lagi sebentar.');
+        await releaseProjectAccounts(tx, social, id);
+        campaignIds = (await createSmRepository(tx).campaignsOfProject(id)).map((c) => c.id);
         await txRepo.deleteProject(id);
       });
+      for (const campaignId of campaignIds) await media.remove(campaignMediaPrefix(campaignId));
       logger.info('PM HQ project deleted permanently', { projectId: id, userId: auth.user.id });
     },
 

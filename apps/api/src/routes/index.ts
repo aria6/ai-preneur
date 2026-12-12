@@ -5,8 +5,11 @@ import { createRateLimiter } from '../middlewares/rate-limit.js';
 import { createBankIdeaModuleRouter } from '../modules/bank-idea/index.js';
 import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
-import { createPmModuleRouter } from '../modules/project-manager/index.js';
-import { createSocialMediaRouter } from '../modules/social-media/index.js';
+import {
+  createPmModuleRouter,
+  createStorageModuleRouter,
+} from '../modules/project-manager/index.js';
+import { createSocialMediaLookup, createSocialMediaRouter } from '../modules/social-media/index.js';
 
 /**
  * Root API router, mounted at API_PREFIX (`/api`) in app.ts.
@@ -71,9 +74,26 @@ export function createApiRouter(deps: AppDependencies): Router {
         taskTimeoutMs: deps.config.pmHq.taskTimeoutMs,
         claudeBin: deps.config.bankIdea.claudeBin,
         claudeModel: deps.config.bankIdea.claudeModel,
+        video: deps.config.pmHq.video,
       },
       worker: deps.pmHqWorker,
       slot: deps.aiSlot,
+      renderWorker: deps.videoRenderWorker,
+      campaignRunner: deps.campaignRunner,
+      social: createSocialMediaLookup({
+        db: deps.database.db,
+        logger: deps.logger,
+        credentialsKey: deps.config.social.credentialsKey,
+      }),
+    }),
+  );
+
+  router.use(
+    '/system/storage',
+    createStorageModuleRouter({
+      db: deps.database.db,
+      logger: deps.logger,
+      mediaDir: deps.config.pmHq.video.mediaDir,
     }),
   );
 

@@ -11,7 +11,8 @@ export type NavIcon =
   | 'settings'
   | 'lightbulb'
   | 'briefcase'
-  | 'inbox';
+  | 'inbox'
+  | 'folder';
 
 export interface NavLinkItem {
   type: 'link';
@@ -82,6 +83,20 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     children: [
       {
         type: 'link',
+        to: '/social/manager',
+        label: 'Social Media Manager AIgent',
+        icon: 'briefcase',
+        permission: PERMISSIONS.PM_HQ_VIEW,
+      },
+      {
+        type: 'link',
+        to: '/social/accounts',
+        label: 'Akun Sosial Media',
+        icon: 'users',
+        permission: PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
+      },
+      {
+        type: 'link',
         to: '/social/publisher',
         label: 'Publisher AIgent',
         icon: 'megaphone',
@@ -144,6 +159,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         label: 'Role & Akses',
         icon: 'roles',
         permission: PERMISSIONS.ROLES_VIEW,
+      },
+      {
+        type: 'link',
+        to: '/system/storage',
+        label: 'Penyimpanan Aset',
+        icon: 'folder',
+        permission: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
       },
     ],
   },

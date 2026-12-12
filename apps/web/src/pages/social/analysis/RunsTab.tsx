@@ -9,11 +9,11 @@ import * as analysisService from '../../../services/social-analysis.service';
 import { RUN_KIND_LABELS, RunStatusBadge, runResultText } from './analysis-ui';
 
 export function RunsTab({
-  ideaId,
+  accountId,
   version,
   running,
 }: {
-  ideaId: string;
+  accountId: string;
   version: number;
   running: boolean;
 }) {
@@ -23,7 +23,7 @@ export function RunsTab({
   useEffect(() => {
     const controller = new AbortController();
     analysisService
-      .listCollectionRuns(ideaId, controller.signal)
+      .listCollectionRuns(accountId, controller.signal)
       .then((items) => {
         setRuns(items);
         setError(null);
@@ -33,7 +33,7 @@ export function RunsTab({
       });
     return () => controller.abort();
     // `running` reloads the list when a collection starts.
-  }, [ideaId, version, running]);
+  }, [accountId, version, running]);
 
   if (error) return <Alert>{error}</Alert>;
   if (!runs) {

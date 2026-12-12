@@ -8,7 +8,7 @@ import type {
 import {
   COLLECTION_INITIAL_DAYS,
   DM_READABLE_MESSAGES,
-  type AnalysisIdeaDto,
+  type AnalysisAccountDto,
   type CollectedCommentPageDto,
   type CollectedPostDto,
   type CollectionRunDto,
@@ -21,7 +21,6 @@ import {
   type DmConversationDto,
   type DmConversationPageDto,
   type DmMessageDto,
-  type IdeaListFilter,
 } from '@ai-preneur/shared';
 
 import { conflict, notFound } from '../../../core/errors.js';
@@ -36,7 +35,6 @@ import {
 import { isMissingPermission, listPosts } from '../integrations/instagram-insights.client.js';
 import { InstagramApiError, instagramTokenKind } from '../integrations/instagram.client.js';
 import { createAccountsRepository } from '../repositories/accounts.repository.js';
-import { createBatchesRepository } from '../repositories/batches.repository.js';
 import {
   createCollectionRepository,
   type NewComment,
@@ -46,7 +44,8 @@ import {
 import { createPublicationsRepository } from '../repositories/publications.repository.js';
 import type { CredentialsCipher } from '../security/credentials-cipher.js';
 import { createInstagramAccess, type InstagramAccess } from './instagram-access.js';
-import { toIdeaDto } from './performance.service.js';
+import { toAccountItemDto } from '../social.mappers.js';
+import { accountUsage } from './account-usage.js';
 
 const DAY_MS = 86_400_000;
 const POSTS_PER_PAGE = 50;
@@ -76,7 +75,7 @@ function permissionName(accessToken: string, kind: Permission): string {
 /** Failure → the message stored on the run (and shown on the page). */
 function failureMessage(error: unknown, accessToken: string): string {
   if (isMissingPermission(error)) {
-    return `Token Instagram ide ini belum punya izin membaca komentar. Buat ulang token dengan izin ${permissionName(accessToken, 'comments')}, lalu hubungkan ulang akun Instagram di Publisher AIgent.`;
+    return `Token akun Instagram ini belum punya izin membaca komentar. Buat ulang token dengan izin ${permissionName(accessToken, 'comments')}, lalu hubungkan ulang akunnya di menu Akun Sosial Media.`;
   }
   if (error instanceof InstagramApiError) {
     return error.retryable
@@ -182,7 +181,6 @@ export function createCollectionService(deps: {
 }) {
   const { db, logger } = deps;
   const repo = createCollectionRepository(db);
-  const batches = createBatchesRepository(db);
   const accounts = createAccountsRepository(db);
   const publications = createPublicationsRepository(db);
   const access = createInstagramAccess(deps);
@@ -190,23 +188,25 @@ export function createCollectionService(deps: {
   const failStaleRuns = () =>
     repo.failStaleRuns(new Date(Date.now() - STALE_RUN_MS), STALE_RUN_MESSAGE);
 
-  /** The source whose data the page shows: the connected account, else the latest one. */
-  async function viewSource(batchId: string): Promise<SmCollectionSourceRow | undefined> {
-    const account = await accounts.findForBatch(batchId, 'instagram');
-    if (account) return repo.findSource(batchId, 'instagram', account.externalAccountId);
-    return repo.findLatestSource(batchId, 'instagram');
+  /** The account's collected data, if any. */
+  const viewSource = (accountId: string): Promise<SmCollectionSourceRow | undefined> =>
+    repo.findSource(accountId);
+
+  async function requireAccount(accountId: string) {
+    const account = await accounts.findById(accountId);
+    if (!account) throw notFound('Akun tidak ditemukan.');
+    return account;
   }
 
-  async function requireSource(batchId: string): Promise<SmCollectionSourceRow> {
-    if (!(await batches.findById(batchId))) throw notFound('Ide tidak ditemukan.');
-    const source = await viewSource(batchId);
-    if (!source) throw notFound('Belum ada data yang dikumpulkan untuk ide ini.');
+  async function requireSource(accountId: string): Promise<SmCollectionSourceRow> {
+    await requireAccount(accountId);
+    const source = await viewSource(accountId);
+    if (!source) throw notFound('Belum ada data yang dikumpulkan untuk akun ini.');
     return source;
   }
 
-  async function publisherRefs(batchId: string, posts: readonly SmCollectedPostRow[]) {
+  async function publisherRefs(posts: readonly SmCollectedPostRow[]) {
     const refs = await publications.findPublishedByMediaIds(
-      batchId,
       'instagram',
       posts.map((post) => post.externalMediaId),
     );
@@ -450,7 +450,7 @@ export function createCollectionService(deps: {
     function dmWarning(error: unknown): string {
       const lead = source.dmWatermark ? 'DM tidak diperbarui' : 'DM belum diambil';
       if (isMissingPermission(error)) {
-        return `${lead}: token belum punya izin ${permissionName(accessToken, 'messages')}. Buat ulang token dengan izin itu, lalu hubungkan ulang akun Instagram di Publisher AIgent.`;
+        return `${lead}: token belum punya izin ${permissionName(accessToken, 'messages')}. Buat ulang token dengan izin itu, lalu hubungkan ulang akunnya di menu Akun Sosial Media.`;
       }
       const detail = error instanceof Error ? error.message : String(error);
       const hint =
@@ -463,10 +463,10 @@ export function createCollectionService(deps: {
 
   // ---- Public API --------------------------------------------------------------------
 
-  async function status(batchId: string): Promise<CollectionStatusDto> {
+  async function status(accountId: string): Promise<CollectionStatusDto> {
     await failStaleRuns();
-    const resolved = await access.resolve(batchId);
-    const source = await viewSource(batchId);
+    const resolved = await access.resolve(accountId);
+    const source = await viewSource(accountId);
     const counts = source ? await repo.countsBySource([source.id]) : undefined;
     const [currentRun, lastRun] = source
       ? await Promise.all([repo.findRunning(source.id), repo.findLastFinished(source.id)])
@@ -481,51 +481,34 @@ export function createCollectionService(deps: {
   }
 
   return {
-    async listIdeas(filter: IdeaListFilter): Promise<AnalysisIdeaDto[]> {
+    async listAccounts(): Promise<AnalysisAccountDto[]> {
       await failStaleRuns();
-      const rows = await batches.list(filter);
+      const rows = (await accounts.listAll()).filter((row) => row.platform === 'instagram');
       const ids = rows.map((row) => row.id);
-      const [allAccounts, sources] = await Promise.all([
-        accounts.listByBatches(ids),
-        repo.listSources(ids, 'instagram'),
-      ]);
-      // The connected account's data, else the idea's most recent one.
-      const shown = rows.flatMap((row) => {
-        const account = allAccounts.find(
-          (candidate) => candidate.batchId === row.id && candidate.platform === 'instagram',
-        );
-        const own = sources
-          .filter((source) => source.batchId === row.id)
-          .toSorted((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
-        const source = account
-          ? own.find((candidate) => candidate.externalAccountId === account.externalAccountId)
-          : own[0];
-        return source ? [source] : [];
-      });
-      const sourceIds = shown.map((source) => source.id);
+      const [usage, sources] = await Promise.all([accountUsage(db, ids), repo.listSources(ids)]);
+      const sourceIds = sources.map((source) => source.id);
       const [counts, running] = await Promise.all([
         repo.countsBySource(sourceIds),
         repo.runningSourceIds(sourceIds),
       ]);
       return rows.map((row) => {
-        const source = shown.find((candidate) => candidate.batchId === row.id);
+        const source = sources.find((candidate) => candidate.accountId === row.id);
         return {
-          ...toIdeaDto(
-            row,
-            allAccounts.filter((account) => account.batchId === row.id),
-          ),
+          ...toAccountItemDto(row, usage.get(row.id)!),
           instagram: source ? toSummary(source, counts.get(source.id)) : null,
           instagramRunning: source ? running.has(source.id) : false,
         };
       });
     },
 
-    async getIdea(batchId: string): Promise<AnalysisIdeaDto> {
-      const batch = await batches.findById(batchId);
-      if (!batch) throw notFound('Ide tidak ditemukan.');
-      const current = await status(batchId);
+    async getAccount(accountId: string): Promise<AnalysisAccountDto> {
+      const account = await requireAccount(accountId);
+      const [current, usage] = await Promise.all([
+        status(accountId),
+        accountUsage(db, [accountId]),
+      ]);
       return {
-        ...toIdeaDto(batch, await accounts.listByBatch(batchId)),
+        ...toAccountItemDto(account, usage.get(accountId)!),
         instagram: current.summary,
         instagramRunning: current.currentRun !== null,
       };
@@ -534,11 +517,11 @@ export function createCollectionService(deps: {
     status,
 
     /** "Ambil data" / "Perbarui data": starts a background collection. */
-    async start(auth: AuthContext, batchId: string): Promise<CollectionStatusDto> {
+    async start(auth: AuthContext, accountId: string): Promise<CollectionStatusDto> {
       await failStaleRuns();
-      const instagram = await access.load(batchId);
+      const instagram = await access.load(accountId);
       const source = await repo.ensureSource({
-        batchId,
+        accountId,
         platform: 'instagram',
         externalAccountId: instagram.account.externalAccountId,
         username: instagram.account.username,
@@ -551,21 +534,21 @@ export function createCollectionService(deps: {
       if (!run) throw conflict('Pengambilan data untuk akun ini sedang berjalan.');
       // Runs in the background; the page follows it through the status endpoint.
       void execute(run, source, instagram);
-      return status(batchId);
+      return status(accountId);
     },
 
-    async runs(batchId: string): Promise<CollectionRunDto[]> {
-      if (!(await batches.findById(batchId))) throw notFound('Ide tidak ditemukan.');
-      const source = await viewSource(batchId);
+    async runs(accountId: string): Promise<CollectionRunDto[]> {
+      await requireAccount(accountId);
+      const source = await viewSource(accountId);
       if (!source) return [];
       await failStaleRuns();
       return (await repo.listRuns(source.id, RUN_HISTORY_LIMIT)).map(toRunDto);
     },
 
-    async posts(batchId: string): Promise<CollectedPostDto[]> {
-      const source = await requireSource(batchId);
+    async posts(accountId: string): Promise<CollectedPostDto[]> {
+      const source = await requireSource(accountId);
       const posts = await repo.listPosts(source.id);
-      const refOf = await publisherRefs(batchId, posts);
+      const refOf = await publisherRefs(posts);
       return posts.map((post) => ({
         id: post.id,
         externalMediaId: post.externalMediaId,
@@ -579,18 +562,15 @@ export function createCollectionService(deps: {
       }));
     },
 
-    async comments(batchId: string, query: CommentListQuery): Promise<CollectedCommentPageDto> {
-      const source = await requireSource(batchId);
+    async comments(accountId: string, query: CommentListQuery): Promise<CollectedCommentPageDto> {
+      const source = await requireSource(accountId);
       const offset = (query.page - 1) * COMMENTS_PAGE_SIZE;
       const { rows, total } = await repo.listComments(
         source.id,
         { postId: query.postId, q: query.q || undefined, author: query.author },
         { limit: COMMENTS_PAGE_SIZE, offset },
       );
-      const refOf = await publisherRefs(
-        batchId,
-        rows.map((row) => row.post),
-      );
+      const refOf = await publisherRefs(rows.map((row) => row.post));
       return {
         items: rows.map(({ comment, post }) => ({
           id: comment.id,
@@ -616,10 +596,10 @@ export function createCollectionService(deps: {
     },
 
     async conversations(
-      batchId: string,
+      accountId: string,
       query: ConversationListQuery,
     ): Promise<DmConversationPageDto> {
-      const source = await requireSource(batchId);
+      const source = await requireSource(accountId);
       const { rows, lastMessages, total } = await repo.listConversations(
         source.id,
         { q: query.q || undefined },
@@ -644,10 +624,10 @@ export function createCollectionService(deps: {
     },
 
     async conversation(
-      batchId: string,
+      accountId: string,
       conversationId: string,
     ): Promise<DmConversationDetailResponse> {
-      const source = await requireSource(batchId);
+      const source = await requireSource(accountId);
       const row = await repo.findConversation(source.id, conversationId);
       if (!row) throw notFound('Percakapan tidak ditemukan.');
       const messages = (await repo.listMessages(row.id)).map(toMessageDto);

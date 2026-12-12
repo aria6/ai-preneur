@@ -21,6 +21,13 @@
   "ignorePatterns": ["**/node_modules/**", "**/dist/**", "packages/database/src/migrations/**"],
   "overrides": [
     {
+      "files": ["packages/video/src/remotion/**"],
+      "rules": {
+        "react/react-in-jsx-scope": "off",
+        "import/no-unassigned-import": "off"
+      }
+    },
+    {
       "files": ["apps/web/**"],
       "env": { "browser": true },
       "rules": {

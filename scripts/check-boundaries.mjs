@@ -48,9 +48,14 @@ const PACKAGES = {
   },
   'apps/api': {
     forbidden: ['@ai-preneur/web'],
-    allowedInternal: ['@ai-preneur/shared', '@ai-preneur/database'],
+    allowedInternal: ['@ai-preneur/shared', '@ai-preneur/database', '@ai-preneur/video'],
   },
   'packages/database': { forbidden: [], allowedInternal: [] },
+  // Remotion templates + TTS + render CLI; server-side, but never the DB or the API.
+  'packages/video': {
+    forbidden: ['@ai-preneur/api', '@ai-preneur/database', '@ai-preneur/web'],
+    allowedInternal: ['@ai-preneur/shared'],
+  },
   'packages/shared': {
     forbidden: [],
     forbidNodeBuiltins: true,

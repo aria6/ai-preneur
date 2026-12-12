@@ -7,6 +7,8 @@ import {
   PM_TASK_STATUS_LABELS,
   type PmActiveJobDto,
   type PmDepartment,
+  type PmMandateDto,
+  type PmMandateProgress,
   type PmProjectStatus,
   type PmSuccessCriterion,
   type PmTaskDto,
@@ -47,8 +49,48 @@ const TASK_STATUS_COLORS: Record<PmTaskStatus, BadgeColor> = {
   cancelled: 'gray',
 };
 
-export function TaskStatusBadge({ status }: { status: PmTaskStatus }) {
+export function TaskStatusBadge({
+  status,
+  progress = null,
+}: {
+  status: PmTaskStatus;
+  /** The department's work has started: "Dikerjakan departemen" instead of "Menunggu". */
+  progress?: PmMandateProgress | null;
+}) {
+  if (status === 'waiting_department' && progress)
+    return <Badge color="violet">Dikerjakan departemen</Badge>;
   return <Badge color={TASK_STATUS_COLORS[status]}>{PM_TASK_STATUS_LABELS[status]}</Badge>;
+}
+
+/** The department's progress in one line ("Campaign berjalan · 3/20 tayang · …"). */
+export function mandateProgressText(progress: PmMandateProgress): string {
+  switch (progress.campaignStatus) {
+    case 'strategy_drafting':
+      return 'Menyusun strategi campaign';
+    case 'strategy_review':
+      return 'Strategi campaign menunggu persetujuan anda';
+    case 'waiting_account':
+      return 'Strategi disetujui, menunggu akun Instagram';
+    case 'completed':
+      return `Campaign selesai · ${progress.published}/${progress.total} tayang`;
+    default:
+      return [
+        `Campaign berjalan · ${progress.published}/${progress.total} tayang`,
+        progress.review > 0 ? `${progress.review} perlu ditinjau` : '',
+        progress.issues > 0 ? `${progress.issues} perlu keputusan` : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+  }
+}
+
+/** The progress of the department a task was delegated to. */
+export function taskProgress(
+  task: PmTaskDto,
+  mandates: readonly PmMandateDto[],
+): PmMandateProgress | null {
+  if (task.assignee !== 'department' || !task.department) return null;
+  return mandates.find((mandate) => mandate.department === task.department)?.progress ?? null;
 }
 
 export function executorLabel(task: Pick<PmTaskDto, 'assignee' | 'department'>): string {

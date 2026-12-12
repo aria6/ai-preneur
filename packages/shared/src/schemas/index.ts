@@ -8,3 +8,6 @@ export * from './social-analysis.js';
 export * from './users.js';
 export * from './bank-idea.js';
 export * from './project-manager.js';
+export * from './pm-social.js';
+export * from './sm-video.js';
+export * from './media-storage.js';

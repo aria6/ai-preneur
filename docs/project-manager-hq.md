@@ -28,8 +28,8 @@ setiap langkah, owner mengonfirmasi setiap langkah.
      revisi (versi lama tetap di `pm_tasks.results`). Task yang bergantung baru jalan setelah semua
      prasyaratnya selesai/dibatalkan.
    - Task **manual**: owner menandai selesai + catatan (catatan ikut dibaca AI).
-   - Task **departemen**: “Menunggu departemen” — Fase 1 belum ada departemen yang bisa mengeksekusi
-     (Social Media Manager AIgent = Fase 2).
+   - Task **departemen**: “Menunggu departemen”. Mandat Social Media dijalankan oleh **Social Media
+     Manager AIgent** (lihat di bawah); departemen lain belum tersedia.
 5. **Laporan akhir** (AI, tanpa tool) dipicu owner saat kerja dirasa cukup (tidak bisa selama ada task yang
    dikerjakan AI atau menunggu review): jawaban atas goal, verdict Go/Pivot/Kill (hanya goal validasi),
    penilaian ukuran sukses, temuan, langkah berikutnya. → ✅ owner: Setujui (project selesai) / Minta revisi /
@@ -38,6 +38,129 @@ setiap langkah, owner mengonfirmasi setiap langkah.
 Status project: `charter_drafting → charter_review → delegation_drafting → delegation_review → running →
 report_drafting → report_review → completed`, plus `cancelled`. Arsip & hapus permanen hanya untuk project
 yang selesai/dibatalkan. Langkah AI yang gagal bisa “Coba lagi”.
+
+## Social Media Manager AIgent (Fase 2)
+
+Departemen media sosial PM HQ. Menu: **Social Media AIgency → Social Media Manager AIgent**
+(`/social/manager`, detail `/social/manager/:projectId` — satu mandat sosmed per project).
+Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/social` · Kontrak:
+`packages/shared/src/schemas/pm-social.ts` · Tabel: `pm_sm_campaigns`, `pm_sm_contents`, `pm_sm_renders`.
+
+1. **Mulai campaign** (owner): bahasa konten (Indonesia/Inggris), hari pertama (paling cepat besok,
+   saran ±1 minggu), dan **akun Instagram opsional** (dari Akun Sosial Media; bisa ditambah langsung di
+   situ). Akun yang dipilih direservasi (`sm_account_holds`): satu akun hanya untuk satu campaign/jadwal
+   Publisher aktif. Mandat → `in_progress`.
+   Campaign baru bisa dimulai setelah **tugas project yang menjadi syarat** task departemen (dependsOn di
+   luar mandat) selesai/dibatalkan; halaman Manager menampilkan daftar tunggunya.
+2. **Riset + Strategi & Kalender** (AI, job `sm_strategy`, web search, membaca ±12 postingan terbaru akun
+   langsung dari Instagram bila akun sudah dipilih; hasil tugas syarat — catatan owner & hasil riset HQ —
+   diberikan sebagai `<masukan>` yang menjadi pegangan utama): arah, target penonton, temuan riset, pilar, ritme, ukuran sukses, dan kalender
+   lengkap (topik setiap konten: hari, jam WIB, pilar, gaya video `poin`/`daftar`/`kutipan`, brief untuk
+   Creator). Disimpan sebagai `pm_documents` kind `sm_strategy` → Inbox (`sm_strategy_review`).
+3. ✅ **Approval awal** owner: Setujui / Ubah lalu setujui (hanya teks owner, jadwal, pilar, gaya video;
+   konten yang diubah/ditambah ditandai `owner_edited` — topik owner jadi pegangan utama Creator) / Minta
+   revisi. Saat disetujui: `pm_sm_contents` dibuat (jadwal dihitung dari hari pertama, WIB); konten yang
+   jadwalnya < 1 jam lagi ditolak. Campaign → `running`, atau **`waiting_account`** bila akun belum
+   dipilih: produksi menunggu; saat akun dipasang owner bisa memilih hari pertama baru dan seluruh
+   kalender ikut bergeser. Akun juga bisa dipilih/diganti kapan saja selama campaign aktif.
+4. Batalkan campaign (atau batalkan/hapus project) → akun dilepas, mandat kembali `awaiting_department`.
+
+5. **Pengaturan video** (kartu di halaman campaign, selama strategi ditinjau / menunggu akun / berjalan):
+   suara narasi per campaign (Edge TTS, daftar disaring sesuai bahasa campaign + multibahasa, atau kode suara
+   manual), kecepatan (−50..+50%) dan nada (−20..+20 Hz), tombol **Coba dengar**, dan **contoh video per
+   gaya** (`poin`/`daftar`/`kutipan`) dengan naskah contoh tetap. Default suara: `id-ID-ArdiNeural` /
+   `en-US-AndrewNeural`. Contoh baru menggantikan contoh lama gaya yang sama (berkasnya ikut dihapus).
+
+### Video: template, TTS, render worker
+
+- Template Remotion (motion graphic, 1080×1920, 30 fps) di `packages/video` (`@ai-preneur/video`). Resep
+  video (`smVideoRecipeSchema` di `packages/shared/src/schemas/sm-video.ts`): gaya, hook, 1–6 poin
+  (judul, teks layar, narasi), CTA, caption, hashtag. Durasi tiap segmen = durasi narasinya (+jeda).
+- TTS lewat lapisan yang bisa diganti (`src/tts.ts`): `edge` (msedge-tts, MP3) atau `silent` (WAV hening,
+  untuk tes/tanpa internet).
+- Render worker (`social/sm.render-worker.ts`, start di `server.ts`): satu render sekaligus, proses anak
+  `nice -n 19 node packages/video/dist/render-cli.js`, progres tiap 5%, batas 25 menit, render yang
+  `running` saat API restart ditandai gagal. Antrean: tabel `pm_sm_renders` (`kind` sample|content).
+- Berkas di penyimpanan media lokal (`core/media-storage.ts`, bisa diganti S3 nanti):
+  `MEDIA_DIR/campaigns/<campaignId>/<renderId>/video.mp4|thumbnail.jpg`. Campaign dibatalkan → render
+  dibatalkan dan berkasnya dihapus; project dihapus → semua berkas campaign-nya dihapus.
+- API: `GET /voices`, `POST /voices/preview` (audio/mpeg), `PUT /projects/:id/voice`,
+  `POST /projects/:id/samples {template}`, `GET /renders/:renderId/video|thumbnail` (mendukung Range).
+- Env: `VIDEO_RENDER_ENABLED`, `VIDEO_TTS_PROVIDER` (edge|silent), `VIDEO_BROWSER_EXECUTABLE`,
+  `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git).
+
+**Setup VPS** (4 CPU / 4 GB):
+
+1. `pnpm build` (membangun juga bundle Remotion `packages/video/dist/bundle`).
+2. Browser: biarkan `VIDEO_BROWSER_EXECUTABLE` kosong → Remotion mengunduh Chrome Headless Shell sendiri
+   pada render pertama. Pustaka sistem yang dibutuhkan (Ubuntu): `sudo apt install -y libnss3 libdbus-1-3
+libatk1.0-0 libgbm-dev libasound2 libxrandr2 libxkbcommon-dev libxfixes3 libxcomposite1 libxdamage1
+libatk-bridge2.0-0 libpango-1.0-0 libcairo2 libcups2` (di Ubuntu 24.04 `libasound2t64`).
+3. Tambah swap 2–4 GB (render memakai ±1–1,5 GB RAM). `VIDEO_RENDER_CONCURRENCY=2` cukup.
+4. Edge TTS butuh akses keluar ke `speech.platform.bing.com` (wss). Uji dengan **Coba dengar**.
+5. Lisensi Remotion: gratis untuk perorangan dan perusahaan ≤3 karyawan; di atas itu perlu Company License.
+
+### Produksi, review, posting, evaluasi (campaign berjalan)
+
+Status konten (`pm_sm_contents.status`): `planned` → `scripting` → `rendering` → `review` → `approved` →
+`publishing` → `published`; `postponed` / `failed` menunggu keputusan owner; `cancelled`. Aturan waktu di
+`packages/shared/src/schemas/pm-social.ts` (`SM_PRODUCTION_LEAD_DAYS` 8, `SM_REVIEW_REMINDER_DAYS` 3,
+`SM_REVIEW_DEADLINE_MINUTES` 30). Semua dijalankan **campaign runner** (`social/sm.runner.ts`, tiap menit,
+start di `server.ts` bersama PM HQ worker):
+
+1. **Produksi bergulir**: konten yang jadwalnya ≤ 8 hari lagi → `scripting`, lalu job `sm_produce`
+   (Creator, tanpa web search, maks 7 konten per job) menulis resep video (hook, poin, CTA dengan teks
+   layar + narasi, caption, hashtag) memakai strategi yang disetujui + rekomendasi evaluasi terakhir. Resep
+   → render `kind=content`. Render konten hanya di jam sepi (`VIDEO_RENDER_HOURS`, default 0–6 WIB) kecuali
+   tayang < 48 jam; contoh template selalu langsung. Job gagal dicoba ulang otomatis setelah 1 jam.
+   Tombol **Produksi sekarang** (konten `planned`, `POST …/contents/:id/produce`) memulai Creator saat itu
+   juga untuk konten itu; rendernya `urgent` (langsung, di luar jam sepi), begitu juga render setelah
+   owner mengubah naskah. Video yang sudah jadi tidak dirender ulang saat jadwal produksi normal.
+2. **Review**: video jadi → `review` + keputusan `sm_content_review` di Inbox (tautan
+   `/social/manager/:projectId?konten=<id>`). Owner bisa Setujui (boleh ubah caption/hashtag tanpa render
+   ulang), Ubah naskah (render ulang → review lagi), Minta revisi (Creator menulis ulang dengan catatan),
+   Jadwal ulang, Batalkan. H-3 keputusan diberi judul "Segera tinjau". Belum disetujui 30 menit sebelum
+   jadwal → `postponed` + keputusan `sm_content_issue` (tidak pernah diunggah); Jadwal ulang
+   mengembalikannya ke review. Render gagal → `failed` (tombol "Buat video lagi").
+3. **Posting**: konten `approved` diunggah pada jamnya ke akun campaign lewat
+   `SocialMediaLookup.publishInstagramReel` (Instagram publisher yang sama dengan Publisher AIgent, dari
+   berkas lokal; langkah kontainer → publish dicatat untuk pemulihan setelah crash, tidak pernah dobel).
+   Gagal yang bisa dicoba lagi: 3 percobaan (5 / 15 menit), lalu `failed`. Server mati > 6 jam melewati
+   jadwal → `postponed`. Setelah tayang berkas video dihapus sesuai masa simpan di Sistem → Penyimpanan Aset (default langsung).
+4. **Evaluasi mingguan** (job `sm_evaluation`, sehari setelah tiap minggu campaign berakhir): angka tiap
+   konten tayang (views, reach, like, komentar, share, simpan) dibaca langsung dari Instagram → dokumen
+   `sm_evaluation` (ringkasan, pelajaran, rekomendasi untuk naskah berikutnya, status ukuran sukses).
+5. **Laporan ke HQ**: saat semua konten tayang/dibatalkan (sehari setelah tayang terakhir), evaluasi
+   terakhir ditandai `final`: hasilnya ditulis sebagai hasil task departemen (status `done`), mandat
+   `completed`, campaign `completed`, akun dilepas, dan task HQ yang menunggu task departemen ikut berjalan.
+
+Hari pertama campaign tidak bisa digeser lagi setelah produksi dimulai (jadwal ulang per konten).
+
+### Sistem → Penyimpanan Aset
+
+Menu Sistem → Penyimpanan Aset (`/system/storage`, izin `system.storage.manage`, otomatis dimiliki role
+sistem/Super Admin). API `/api/system/storage` (`social/sm.storage.ts`, `sm.storage.routes.ts`):
+
+- Ringkasan: total ukuran video campaign, sisa disk server (statfs folder `MEDIA_DIR`, peringatan ≥ 85%),
+  video yang sudah lewat masa simpan, dan pemakaian per campaign (belum tayang / sudah tayang / contoh gaya).
+- Masa simpan (`pm_media_settings.retention_days`): 0 = langsung setelah tayang (default), 7, 30 hari, atau
+  tidak pernah. Campaign runner menerapkannya tiap jam (dan langsung saat diubah): video tayang yang lewat
+  masa simpan dihapus, begitu juga semua berkas campaign yang selesai (dihitung dari tanggal selesai).
+  Video yang belum tayang tidak pernah dihapus otomatis.
+- Hapus berkas manual hanya untuk campaign yang selesai/dibatalkan atau berkas tanpa campaign.
+
+Berikutnya: demografi penonton di evaluasi. Fase 2B: Admin Sosmed.
+
+Project dari Bank Idea: semua prompt AI PM HQ (charter, delegasi, task, laporan, strategi Manager) menerima
+`<bank_idea>` — isi ide + hasil riset Bank Idea terakhir (kesimpulan, target market, kompetitor, alasan per
+kriteria) lewat `BankIdeaLookup.brief`, supaya owner tidak diminta menjelaskan ulang. Pembagian riset: Bank
+Idea = kelayakan ide; HQ = riset bisnis di luar departemen + kesimpulan; departemen Social Media = semua
+riset konten (termasuk patokan angka akun). Akun Instagram bukan syarat campaign (task "buat akun" paralel).
+
+Rencana Delegasi HQ mengetahui kemampuan Social Media Manager (`DEPARTMENT_CAPABILITIES` di
+`ai/prompts.ts`): HQ tidak membuat task hq/owner yang menduplikasinya (riset topik, persetujuan topik,
+tangkapan layar insight) dan hanya menyiapkan masukan yang dibutuhkan departemen sebagai task sebelumnya.
+Perbarui daftar itu setiap kali kemampuan departemen bertambah.
 
 ## Bahasa: untuk owner vs untuk AI
 
@@ -82,5 +205,5 @@ atau project dibatalkan/selesai. Link dari Inbox membuka modal yang tepat di det
 
 ## Setup
 
-`pnpm db:migrate` (migrasi `0013`–`0016`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
+`pnpm db:migrate` (migrasi `0013`–`0018`) lalu `pnpm db:seed` (sinkron 2 permission baru; Super Admin otomatis
 mendapatkannya).

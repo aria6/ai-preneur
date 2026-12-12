@@ -14,6 +14,8 @@ import {
   type PublishStage,
   type QueueItemDto,
   type SocialAccountDto,
+  type SocialAccountItemDto,
+  type SocialAccountUsageDto,
   type SocialPlatform,
   type SocialSettings,
 } from '@ai-preneur/shared';
@@ -109,6 +111,7 @@ export function toQueueItemDto(
 
 export function toAccountDto(account: SmAccountRow): SocialAccountDto {
   return {
+    id: account.id,
     platform: account.platform,
     username: account.username,
     externalAccountId: account.externalAccountId,
@@ -117,6 +120,17 @@ export function toAccountDto(account: SmAccountRow): SocialAccountDto {
     lastError: account.lastError,
     lastCheckedAt: account.lastCheckedAt.toISOString(),
     connectedAt: account.createdAt.toISOString(),
+  };
+}
+
+export function toAccountItemDto(
+  account: SmAccountRow,
+  usage: SocialAccountUsageDto,
+): SocialAccountItemDto {
+  return {
+    ...toAccountDto(account),
+    tokenExpiresAt: account.tokenExpiresAt?.toISOString() ?? null,
+    usage,
   };
 }
 
