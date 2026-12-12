@@ -66,6 +66,50 @@ export function ScoreCircle({
   );
 }
 
+const RING_STROKE: Record<BankIdeaLabel, string> = {
+  execute: 'stroke-emerald-500',
+  validate: 'stroke-amber-500',
+  park: 'stroke-slate-400',
+};
+
+/** Score 0–100 as a progress ring colored by its label (list cards). */
+export function ScoreRing({ score, label }: { score: number | null; label: BankIdeaLabel | null }) {
+  if (score === null) {
+    return (
+      <span
+        className="inline-flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-slate-300 text-sm text-slate-400"
+        aria-label="Belum ada skor"
+      >
+        –
+      </span>
+    );
+  }
+  const r = 20;
+  const circumference = 2 * Math.PI * r;
+  const filled = (Math.max(0, Math.min(100, score)) / 100) * circumference;
+  return (
+    <span
+      className="relative inline-flex size-12 shrink-0 items-center justify-center"
+      aria-label={`Skor ${score} dari 100`}
+    >
+      <svg viewBox="0 0 48 48" className="absolute inset-0 size-12 -rotate-90" aria-hidden="true">
+        <circle cx="24" cy="24" r={r} fill="none" strokeWidth="5" className="stroke-slate-100" />
+        <circle
+          cx="24"
+          cy="24"
+          r={r}
+          fill="none"
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={`${filled} ${circumference}`}
+          className={label ? RING_STROKE[label] : 'stroke-slate-400'}
+        />
+      </svg>
+      <span className="relative text-sm font-semibold text-slate-900 tabular-nums">{score}</span>
+    </span>
+  );
+}
+
 export function ActiveRunBadge({ run }: { run: BankIdeaActiveRunDto }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700">
