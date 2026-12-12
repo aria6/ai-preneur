@@ -1,6 +1,6 @@
 import { PERMISSIONS, type RoleDto } from '@ai-preneur/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card, EmptyState, PageHeader } from '../../components/ui/feedback';
@@ -128,7 +128,7 @@ export function RolesPage() {
             <thead>
               <tr className="border-b border-slate-100 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
                 <th className="px-5 py-3">Role</th>
-                <th className="px-5 py-3">Pengguna</th>
+                <th className="px-5 py-3 text-right">Pengguna</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -146,28 +146,35 @@ export function RolesPage() {
                         <p className="mt-1 max-w-md text-xs text-slate-500">{role.description}</p>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-slate-700">{role.userCount}</td>
+                    <td className="px-5 py-4 text-right text-slate-700 tabular-nums">
+                      {role.userCount}
+                    </td>
                     <td className="px-5 py-4">
                       <div className="flex justify-end gap-1 whitespace-nowrap">
                         {editable(role) && (
-                          <Link
-                            to={`/roles/${role.id}/edit`}
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-primary-700 hover:bg-primary-50"
-                          >
-                            <Icon name="edit" className="size-4" /> Ubah
-                          </Link>
-                        )}
-                        {editable(role) && (
-                          <Button
-                            variant="dangerGhost"
-                            size="sm"
-                            onClick={() => {
-                              setDeleteError(null);
-                              setDeleteTarget(role);
-                            }}
-                          >
-                            <Icon name="trash" className="size-4" /> Hapus
-                          </Button>
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              title="Ubah"
+                              aria-label={`Ubah role ${role.name}`}
+                              onClick={() => void navigate(`/roles/${role.id}/edit`)}
+                            >
+                              <Icon name="edit" className="size-4" />
+                            </Button>
+                            <Button
+                              variant="dangerGhost"
+                              size="icon"
+                              title="Hapus"
+                              aria-label={`Hapus role ${role.name}`}
+                              onClick={() => {
+                                setDeleteError(null);
+                                setDeleteTarget(role);
+                              }}
+                            >
+                              <Icon name="trash" className="size-4" />
+                            </Button>
+                          </>
                         )}
                         {!canManage || role.isSystem ? (
                           <span className="py-1.5 text-xs text-slate-400">

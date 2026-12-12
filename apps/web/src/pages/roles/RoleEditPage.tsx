@@ -198,15 +198,19 @@ function RoleForm({ role, initial }: { role: RoleDto | null; initial: InitialFor
         </Card>
 
         <div className="space-y-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-base font-semibold text-slate-900">Hak akses</h2>
-            <span className="text-sm text-slate-500">
-              {selected.size} dari {PERMISSION_COUNT} akses aktif
-            </span>
-          </div>
-          {errors.permissions && <p className="text-xs text-red-600">{errors.permissions}</p>}
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <div className="relative sm:w-80">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Hak akses{' '}
+                <span className="ml-1 text-sm font-normal text-slate-500">
+                  {selected.size} dari {PERMISSION_COUNT} akses aktif
+                </span>
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Akses “Lihat” otomatis ikut aktif saat akses lain di bagian yang sama dicentang.
+              </p>
+            </div>
+            <div className="relative w-full sm:w-64 sm:shrink-0">
               <Icon
                 name="search"
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
@@ -217,14 +221,12 @@ function RoleForm({ role, initial }: { role: RoleDto | null; initial: InitialFor
                 placeholder="Cari hak akses atau menu…"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm focus:border-primary-500 focus:outline-none"
+                maxLength={100}
+                className="block h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm shadow-xs placeholder:text-slate-400 focus:border-primary-500 focus:outline-2 focus:outline-primary-100"
               />
             </div>
-            <p className="text-xs text-slate-500">
-              Akses “Lihat” otomatis ikut aktif saat akses lain di bagian yang sama dicentang.
-            </p>
           </div>
-
+          {errors.permissions && <p className="text-xs text-red-600">{errors.permissions}</p>}
           {groups.length === 0 ? (
             <p className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-8 text-center text-sm text-slate-500">
               Tidak ada hak akses yang cocok dengan “{query}”.
