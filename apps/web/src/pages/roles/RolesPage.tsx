@@ -123,34 +123,42 @@ export function RolesPage() {
           description={search ? `Tidak ada role yang cocok dengan “${query.trim()}”.` : undefined}
         />
       ) : (
-        <Card className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead>
-              <tr className="border-b border-slate-100 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
-                <th className="px-5 py-3">Role</th>
-                <th className="px-5 py-3 text-right">Pengguna</th>
-                <th className="px-5 py-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visibleRoles.map((role) => {
-                return (
-                  <tr key={role.id} className="align-top">
-                    <td className="px-5 py-4">
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <thead className="bg-slate-50 text-left text-xs font-semibold tracking-wide text-slate-500 uppercase">
+                <tr>
+                  <th scope="col" className="px-4 py-3">
+                    Role
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    Pengguna
+                  </th>
+                  <th scope="col" className="px-4 py-3 text-right">
+                    <span className="sr-only">Aksi</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visibleRoles.map((role) => (
+                  <tr key={role.id} className="hover:bg-slate-50">
+                    <td className="px-4 py-3">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-slate-900">{role.name}</span>
+                        <span className="font-medium text-slate-900">{role.name}</span>
                         {role.isSystem && <Badge color="violet">Sistem</Badge>}
-                        {me?.role.id === role.id && <Badge>Role Anda</Badge>}
+                        {me?.role.id === role.id && (
+                          <span className="text-xs font-normal text-slate-400">(Role Anda)</span>
+                        )}
                       </div>
                       {role.description && (
-                        <p className="mt-1 max-w-md text-xs text-slate-500">{role.description}</p>
+                        <p className="text-xs text-slate-500">{role.description}</p>
                       )}
                     </td>
-                    <td className="px-5 py-4 text-right text-slate-700 tabular-nums">
+                    <td className="px-4 py-3 text-right text-slate-700 tabular-nums">
                       {role.userCount}
                     </td>
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end gap-1 whitespace-nowrap">
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-1">
                         {editable(role) && (
                           <>
                             <Button
@@ -176,18 +184,25 @@ export function RolesPage() {
                             </Button>
                           </>
                         )}
-                        {!canManage || role.isSystem ? (
-                          <span className="py-1.5 text-xs text-slate-400">
-                            {role.isSystem ? 'Terkunci' : ''}
+                        {role.isSystem && (
+                          <span
+                            title="Role sistem tidak dapat diubah atau dihapus"
+                            aria-label="Terkunci"
+                            className="inline-flex size-8 items-center justify-center text-slate-400"
+                          >
+                            <Icon name="lock" className="size-4" />
                           </span>
-                        ) : null}
+                        )}
                       </div>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="border-t border-slate-200 px-4 py-3 text-sm text-slate-500">
+            {visibleRoles.length} dari {roles.length} role
+          </div>
         </Card>
       )}
 
