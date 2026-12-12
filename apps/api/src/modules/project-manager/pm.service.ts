@@ -9,6 +9,7 @@ import {
   type PmDelegationContent,
   type PmIdeaLinksResponse,
   type PmIdeaSnapshot,
+  type PmMandateProgress,
   type PmListFilter,
   type PmProjectDetailResponse,
   type PmProjectDto,
@@ -226,6 +227,28 @@ export function createPmService(deps: {
     return task;
   }
 
+  /** Social Media: the progress of each mandate's campaign (latest, cancelled ones skipped). */
+  async function mandateProgress(projectId: string): Promise<Map<string, PmMandateProgress>> {
+    const sm = createSmRepository(db);
+    const result = new Map<string, PmMandateProgress>();
+    const campaigns = (await sm.campaignsOfProject(projectId))
+      .filter((campaign) => campaign.status !== 'cancelled')
+      .toSorted((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    for (const campaign of campaigns) {
+      const contents = (await sm.listContents(campaign.id)).filter((c) => c.status !== 'cancelled');
+      const count = (...statuses: string[]) =>
+        contents.filter((c) => statuses.includes(c.status)).length;
+      result.set(campaign.mandateId, {
+        campaignStatus: campaign.status,
+        published: count('published'),
+        total: contents.length,
+        review: count('review'),
+        issues: count('postponed', 'failed'),
+      });
+    }
+    return result;
+  }
+
   return {
     // ---- Reading ----
 
@@ -246,6 +269,7 @@ export function createPmService(deps: {
         repo.listDecisions({ projectId: id }),
         repo.listJobs(id),
       ]);
+      const progress = await mandateProgress(id);
       return {
         project,
         charters: documents
@@ -257,7 +281,9 @@ export function createPmService(deps: {
         reports: documents
           .filter((doc) => doc.kind === 'report')
           .map((doc) => toDocumentDto<PmReportContent>(doc)),
-        mandates: mandates.map(toMandateDto),
+        mandates: mandates.map((mandate) =>
+          toMandateDto(mandate, progress.get(mandate.id) ?? null),
+        ),
         tasks: tasks.map(toTaskDto),
         decisions: decisions.map(toDecisionDto).toReversed(),
         jobs: jobs.map(toJobDto),

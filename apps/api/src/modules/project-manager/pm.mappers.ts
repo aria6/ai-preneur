@@ -93,7 +93,10 @@ export function toDocumentDto<T extends PmCharterContent | PmDelegationContent |
   };
 }
 
-export function toMandateDto(mandate: PmMandateRow): PmMandateDto {
+export function toMandateDto(
+  mandate: PmMandateRow,
+  progress: PmMandateDto['progress'] = null,
+): PmMandateDto {
   return {
     id: mandate.id,
     department: mandate.department,
@@ -104,6 +107,7 @@ export function toMandateDto(mandate: PmMandateRow): PmMandateDto {
     deadlineDay: mandate.deadlineDay,
     instructionStale: mandate.instructionStale,
     status: mandate.status,
+    progress,
     createdAt: mandate.createdAt.toISOString(),
   };
 }

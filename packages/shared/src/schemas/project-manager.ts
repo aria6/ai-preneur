@@ -606,9 +606,24 @@ export const pmMandateSchema = z.object({
   /** The owner changed it; the AI is rewriting its instruction. */
   instructionStale: z.boolean(),
   status: z.enum(PM_MANDATE_STATUSES),
+  /** Where the department's work stands (Social Media: its campaign); null = not started. */
+  progress: z
+    .object({
+      /** SmCampaignStatus of the department's campaign. */
+      campaignStatus: z.string(),
+      published: z.number().int(),
+      /** Contents not cancelled. */
+      total: z.number().int(),
+      /** Videos waiting for the owner's review. */
+      review: z.number().int(),
+      /** Postponed / failed contents waiting for the owner. */
+      issues: z.number().int(),
+    })
+    .nullable(),
   createdAt: isoDate,
 });
 export type PmMandateDto = z.infer<typeof pmMandateSchema>;
+export type PmMandateProgress = NonNullable<PmMandateDto['progress']>;
 
 export const pmTaskSchema = z.object({
   id: z.string(),
