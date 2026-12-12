@@ -171,7 +171,7 @@ export function SmManagerDetailPage() {
   const { projectId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const { can } = useAuth();
-  const canManage = can(PERMISSIONS.PM_HQ_MANAGE);
+  const canManage = can(PERMISSIONS.SOCIAL_MANAGER_MANAGE);
 
   const [detail, setDetail] = useState<SmMandateDetailResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

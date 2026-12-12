@@ -86,7 +86,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         to: '/social/manager',
         label: 'Social Media Manager AIgent',
         icon: 'briefcase',
-        permission: PERMISSIONS.PM_HQ_VIEW,
+        permission: PERMISSIONS.SOCIAL_MANAGER_VIEW,
       },
       {
         type: 'link',

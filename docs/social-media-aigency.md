@@ -288,28 +288,28 @@ permission automatically.
 
 All under `/api/social`; responses use the standard envelope. Mutations return the full batch.
 
-| Method & path                                                                                    | Permission                                                                          |
-| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `GET /settings` · `PUT /settings`                                                                | publisher.view or settings.manage · settings.manage                                 |
-| `GET /batches?filter=active\|archived` · `POST /batches`                                         | publisher.view · publisher.manage                                                   |
-| `GET /batches/:id` · `PATCH /batches/:id` · `DELETE /batches/:id`                                | view · manage · manage                                                              |
-| `POST /batches/:id/scan`                                                                         | manage — Generate antrean konten                                                    |
-| `POST /batches/:id/auto-schedule`                                                                | manage — Jadwalkan semua                                                            |
-| `PUT /batches/:id/order`                                                                         | manage — drag & drop (`{ itemIds }`)                                                |
-| `POST /batches/:id/confirm` · `POST /batches/:id/cancel`                                         | manage                                                                              |
-| `POST /batches/:id/archive` · `POST /batches/:id/unarchive`                                      | manage — Arsipkan (Draft/Selesai) · Buka arsip                                      |
-| `POST /batches/:id/items` · `PATCH`/`DELETE /batches/:id/items/:itemId`                          | manage                                                                              |
-| `POST /batches/:id/items/:itemId/pause` · `/resume`                                              | manage                                                                              |
-| `POST /batches/:id/items/:itemId/publish-now`                                                    | manage — Unggah sekarang (`{ platform }`)                                           |
-| `PUT /batches/:id/accounts/:platform` · `DELETE /batches/:id/accounts/:platform`                 | manage — the idea's account (`{ accountId }`) / release it                          |
-| `GET /accounts` · `GET /accounts/:id`                                                            | publisher/performance/analysis.view, pm_hq.view — accounts with usage & busy reason |
-| `POST /accounts/instagram/lookup` · `POST /accounts/instagram`                                   | publisher.manage or pm_hq.manage — Tes token / add (or new token)                   |
-| `DELETE /accounts/:id`                                                                           | publisher.manage or pm_hq.manage — only when no idea uses it and nothing holds it   |
-| `GET /performance/accounts/:id/instagram/overview?days=7\|14\|30&refresh=true`                   | performance.view — profile, totals, daily                                           |
-| `GET /performance/accounts/:id/instagram/media?after=<cursor>&refresh=true`                      | performance.view — posts with metrics                                               |
-| `GET /analysis/accounts` · `GET /analysis/accounts/:id`                                          | analysis.view — accounts with collected counts                                      |
-| `GET /analysis/accounts/:id/instagram/status` · `POST …/collect`                                 | analysis.view / analysis.collect — Ambil data / Perbarui data                       |
-| `GET /analysis/accounts/:id/instagram/runs` · `…/posts` · `…/comments` · `…/conversations[/:id]` | analysis.view                                                                       |
+| Method & path                                                                                    | Permission                                                                                   |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| `GET /settings` · `PUT /settings`                                                                | publisher.view or settings.manage · settings.manage                                          |
+| `GET /batches?filter=active\|archived` · `POST /batches`                                         | publisher.view · publisher.manage                                                            |
+| `GET /batches/:id` · `PATCH /batches/:id` · `DELETE /batches/:id`                                | view · manage · manage                                                                       |
+| `POST /batches/:id/scan`                                                                         | manage — Generate antrean konten                                                             |
+| `POST /batches/:id/auto-schedule`                                                                | manage — Jadwalkan semua                                                                     |
+| `PUT /batches/:id/order`                                                                         | manage — drag & drop (`{ itemIds }`)                                                         |
+| `POST /batches/:id/confirm` · `POST /batches/:id/cancel`                                         | manage                                                                                       |
+| `POST /batches/:id/archive` · `POST /batches/:id/unarchive`                                      | manage — Arsipkan (Draft/Selesai) · Buka arsip                                               |
+| `POST /batches/:id/items` · `PATCH`/`DELETE /batches/:id/items/:itemId`                          | manage                                                                                       |
+| `POST /batches/:id/items/:itemId/pause` · `/resume`                                              | manage                                                                                       |
+| `POST /batches/:id/items/:itemId/publish-now`                                                    | manage — Unggah sekarang (`{ platform }`)                                                    |
+| `PUT /batches/:id/accounts/:platform` · `DELETE /batches/:id/accounts/:platform`                 | manage — the idea's account (`{ accountId }`) / release it                                   |
+| `GET /accounts` · `GET /accounts/:id`                                                            | publisher/performance/analysis.view, social.manager.view — accounts with usage & busy reason |
+| `POST /accounts/instagram/lookup` · `POST /accounts/instagram`                                   | publisher.manage or social.manager.manage — Tes token / add (or new token)                   |
+| `DELETE /accounts/:id`                                                                           | publisher.manage or social.manager.manage — only when no idea uses it and nothing holds it   |
+| `GET /performance/accounts/:id/instagram/overview?days=7\|14\|30&refresh=true`                   | performance.view — profile, totals, daily                                                    |
+| `GET /performance/accounts/:id/instagram/media?after=<cursor>&refresh=true`                      | performance.view — posts with metrics                                                        |
+| `GET /analysis/accounts` · `GET /analysis/accounts/:id`                                          | analysis.view — accounts with collected counts                                               |
+| `GET /analysis/accounts/:id/instagram/status` · `POST …/collect`                                 | analysis.view / analysis.collect — Ambil data / Perbarui data                                |
+| `GET /analysis/accounts/:id/instagram/runs` · `…/posts` · `…/comments` · `…/conversations[/:id]` | analysis.view                                                                                |
 
 ## Akun Sosial Media (account registry)
 

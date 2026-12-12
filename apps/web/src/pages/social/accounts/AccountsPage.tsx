@@ -95,7 +95,7 @@ function AccountCard({
 /** Akun Sosial Media: every connected account, where it is used, and its token. */
 export function AccountsPage() {
   const { can } = useAuth();
-  const canManage = can(PERMISSIONS.SOCIAL_PUBLISHER_MANAGE) || can(PERMISSIONS.PM_HQ_MANAGE);
+  const canManage = can(PERMISSIONS.SOCIAL_PUBLISHER_MANAGE) || can(PERMISSIONS.SOCIAL_MANAGER_MANAGE);
   const [items, setItems] = useState<SocialAccountItemDto[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);

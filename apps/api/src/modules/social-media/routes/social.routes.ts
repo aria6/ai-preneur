@@ -59,16 +59,16 @@ const canManage = requirePermission(PERMISSIONS.SOCIAL_PUBLISHER_MANAGE);
 const canViewPerformance = requirePermission(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW);
 const canViewAnalysis = requirePermission(PERMISSIONS.SOCIAL_ANALYSIS_VIEW);
 const canCollect = requirePermission(PERMISSIONS.SOCIAL_ANALYSIS_COLLECT);
-// Akun Sosial Media serves Publisher, Performance, Data Collection and PM HQ campaigns.
+// Akun Sosial Media serves Publisher, Performance, Data Collection and Social Media Manager campaigns.
 const canViewAccounts = requireAnyPermission(
   PERMISSIONS.SOCIAL_PUBLISHER_VIEW,
   PERMISSIONS.SOCIAL_PERFORMANCE_VIEW,
   PERMISSIONS.SOCIAL_ANALYSIS_VIEW,
-  PERMISSIONS.PM_HQ_VIEW,
+  PERMISSIONS.SOCIAL_MANAGER_VIEW,
 );
 const canManageAccounts = requireAnyPermission(
   PERMISSIONS.SOCIAL_PUBLISHER_MANAGE,
-  PERMISSIONS.PM_HQ_MANAGE,
+  PERMISSIONS.SOCIAL_MANAGER_MANAGE,
 );
 
 /**
@@ -97,10 +97,10 @@ const canManageAccounts = requireAnyPermission(
  * DELETE /batches/:id/accounts/:platform           publisher.manage
  *
  * Akun Sosial Media (registry used by Publisher, Performance, Data Collection, PM HQ):
- * GET    /accounts · /accounts/:id                 publisher|performance|analysis.view, pm_hq.view
- * POST   /accounts/instagram/lookup                publisher.manage | pm_hq.manage (Tes token)
- * POST   /accounts/instagram                       publisher.manage | pm_hq.manage (tambah / token baru)
- * DELETE /accounts/:id                             publisher.manage | pm_hq.manage (akun tak terpakai)
+ * GET    /accounts · /accounts/:id                 publisher|performance|analysis.view, social.manager.view
+ * POST   /accounts/instagram/lookup                publisher.manage | social.manager.manage (Tes token)
+ * POST   /accounts/instagram                       publisher.manage | social.manager.manage (tambah / token baru)
+ * DELETE /accounts/:id                             publisher.manage | social.manager.manage (akun tak terpakai)
  *
  * Performance AIgent (per account, read live from the platform, nothing stored):
  * GET    /performance/accounts/:id/instagram/overview   performance.view  (?days=7|14|30&refresh)

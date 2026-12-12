@@ -30,8 +30,8 @@ const params = z.object({ projectId: uuidSchema });
 const contentParams = z.object({ projectId: uuidSchema, contentId: uuidSchema });
 const renderParams = z.object({ renderId: uuidSchema, file: z.enum(['video', 'thumbnail']) });
 
-const canView = requirePermission(PERMISSIONS.PM_HQ_VIEW);
-const canManage = requirePermission(PERMISSIONS.PM_HQ_MANAGE);
+const canView = requirePermission(PERMISSIONS.SOCIAL_MANAGER_VIEW);
+const canManage = requirePermission(PERMISSIONS.SOCIAL_MANAGER_MANAGE);
 
 const detail = async (res: express.Response, promise: Promise<SmMandateDetailResponse>) =>
   sendSuccess<SmMandateDetailResponse>(res, await promise);

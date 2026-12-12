@@ -162,6 +162,13 @@
       "when": 1797073535985,
       "tag": "0022_flashy_franklin_richards",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797079043481,
+      "tag": "0023_social_manager_permissions",
+      "breakpoints": true
     }
   ]
 }
