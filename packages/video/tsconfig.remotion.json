@@ -8,5 +8,5 @@
     "jsx": "react-jsx",
     "types": []
   },
-  "include": ["src/remotion", "src/types.ts", "src/assets/icons.generated.ts"]
+  "include": ["src/remotion", "src/types.ts"]
 }

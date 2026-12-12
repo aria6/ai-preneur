@@ -2,7 +2,6 @@ import type { SmPaletteColors, SmSceneVisual } from '@ai-preneur/shared';
 import type { CSSProperties, ReactNode } from 'react';
 import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 
-import { ICONS } from '../assets/icons.generated';
 import type { ReelSegment, ReelWord } from '../types';
 import { hasIllustration, Illustration } from './Illustration';
 import { fitSize, usePalette, usePictures } from './theme';
@@ -34,75 +33,72 @@ function useFloat(speed = 1, amount = 10): number {
   return Math.sin((frame / 30) * speed * Math.PI) * amount;
 }
 
-/** An illustration, a full-color emoji picture, or an outline icon on a round badge. */
+/**
+ * A picture of the library: a built-in illustration or an AI-drawn one (same flat style,
+ * gently floating). Without a picture: the word itself on a round badge — never a wrong
+ * picture.
+ */
 export function Picture({
   name,
   size,
-  tone = 'badge',
+  fallback = '',
 }: {
-  name: string;
+  name: string | null | undefined;
   size: number;
-  tone?: 'badge' | 'plain';
+  /** Shown when there is no picture. */
+  fallback?: string;
 }) {
   const frame = useCurrentFrame();
-  const palette = usePalette();
   const pictures = usePictures();
   const t = (frame % 90) / 90;
-  if (hasIllustration(name)) return <Illustration name={name} size={size} t={t} />;
-  const uri = pictures[name];
-  if (uri)
+  if (name && hasIllustration(name)) return <Illustration name={name} size={size} t={t} />;
+  const uri = name ? pictures[name] : undefined;
+  if (uri) {
+    const bob = Math.sin(t * Math.PI * 2) * size * 0.015;
     return (
       <div style={{ width: size, height: size, position: 'relative' }}>
-        <div
+        <Img
+          src={uri}
           style={{
             position: 'absolute',
-            left: '12%',
-            right: '12%',
-            bottom: '1%',
-            height: '8%',
-            borderRadius: '50%',
-            background: 'rgba(0,0,0,0.18)',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            transform: `translateY(${bob}px)`,
           }}
         />
-        <Img src={uri} style={{ position: 'absolute', inset: '4%', width: '92%', height: '92%' }} />
       </div>
     );
-  const icon = ICONS[name] ?? ICONS.bulb;
-  const shapes = (icon?.s ?? []).map(([tag, attrs], index) => {
-    const Tag = tag as 'path';
-    return <Tag key={index} {...attrs} />;
-  });
-  if (tone === 'plain')
-    return (
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke={palette.text}
-        strokeWidth={1.6}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {shapes}
-      </svg>
-    );
+  }
+  return <WordBadge text={fallback} size={size} />;
+}
+
+/** The screen's key word in a big circle (used when no picture fits). */
+function WordBadge({ text, size }: { text: string; size: number }) {
+  const palette = usePalette();
+  const word = text.trim().split(/\s+/).slice(0, 2).join(' ');
+  const font = Math.min(size * 0.28, (size * 1.5) / Math.max(4, word.length));
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48">
-      <circle cx="24" cy="25.5" r="22" fill="rgba(0,0,0,0.18)" />
-      <circle cx="24" cy="24" r="22" fill="#ffffff" />
-      <circle cx="24" cy="24" r="18" fill={`${palette.accent}33`} />
-      <g
-        transform="translate(12 12)"
-        fill="none"
-        stroke={palette.from}
-        strokeWidth={1.8}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {shapes}
-      </g>
-    </svg>
+    <div
+      style={{
+        width: size,
+        height: size,
+        borderRadius: '50%',
+        background: `radial-gradient(circle at 35% 30%, ${palette.accent}, ${palette.accent}cc)`,
+        boxShadow: `0 ${size * 0.04}px 0 rgba(0,0,0,0.18)`,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+        padding: size * 0.12,
+        color: palette.from,
+        fontSize: font,
+        fontWeight: 800,
+        lineHeight: 1.05,
+      }}
+    >
+      {word}
+    </div>
   );
 }
 
@@ -191,9 +187,15 @@ function Arrow({
 
 // ---- Scenes ------------------------------------------------------------------------------
 
-type SceneProps = { visual: SmSceneVisual; cues: number[]; height: number };
+type SceneProps = {
+  visual: SmSceneVisual;
+  cues: number[];
+  height: number;
+  /** The screen's key word (shown when there is no picture). */
+  word: string;
+};
 
-function IconScene({ visual, cues, height }: SceneProps) {
+function IconScene({ visual, cues, height, word }: SceneProps) {
   const palette = usePalette();
   const float = useFloat(0.6, 14);
   const frame = useCurrentFrame();
@@ -231,7 +233,7 @@ function IconScene({ visual, cues, height }: SceneProps) {
         })}
       </svg>
       <Pop at={cues[0] ?? 0} style={{ transform: `translateY(${float}px)` }}>
-        <Picture name={visual.icon ?? 'gambar-ide'} size={size} />
+        <Picture name={visual.icon} size={size} fallback={word} />
       </Pop>
     </AbsoluteFill>
   );
@@ -262,7 +264,7 @@ function CompareScene({ visual, cues, height }: SceneProps) {
               padding: 30,
             }}
           >
-            <Picture name={item.icon ?? 'gambar-ide'} size={260} />
+            <Picture name={item.icon} size={260} fallback={item.label} />
             <Label size={fitSize(item.label, 54, 38)}>{item.label}</Label>
           </div>
         </Pop>
@@ -326,7 +328,7 @@ function StepsScene({ visual, cues, height }: SceneProps) {
                   {index + 1}
                 </text>
               </svg>
-              <Picture name={item.icon ?? 'gambar-ide'} size={Math.min(150, row - 30)} />
+              {item.icon && <Picture name={item.icon} size={Math.min(150, row - 30)} />}
               <div style={{ flex: 1 }}>
                 <Label size={fitSize(item.label, 52, 38)}>
                   <span style={{ display: 'block', textAlign: 'left' }}>{item.label}</span>
@@ -374,9 +376,11 @@ function NumberScene({ visual, cues, height }: SceneProps) {
   const done = usePop(start + COUNT_SEC * fps);
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 30 }}>
-      <Pop at={cues[0] ?? 0}>
-        <Picture name={visual.icon ?? 'chart-bar'} size={Math.min(300, height * 0.34)} />
-      </Pop>
+      {visual.icon && (
+        <Pop at={cues[0] ?? 0}>
+          <Picture name={visual.icon} size={Math.min(300, height * 0.34)} />
+        </Pop>
+      )}
       <div
         style={{
           position: 'relative',
@@ -542,7 +546,7 @@ function ListScene({ visual, cues, height }: SceneProps) {
               borderLeft: `12px solid ${palette.accent}`,
             }}
           >
-            <Picture name={item.icon ?? 'check'} size={Math.min(130, row - 36)} />
+            {item.icon && <Picture name={item.icon} size={Math.min(130, row - 36)} />}
             <div
               style={{
                 flex: 1,
@@ -567,14 +571,14 @@ function CauseScene({ visual, cues, height }: SceneProps) {
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 10 }}>
       <Pop at={cues[1] ?? 0} style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
-        <Picture name={cause?.icon ?? 'gambar-ide'} size={size} />
+        <Picture name={cause?.icon} size={size} fallback={cause?.label} />
         <div style={{ width: 420 }}>
           <Label size={fitSize(cause?.label ?? '', 52, 38)}>{cause?.label}</Label>
         </div>
       </Pop>
       <Arrow at={(cues[2] ?? 0) - 8} length={130} />
       <Pop at={cues[2] ?? 0} style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
-        <Picture name={effect?.icon ?? 'gambar-target'} size={size} />
+        <Picture name={effect?.icon} size={size} fallback={effect?.label} />
         <div style={{ width: 420 }}>
           <Label size={fitSize(effect?.label ?? '', 52, 38)}>{effect?.label}</Label>
         </div>
@@ -621,9 +625,11 @@ function QuoteScene({ visual, cues, text }: SceneProps & { text: string }) {
           {text}
         </div>
       </div>
-      <Pop at={(cues[0] ?? 0) + 12} style={{ marginTop: 50 }}>
-        <Picture name={visual.icon ?? 'sparkles'} size={170} />
-      </Pop>
+      {visual.icon && (
+        <Pop at={(cues[0] ?? 0) + 12} style={{ marginTop: 50 }}>
+          <Picture name={visual.icon} size={170} />
+        </Pop>
+      )}
     </AbsoluteFill>
   );
 }
@@ -671,7 +677,8 @@ export function Scene2D({ segment, visual }: { segment: ReelSegment; visual: SmS
   const isCta = segment.kind === 'cta';
   const quote = visual.scene === 'kutipan';
   const height = AREA.bottom - AREA.top - (isCta ? 190 : 0);
-  const titleText = quote ? segment.heading : segment.text;
+  // "5. Waktu dan tenaga" under a "Poin 5" chip: the number once is enough.
+  const titleText = (quote ? segment.heading : segment.text).replace(/^\s*\d+\s*[.)]\s*/, '');
   const chip =
     segment.kind === 'point'
       ? quote
@@ -680,7 +687,12 @@ export function Scene2D({ segment, visual }: { segment: ReelSegment; visual: SmS
       : segment.kind === 'hook'
         ? segment.heading
         : '';
-  const props = { visual, cues: segment.cues, height };
+  const props = {
+    visual,
+    cues: segment.cues,
+    height,
+    word: segment.heading || segment.text,
+  };
   return (
     <AbsoluteFill>
       <div

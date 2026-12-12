@@ -3,5 +3,3 @@ dist
 coverage
 pnpm-lock.yaml
 packages/database/src/migrations
-packages/video/src/assets/icons.generated.ts
-packages/video/src/assets/emoji-index.generated.ts

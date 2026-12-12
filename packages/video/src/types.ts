@@ -45,8 +45,8 @@ export interface ReelProps {
 /** The cover image (1080×1920, safe for Instagram's 4:5 grid crop). */
 export interface CoverProps {
   title: string;
-  /** Catalog name of the main picture. */
-  picture: string;
+  /** Library key of the main picture, or null (title only). */
+  picture: string | null;
   palette: SmPaletteColors;
   label: string;
   pictures: Record<string, string>;

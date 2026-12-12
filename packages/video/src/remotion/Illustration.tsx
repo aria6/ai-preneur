@@ -291,6 +291,138 @@ const DRAWINGS: Record<string, Draw> = {
       <rect x="88" y="18" width="24" height="16" rx="4" fill="#0369a1" />
     </g>
   ),
+  'gambar-simpan': (t) => (
+    <g transform={`translate(0 ${wave(t, 3)})`}>
+      <ellipse cx="100" cy="186" rx="46" ry="7" fill="rgba(0,0,0,0.18)" />
+      <path
+        d="M52 22 H148 Q156 22 156 30 V176 L100 138 L44 176 V30 Q44 22 52 22 Z"
+        fill="#ef4444"
+      />
+      <path d="M52 22 H148 Q156 22 156 30 V44 H44 V30 Q44 22 52 22 Z" fill="#dc2626" />
+      <path
+        d="M100 62 L109 82 L130 84 L114 98 L119 119 L100 108 L81 119 L86 98 L70 84 L91 82 Z"
+        fill="#fde68a"
+      />
+    </g>
+  ),
+  'gambar-komentar': (t) => (
+    <g>
+      <path
+        d="M30 40 Q30 24 46 24 H154 Q170 24 170 40 V118 Q170 134 154 134 H84 L50 166 L56 134 H46 Q30 134 30 118 Z"
+        fill="#38bdf8"
+      />
+      {[0, 1, 2].map((i) => (
+        <circle
+          key={i}
+          cx={70 + i * 30}
+          cy={79 - Math.max(0, Math.sin((t * 3 - i * 0.3) * Math.PI)) * 8}
+          r="11"
+          fill="#f8fafc"
+        />
+      ))}
+    </g>
+  ),
+  'gambar-hati': (t) => {
+    const beat = 1 + Math.max(0, Math.sin(t * Math.PI * 4)) * 0.06;
+    return (
+      <g transform={`translate(100 104) scale(${beat}) translate(-100 -104)`}>
+        <path
+          d="M100 172 C40 130 22 98 22 70 C22 44 42 26 66 26 C82 26 94 34 100 46 C106 34 118 26 134 26 C158 26 178 44 178 70 C178 98 160 130 100 172 Z"
+          fill="#f43f5e"
+        />
+        <path
+          d="M58 52 Q44 60 46 78"
+          stroke="#fecdd3"
+          strokeWidth="9"
+          fill="none"
+          strokeLinecap="round"
+        />
+      </g>
+    );
+  },
+  'gambar-bagikan': (t) => (
+    <g transform={`translate(${wave(t, 4)} ${-wave(t, 4)})`}>
+      <path d="M20 96 L178 26 L136 174 L100 120 Z" fill="#0ea5e9" />
+      <path d="M100 120 L178 26 L84 140 Z" fill="#0369a1" />
+      <path d="M100 120 L136 174 L178 26 Z" fill="#38bdf8" />
+      <path d="M18 150 H52 M30 170 H58" stroke="#bae6fd" strokeWidth="8" strokeLinecap="round" />
+    </g>
+  ),
+  'gambar-centang': (t) => (
+    <g>
+      <circle cx="100" cy="100" r="76" fill="#22c55e" />
+      <circle cx="100" cy="100" r="76" fill="none" stroke="#bbf7d0" strokeWidth="8" opacity="0.6" />
+      <path
+        d="M62 102 L88 128 L140 74"
+        stroke="#f8fafc"
+        strokeWidth="18"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeDasharray="130"
+        strokeDashoffset={130 * (1 - Math.min(1, t * 3))}
+      />
+    </g>
+  ),
+  'gambar-peringatan': (t) => (
+    <g transform={`rotate(${wave(t, 3)} 100 170)`}>
+      <path
+        d="M100 22 Q108 22 112 30 L180 156 Q186 170 170 172 H30 Q14 170 20 156 L88 30 Q92 22 100 22 Z"
+        fill="#facc15"
+      />
+      <path
+        d="M100 32 L172 162 H28 Z"
+        fill="none"
+        stroke="#eab308"
+        strokeWidth="6"
+        strokeLinejoin="round"
+      />
+      <rect x="91" y="68" width="18" height="58" rx="9" fill={INK} />
+      <circle cx="100" cy="146" r="10" fill={INK} />
+    </g>
+  ),
+  'gambar-kalkulator': () => (
+    <g>
+      <rect x="46" y="18" width="108" height="166" rx="16" fill="#475569" />
+      <rect x="60" y="34" width="80" height="34" rx="6" fill="#bbf7d0" />
+      <rect x="104" y="46" width="28" height="10" rx="3" fill="#15803d" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <rect
+          key={i}
+          x={60 + (i % 3) * 28}
+          y={80 + Math.floor(i / 3) * 24}
+          width="22"
+          height="18"
+          rx="4"
+          fill={i === 11 ? '#f97316' : '#e2e8f0'}
+        />
+      ))}
+    </g>
+  ),
+  'gambar-buku': (t) => (
+    <g>
+      <ellipse cx="100" cy="178" rx="70" ry="8" fill="rgba(0,0,0,0.18)" />
+      <path d="M100 54 Q66 36 28 42 V160 Q66 154 100 172 Z" fill="#f8fafc" />
+      <path d="M100 54 Q134 36 172 42 V160 Q134 154 100 172 Z" fill="#e2e8f0" />
+      <path d="M28 42 V160 Q66 154 100 172 V180 Q66 162 20 168 V48 Z" fill="#8b5cf6" />
+      <path d="M172 42 V160 Q134 154 100 172 V180 Q134 162 180 168 V48 Z" fill="#7c3aed" />
+      {[0, 1, 2].map((i) => (
+        <path
+          key={i}
+          d={`M42 ${70 + i * 20} Q66 ${66 + i * 20} 88 ${74 + i * 20}`}
+          stroke="#cbd5e1"
+          strokeWidth="5"
+          fill="none"
+        />
+      ))}
+      <path
+        d={`M114 ${74 + wave(t, 2)} Q136 ${66 + wave(t, 2)} 158 ${70 + wave(t, 2)}`}
+        stroke="#a78bfa"
+        strokeWidth="5"
+        fill="none"
+      />
+    </g>
+  ),
 };
 
 export function hasIllustration(key: string): boolean {

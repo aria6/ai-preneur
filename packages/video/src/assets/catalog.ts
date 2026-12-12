@@ -1,32 +1,24 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import type { SmSceneVisual, SmVideoRecipe, SmVideoSegment } from '@ai-preneur/shared';
 
-import type { SmSceneVisual, SmVideoSegment } from '@ai-preneur/shared';
-
-import { EMOJI_INDEX } from './emoji-index.generated.js';
-import { ICONS } from './icons.generated.js';
 import { ILLUSTRATIONS } from './illustration-list.js';
 
 /**
- * The picture library of the `animasi-2d` style, searched by words (Indonesian or
- * English), so any niche finds a picture without a catalog in the AI prompt:
- * - `gambar-*`: our own flat illustrations (src/remotion/Illustration.tsx);
- * - `emoji:<name>`: Fluent Emoji Flat (Microsoft, MIT) — ±1,600 objects, animals,
- *   food, tools, people… (keywords from Unicode CLDR, en + id);
- * - other names: Tabler outline icons (MIT), for abstract symbols.
+ * The picture library of the `animasi-2d` style — one flat illustration style:
+ * - `gambar-*`: built-in illustrations (src/remotion/Illustration.tsx);
+ * - library pictures drawn by the AI Illustrator (database), passed in with the job.
+ * A picture is used only when its name matches what the script asks for (no guessing
+ * from the narration): a wrong picture is worse than none.
  */
 
-type Kind = 'illustration' | 'emoji' | 'icon';
-interface Entry {
+/** An AI-drawn picture (sanitized SVG, viewBox 0 0 200 200). */
+export interface LibraryPicture {
   key: string;
-  kind: Kind;
-  /** Normalized phrases the picture is called (rank first). */
+  /** Names it answers to (Indonesian + English). */
   names: string[];
-  /** Normalized related keyword phrases. */
-  words: string[];
+  svg: string;
 }
 
-const normalize = (text: string) =>
+export const normalizeName = (text: string): string =>
   text
     .toLowerCase()
     .normalize('NFKD')
@@ -34,89 +26,60 @@ const normalize = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-const ENTRIES: Entry[] = [
-  ...Object.entries(ILLUSTRATIONS).map(([key, words]) => ({
-    key,
-    kind: 'illustration' as const,
-    names: words.map(normalize),
-    words: [],
-  })),
-  ...Object.entries(EMOJI_INDEX).map(([name, [names, words]]) => ({
-    key: `emoji:${name}`,
-    kind: 'emoji' as const,
-    names: names.map(normalize),
-    words: words.map(normalize),
-  })),
-  ...Object.entries(ICONS).map(([key, icon]) => ({
-    key,
-    kind: 'icon' as const,
-    names: [normalize(key)],
-    words: icon.k.map(normalize),
-  })),
-];
-const BY_KEY = new Map(ENTRIES.map((entry) => [entry.key, entry]));
-const FALLBACK = 'gambar-ide';
-/** Concrete objects read better as full-color pictures than as outline icons. */
-const KIND_BONUS: Record<Kind, number> = { illustration: 1.5, emoji: 1, icon: 0 };
+export class PictureLibrary {
+  private readonly byName = new Map<string, string>();
+  private readonly svgs = new Map<string, string>();
 
-export function isAsset(key: string | undefined): key is string {
-  return !!key && BY_KEY.has(key);
-}
-
-/**
- * Best picture for some words. A keyword equal to the whole query wins; otherwise
- * keywords found inside the text score by length (short ones only as whole query).
- */
-export function findAsset(text: string, avoid: ReadonlySet<string> = new Set()): string | null {
-  const query = normalize(text);
-  if (!query) return null;
-  const padded = ` ${query} `;
-  let best: { key: string; score: number } | null = null;
-  for (const entry of ENTRIES) {
-    let score = 0;
-    const consider = (word: string, exact: number, weight: number) => {
-      if (!word) return;
-      if (word === query) score = Math.max(score, exact);
-      else if (word.length >= 4 && padded.includes(` ${word} `))
-        score = Math.max(score, (word.length + word.split(' ').length * 3) * weight);
-    };
-    for (const name of entry.names) consider(name, 200, 1.3);
-    for (const word of entry.words) consider(word, 100, 1);
-    if (score === 0) continue;
-    score += KIND_BONUS[entry.kind];
-    // Already on screen: only a tie-breaker, never worth a worse kind of picture.
-    if (avoid.has(entry.key)) score -= 0.4;
-    if (!best || score > best.score) best = { key: entry.key, score };
+  constructor(library: LibraryPicture[] = []) {
+    for (const picture of library) {
+      this.svgs.set(picture.key, picture.svg);
+      for (const name of picture.names) this.byName.set(normalizeName(name), picture.key);
+      this.byName.set(normalizeName(picture.key), picture.key);
+    }
+    // A built-in keeps a name both claim.
+    for (const [key, names] of Object.entries(ILLUSTRATIONS)) {
+      this.byName.set(key, key);
+      for (const name of names) this.byName.set(normalizeName(name), key);
+    }
   }
-  return best?.key ?? null;
-}
 
-/** An exact catalog name, or the best match of a description. */
-export function resolveAsset(
-  value: string | undefined,
-  avoid?: ReadonlySet<string>,
-): string | null {
-  const trimmed = value?.trim();
-  if (!trimmed) return null;
-  // Exact names of our pictures (the outline icons are found by words, so "fish" gets the
-  // full-color fish rather than the outline one).
-  if ((trimmed.startsWith('emoji:') || trimmed.startsWith('gambar-')) && isAsset(trimmed))
-    return trimmed;
-  return findAsset(trimmed, avoid);
-}
+  /** The picture for a name, or null: exact name (also without a leading "gambar"). */
+  find(value: string | undefined): string | null {
+    if (!value?.trim()) return null;
+    if (this.byName.has(value.trim())) return this.byName.get(value.trim()) ?? null;
+    const name = normalizeName(value);
+    return this.byName.get(name) ?? this.byName.get(name.replace(/^gambar /, '')) ?? null;
+  }
 
-export function pickAsset(text: string, avoid: ReadonlySet<string> = new Set()): string {
-  return findAsset(text, avoid) ?? FALLBACK;
+  /** One name per picture (for the Creator prompt). */
+  names(): string[] {
+    const best = new Map<string, string>();
+    for (const [name, key] of this.byName) {
+      if (name.startsWith('gambar')) continue;
+      const current = best.get(key);
+      if (!current || name.length < current.length) best.set(key, name);
+    }
+    return [...best.values()].toSorted();
+  }
+
+  /** SVG data URIs of the library pictures among `keys` (built-ins are drawn in React). */
+  dataUris(keys: Iterable<string>): Record<string, string> {
+    const result: Record<string, string> = {};
+    for (const key of keys) {
+      const svg = this.svgs.get(key);
+      if (svg) result[key] = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+    }
+    return result;
+  }
 }
 
 /** The closing screen shows what it asks for (save, share, comment, follow). */
-function ctaAsset(text: string): string {
-  const value = ` ${normalize(text)}`;
-  if (/ (simpan|save)/.test(value)) return 'bookmark';
-  if (/ (bagikan|share|kirim ke)/.test(value)) return 'share';
-  if (/ (komentar|comment|tulis)/.test(value)) return 'message';
-  if (/ (kunjungi|link|visit)/.test(value)) return 'world';
-  return 'heart';
+function ctaPicture(text: string): string {
+  const value = ` ${normalizeName(text)}`;
+  if (/ (simpan|save)/.test(value)) return 'gambar-simpan';
+  if (/ (bagikan|share|kirim ke)/.test(value)) return 'gambar-bagikan';
+  if (/ (komentar|comment|tulis)/.test(value)) return 'gambar-komentar';
+  return 'gambar-hati';
 }
 
 const MAX_ITEMS: Record<SmSceneVisual['scene'], number> = {
@@ -138,55 +101,49 @@ const MIN_ITEMS: Partial<Record<SmSceneVisual['scene'], number>> = {
 };
 
 /**
- * A complete, renderable visual for one screen: pictures resolved to catalog names,
- * scenes that lack their data (items, number) fall back to a big picture.
+ * A renderable visual for one screen: pictures resolved to library keys (missing ones
+ * left out — the scene shows a word or a number instead), scenes lacking their data
+ * (items, number) fall back to a single picture.
  */
 export function resolveVisual(
   segment: SmVideoSegment,
-  used: Set<string>,
+  library: PictureLibrary,
   cta = false,
 ): SmSceneVisual {
   const source = segment.visual;
-  const text = `${segment.heading} ${segment.text} ${segment.narration}`;
-  const icon = resolveAsset(source?.icon, used) ?? (cta ? ctaAsset(text) : pickAsset(text, used));
-  used.add(icon);
+  const icon =
+    library.find(source?.icon) ??
+    (cta ? ctaPicture(`${segment.heading} ${segment.text} ${segment.narration}`) : null);
   let scene = source?.scene ?? 'ikon';
   const items = (source?.items ?? []).slice(0, MAX_ITEMS[scene]).map((item) => {
-    const picture = resolveAsset(item.icon, used) ?? pickAsset(item.label, used);
-    used.add(picture);
-    return { ...item, icon: picture };
+    const picture = library.find(item.icon) ?? library.find(item.label);
+    return {
+      label: item.label,
+      ...(item.value === undefined ? {} : { value: item.value }),
+      ...(picture ? { icon: picture } : {}),
+    };
   });
   if (items.length < (MIN_ITEMS[scene] ?? 0)) scene = 'ikon';
   if (scene === 'grafik' && items.some((item) => item.value === undefined)) scene = 'daftar-ikon';
   if (scene === 'angka' && !source?.number?.trim()) scene = 'ikon';
   return {
     scene,
-    icon,
+    ...(icon ? { icon } : {}),
     ...(source?.number ? { number: source.number } : {}),
     items: scene === 'ikon' || scene === 'angka' || scene === 'kutipan' ? [] : items,
   };
 }
 
-// ---- Emoji SVGs ----------------------------------------------------------------------
-
-let emojiBodies: Record<string, { body: string }> | null = null;
-
-/** Self-contained SVG (as a data URI) of every `emoji:*` key, for the Remotion props. */
-export function emojiPictures(keys: Iterable<string>): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const key of keys) {
-    if (!key.startsWith('emoji:') || result[key]) continue;
-    if (!emojiBodies) {
-      const require = createRequire(import.meta.url);
-      const file = require.resolve('@iconify-json/fluent-emoji-flat/icons.json');
-      emojiBodies = (
-        JSON.parse(readFileSync(file, 'utf8')) as { icons: Record<string, { body: string }> }
-      ).icons;
-    }
-    const body = emojiBodies[key.slice(6)]?.body;
-    if (!body) continue;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">${body}</svg>`;
-    result[key] = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+/** Pictures an `animasi-2d` recipe asks for that the library lacks (for the Illustrator). */
+export function missingPictures(recipe: SmVideoRecipe, library: PictureLibrary): string[] {
+  if (recipe.visualStyle !== 'animasi-2d') return [];
+  const missing = new Map<string, string>();
+  for (const segment of [recipe.hook, ...recipe.points, recipe.cta]) {
+    const visual = segment.visual;
+    if (!visual) continue;
+    for (const name of [visual.icon, ...visual.items.map((item) => item.icon)])
+      if (name?.trim() && !library.find(name))
+        missing.set(normalizeName(name), name.trim().toLowerCase());
   }
-  return result;
+  return [...missing.values()];
 }

@@ -15,7 +15,7 @@ import {
 } from '@ai-preneur/shared';
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-import { emojiPictures, pickAsset, resolveAsset, resolveVisual } from './assets/catalog.js';
+import { PictureLibrary, resolveVisual, type LibraryPicture } from './assets/catalog.js';
 import { writeSoundBed, type SoundCue } from './audio.js';
 import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
 import type { CoverProps, ReelProps, ReelSegment, ReelWord } from './types.js';
@@ -38,6 +38,8 @@ export interface RenderJob {
   music?: boolean;
   /** `cover`: only the cover image again (the video is kept). Default: video + cover. */
   mode?: 'full' | 'cover';
+  /** Pictures drawn by the AI Illustrator (besides the built-in ones). */
+  library?: LibraryPicture[];
 }
 
 export interface RenderResult {
@@ -115,19 +117,16 @@ function coverProps(
   job: RenderJob,
   recipe: SmVideoRecipe,
   palette: SmPalette,
-  hookPicture: string | null | undefined,
+  library: PictureLibrary,
 ): CoverProps {
   const title = recipe.coverTitle?.trim() || recipe.hook.text;
-  const picture =
-    hookPicture ??
-    resolveAsset(recipe.hook.visual?.icon) ??
-    pickAsset(`${title} ${recipe.hook.text} ${recipe.hook.narration}`);
+  const picture = resolveVisual(recipe.hook, library).icon ?? null;
   return {
     title,
     picture,
     palette: SM_PALETTE_COLORS[palette],
     label: job.label,
-    pictures: emojiPictures([picture]),
+    pictures: picture ? library.dataUris([picture]) : {},
   };
 }
 
@@ -163,14 +162,11 @@ export async function renderReel(
   onProgress: (fraction: number) => void = () => {},
 ): Promise<RenderResult> {
   await mkdir(job.workDir, { recursive: true });
+  const library = new PictureLibrary(job.library ?? []);
   if (job.mode === 'cover') {
-    const recipe = job.recipe;
-    const used = new Set<string>();
-    const hookPicture =
-      recipe.visualStyle === 'animasi-2d' ? resolveVisual(recipe.hook, used).icon : null;
     const thumbnailFile = await renderCover(
       job,
-      coverProps(job, recipe, paletteOf(job), hookPicture),
+      coverProps(job, job.recipe, paletteOf(job), library),
     );
     onProgress(1);
     return { videoFile: '', thumbnailFile, durationSec: 0 };
@@ -203,7 +199,6 @@ export async function renderReel(
     onProgress(((index + 1) / sources.length) * 0.15);
   }
 
-  const used = new Set<string>();
   let startFrame = 0;
   const speech: [number, number][] = [];
   const soundCues: SoundCue[] = [];
@@ -217,7 +212,7 @@ export async function renderReel(
       from: Math.round(word.start * SM_VIDEO.fps),
       to: Math.max(Math.round(word.start * SM_VIDEO.fps) + 1, Math.round(word.end * SM_VIDEO.fps)),
     }));
-    const visual = animated ? resolveVisual(segment, used, kind === 'cta') : null;
+    const visual = animated ? resolveVisual(segment, library, kind === 'cta') : null;
     const cues = visual ? cueFrames(visual, words, durationInFrames) : [];
     const startSec = startFrame / SM_VIDEO.fps;
     speech.push([startSec, startSec + clip.seconds]);
@@ -270,7 +265,7 @@ export async function renderReel(
       label: job.label,
       segments,
       soundSrc: soundFile ? `${url}/${soundFile}` : null,
-      pictures: emojiPictures(pictureKeys),
+      pictures: library.dataUris(pictureKeys),
     };
 
     const browserExecutable = job.browserExecutable;
@@ -295,10 +290,7 @@ export async function renderReel(
       onProgress: ({ progress }) => onProgress(0.15 + progress * 0.8),
     });
 
-    const thumbnailFile = await renderCover(
-      job,
-      coverProps(job, recipe, palette, timeline[0]?.visual?.icon ?? null),
-    );
+    const thumbnailFile = await renderCover(job, coverProps(job, recipe, palette, library));
     await stat(videoFile);
     onProgress(1);
     return {

@@ -65,22 +65,24 @@ export function Cover({ title, picture, palette, label, pictures }: CoverProps) 
               </div>
             </div>
           )}
+          {picture && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 420,
+                left: 0,
+                right: 0,
+                display: 'flex',
+                justifyContent: 'center',
+              }}
+            >
+              <Picture name={picture} size={560} />
+            </div>
+          )}
           <div
             style={{
               position: 'absolute',
-              top: 420,
-              left: 0,
-              right: 0,
-              display: 'flex',
-              justifyContent: 'center',
-            }}
-          >
-            <Picture name={picture} size={560} />
-          </div>
-          <div
-            style={{
-              position: 'absolute',
-              top: 1030,
+              top: picture ? 1030 : 420,
               bottom: 320,
               left: 70,
               right: 70,
@@ -88,7 +90,7 @@ export function Cover({ title, picture, palette, label, pictures }: CoverProps) 
               alignItems: 'center',
               justifyContent: 'center',
               textAlign: 'center',
-              fontSize: fitSize(title, 118, 72),
+              fontSize: fitSize(title, picture ? 118 : 150, 72),
               fontWeight: 800,
               lineHeight: 1.1,
               color: palette.text,
