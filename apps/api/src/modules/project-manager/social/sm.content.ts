@@ -34,13 +34,19 @@ export function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
 
 /** What a render snapshots of the campaign (stored in `pm_sm_renders.voice`). */
 /** `palette`: a built-in palette key or `tema:<id>` (an AI theme, loaded at render time). */
-export type SmRenderLook = SmVoiceSettings & { palette?: string; music?: boolean };
+export type SmRenderLook = SmVoiceSettings & {
+  palette?: string;
+  music?: boolean;
+  /** Background motif chosen for the campaign (else the theme's). */
+  backdrop?: string;
+};
 
 export function campaignRenderLook(campaign: PmSmCampaignRow): SmRenderLook {
   return {
     ...campaignVoice(campaign),
     palette: normalizeThemeRef(campaign.videoPalette),
     music: campaign.videoMusic,
+    ...(campaign.videoBackdrop ? { backdrop: campaign.videoBackdrop } : {}),
   };
 }
 

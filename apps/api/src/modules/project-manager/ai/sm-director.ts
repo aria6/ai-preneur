@@ -38,7 +38,8 @@ export interface SmDirectorInput {
 export type SmDirectedDraft = Pick<SmDirectedScene, 'code' | 'sounds' | 'hold'>;
 
 const RULES = `ATURAN ADEGAN (wajib):
-- Kanvas 1080×1920, 30 fps. Latar (gradasi warna campaign) dan label akun sudah digambar video — JANGAN melukis latar penuh.
+- Kanvas 1080×1920, 30 fps. Latar video (gradasi tema + motif bergerak) dan label akun sudah digambar — JANGAN melukis latar penuh, KECUALI adegan memang butuh suasana tempat (di bawah air, di langit, di kebun, malam hari): taruh <Suasana jenis="bawah-air|langit|kebun|malam" /> paling awal di adegan itu.
+- Tema bisa terang (isLight(usePalette()) = true: latar pastel, teks gelap) atau gelap (teks putih): teks di atas latar SELALU pakai usePalette().text supaya terbaca.
 - Zona: y < 210 = label & progress (kosongkan); y 240–540 = area judul (pakai <Heading> atau judulmu sendiri); y 560–1400 = panggung adegan; y ≥ 1440 = caption narasi (JANGAN taruh apa pun penting di sini).
 - Adegan MENJELASKAN dengan PROSES yang terjadi, persis seperti rencana adegan: sesuatu muncul, tumbuh, mengalir, berubah warna/keadaan, berkumpul, hilang, berputar. Bukan sekadar menampilkan ikon.
 - Setiap perubahan terikat ke kata narasi: \`const at = useWords();\` lalu \`at('kata', cadangan)\`. Cadangan = frame perkiraan bila kata tidak terdengar (sebar dalam \`duration\` dari useTime()). Pakai awalan kata yang benar-benar ada di narasi layar itu.

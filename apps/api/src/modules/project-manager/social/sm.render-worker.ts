@@ -14,7 +14,7 @@ import {
   type DatabaseExecutor,
   type PmSmRenderRow,
 } from '@ai-preneur/database';
-import { SM_PALETTES, type SmVideoRecipe } from '@ai-preneur/shared';
+import { SM_BACKDROPS, SM_PALETTES, type SmVideoRecipe } from '@ai-preneur/shared';
 import { RENDER_CLI_PATH, type RenderJob, type RenderResult } from '@ai-preneur/video';
 
 import type { VideoConfig } from '../../../config/env.js';
@@ -32,11 +32,13 @@ const RENDER_TIMEOUT_MS = 25 * 60_000;
 async function renderLook(
   db: Database,
   stored: string | undefined,
-): Promise<Pick<RenderJob, 'palette' | 'theme'>> {
+  backdropChoice?: string,
+): Promise<Pick<RenderJob, 'palette' | 'theme' | 'backdrop'>> {
+  const backdrop = SM_BACKDROPS.find((name) => name === backdropChoice);
   const theme = await renderTheme(db, stored);
-  if (theme) return { theme };
+  if (theme) return { theme, ...(backdrop ? { backdrop } : {}) };
   const palette = SM_PALETTES.find((name) => name === stored);
-  return palette ? { palette } : {};
+  return { ...(palette ? { palette } : {}), ...(backdrop ? { backdrop } : {}) };
 }
 
 const NICE = '19';
@@ -208,7 +210,7 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: config.concurrency,
-        ...(await renderLook(db, voice.palette)),
+        ...(await renderLook(db, voice.palette, voice.backdrop)),
         music: voice.music ?? true,
         library: await loadLibrary(db),
       };
@@ -274,7 +276,7 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: 1,
-        ...(await renderLook(db, voice.palette)),
+        ...(await renderLook(db, voice.palette, voice.backdrop)),
         music: voice.music ?? true,
         library: await loadLibrary(db),
         mode: 'cover',

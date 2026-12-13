@@ -372,6 +372,8 @@ export const pmSmCampaigns = pgTable(
     videoThemeReason: varchar({ length: 300 }),
     /** Backsound + sound effects on the videos. */
     videoMusic: boolean().notNull().default(true),
+    /** Background motif (SmBackdrop); null = the one the theme suggests. */
+    videoBackdrop: varchar({ length: 20 }),
     /** Last campaign week whose evaluation was written (0 = none yet). */
     evaluatedWeek: integer().notNull().default(0),
     createdById: uuid(),

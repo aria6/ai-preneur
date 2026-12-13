@@ -11,6 +11,7 @@ import {
   pmSuccessCriterionSchema,
 } from './project-manager.js';
 import {
+  SM_BACKDROPS,
   SM_TEMPLATES,
   SM_VISUAL_STYLES,
   smThemeSchema,
@@ -240,6 +241,8 @@ export const smCampaignSchema = z.object({
   themeSuggestion: z.object({ theme: z.string(), reason: z.string() }).nullable(),
   /** Backsound + sound effects on. */
   music: z.boolean(),
+  /** Background motif the owner chose; null = the theme's suggestion. */
+  backdrop: z.enum(SM_BACKDROPS).nullable(),
   createdAt: isoDate,
   completedAt: isoDate.nullable(),
 });

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender } from 'remotion';
 
 import type { CoverProps } from '../types';
+import { Backdrop } from './Backdrop';
 import { Picture } from './Picture';
 import { FONT, fitSize, PaletteContext, PicturesContext } from './theme';
 
@@ -9,7 +10,14 @@ import { FONT, fitSize, PaletteContext, PicturesContext } from './theme';
  * The Reels cover: big title + main picture on the campaign palette. Everything sits in
  * y 300–1600 so Instagram's 4:5 profile grid (center 1080×1350) never cuts it.
  */
-export function Cover({ title, picture, palette, label, pictures }: CoverProps) {
+export function Cover({
+  title,
+  picture,
+  palette,
+  backdrop = 'polos',
+  label,
+  pictures,
+}: CoverProps) {
   const [handle] = useState(() => delayRender('Memuat font'));
   useEffect(() => {
     void document.fonts.ready.then(() => continueRender(handle));
@@ -19,12 +27,8 @@ export function Cover({ title, picture, palette, label, pictures }: CoverProps) 
   return (
     <PaletteContext.Provider value={palette}>
       <PicturesContext.Provider value={pictures}>
-        <AbsoluteFill
-          style={{
-            fontFamily: FONT,
-            background: `radial-gradient(circle at 50% 36%, ${palette.accent}40, transparent 42%), linear-gradient(160deg, ${palette.from}, ${palette.to})`,
-          }}
-        >
+        <AbsoluteFill style={{ fontFamily: FONT }}>
+          <Backdrop kind={backdrop} starts={[0]} />
           <svg width="1080" height="1920" style={{ position: 'absolute' }}>
             <circle cx="140" cy="420" r="26" fill={palette.accent} opacity="0.8" />
             <circle cx="950" cy="560" r="18" fill={palette.accent2} opacity="0.8" />

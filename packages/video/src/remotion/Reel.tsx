@@ -13,10 +13,12 @@ import {
 
 import type { ReelProps, ReelSegment } from '../types';
 import { Captions, Scene2D } from './Animated';
+import { Backdrop } from './Backdrop';
 import { DirectedScene } from './Directed';
 import {
   FONT,
   fitSize,
+  isLight,
   PaletteContext,
   PictureNamesContext,
   PicturesContext,
@@ -34,21 +36,6 @@ function useEnter(delay = 0) {
   };
 }
 
-function Background() {
-  const PALETTE = usePalette();
-  const frame = useCurrentFrame();
-  const angle = 140 + Math.sin(frame / 90) * 20;
-  const x = 50 + Math.sin(frame / 70) * 18;
-  const y = 30 + Math.cos(frame / 85) * 12;
-  return (
-    <AbsoluteFill
-      style={{
-        background: `radial-gradient(circle at ${x}% ${y}%, ${PALETTE.accent}2e, transparent 45%), linear-gradient(${angle}deg, ${PALETTE.from}, ${PALETTE.to})`,
-      }}
-    />
-  );
-}
-
 function Progress() {
   const PALETTE = usePalette();
   const frame = useCurrentFrame();
@@ -62,7 +49,7 @@ function Progress() {
         right: 80,
         height: 10,
         borderRadius: 5,
-        background: 'rgba(255,255,255,0.2)',
+        background: isLight(PALETTE) ? 'rgba(14,42,59,0.12)' : 'rgba(255,255,255,0.2)',
       }}
     >
       <div
@@ -246,15 +233,20 @@ export function Reel({
   pictures,
   pictureNames = {},
   strict = false,
+  backdrop = 'polos',
 }: ReelProps) {
   useFonts();
+  const starts: number[] = [];
+  segments.forEach((segment, index) =>
+    starts.push(index === 0 ? 0 : starts[index - 1]! + segments[index - 1]!.durationInFrames),
+  );
   const animated = visualStyle === 'animasi-2d';
   return (
     <PaletteContext.Provider value={palette}>
       <PicturesContext.Provider value={pictures}>
         <PictureNamesContext.Provider value={pictureNames}>
           <AbsoluteFill style={{ fontFamily: FONT }}>
-            <Background />
+            <Backdrop kind={backdrop} starts={starts} />
             {soundSrc && <Html5Audio src={soundSrc} />}
             <Series>
               {segments.map((segment, index) => (

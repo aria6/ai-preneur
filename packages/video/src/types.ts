@@ -1,4 +1,10 @@
-import type { SmPaletteColors, SmSceneVisual, SmTemplate, SmVisualStyle } from '@ai-preneur/shared';
+import type {
+  SmBackdrop,
+  SmPaletteColors,
+  SmSceneVisual,
+  SmTemplate,
+  SmVisualStyle,
+} from '@ai-preneur/shared';
 
 /** A narrated word, in frames from the start of its screen. */
 export interface ReelWord {
@@ -46,6 +52,8 @@ export interface ReelProps {
   soundSrc: string | null;
   /** SVG data URIs of the `emoji:*` pictures used. */
   pictures: Record<string, string>;
+  /** Moving background motif. */
+  backdrop?: SmBackdrop;
   /** Picture names used by directed scenes (normalized name → library key). */
   pictureNames: Record<string, string>;
   /** Scene check: a failing directed scene throws instead of showing the template. */
@@ -59,6 +67,7 @@ export interface CoverProps {
   /** Library key of the main picture, or null (title only). */
   picture: string | null;
   palette: SmPaletteColors;
+  backdrop?: SmBackdrop;
   label: string;
   pictures: Record<string, string>;
   [key: string]: unknown;

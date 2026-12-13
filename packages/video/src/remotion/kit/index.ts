@@ -29,5 +29,6 @@ export type { ListItem } from './Layout';
 export { MiniSystem } from './MiniSystem';
 export { Aerator, Filter, Flok } from './Parts';
 export { Plant } from './Plant';
+export { Suasana } from './Suasana';
 export { Tank } from './Tank';
-export { FONT, usePalette } from '../theme';
+export { FONT, isLight, usePalette } from '../theme';

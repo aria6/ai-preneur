@@ -108,8 +108,24 @@ export const SM_COMPOSE_LAYOUT_INFO: Record<
 export const SM_COMPOSE_CONNECTORS = ['panah', 'garis', 'tanpa'] as const;
 export const SM_COMPOSE_OPERATORS = ['+', '-', '×', '=', '→'] as const;
 
-/** Color palettes of a campaign's videos. */
-export const SM_PALETTES = ['ungu', 'laut', 'hutan'] as const;
+/**
+ * Moving motif behind a video (drawn under every screen): bubbles for water topics, falling
+ * leaves for farming, light specks for mindset, dots & lines for business/tech, soft clouds
+ * for anything else; `polos` = the gradient alone.
+ */
+export const SM_BACKDROPS = ['gelembung', 'daun', 'cahaya', 'titik', 'awan', 'polos'] as const;
+export type SmBackdrop = (typeof SM_BACKDROPS)[number];
+export const SM_BACKDROP_INFO: Record<SmBackdrop, { label: string; hint: string }> = {
+  gelembung: { label: 'Gelembung', hint: 'Air, perikanan, akuaponik' },
+  daun: { label: 'Daun melayang', hint: 'Pertanian, tanaman, alami' },
+  cahaya: { label: 'Partikel cahaya', hint: 'Motivasi, mindset' },
+  titik: { label: 'Titik & garis', hint: 'Bisnis, teknologi, keuangan' },
+  awan: { label: 'Awan lembut', hint: 'Umum, edukasi' },
+  polos: { label: 'Polos', hint: 'Gradasi saja' },
+};
+
+/** Color palettes of a campaign's videos (the last three are light). */
+export const SM_PALETTES = ['ungu', 'laut', 'hutan', 'pagi', 'kebun', 'krem'] as const;
 export type SmPalette = (typeof SM_PALETTES)[number];
 export interface SmPaletteColors {
   label: string;
@@ -123,7 +139,19 @@ export interface SmPaletteColors {
   text: string;
   soft: string;
   card: string;
+  /** Light background with dark text (pastel themes). */
+  light?: boolean;
+  /** The motif this theme suggests (the campaign may choose another). */
+  backdrop?: SmBackdrop;
 }
+
+const LIGHT_TEXT = {
+  text: '#0e2a3b',
+  soft: 'rgba(14,42,59,0.75)',
+  card: 'rgba(255,255,255,0.7)',
+  light: true,
+} as const;
+
 export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
   ungu: {
     label: 'Ungu malam',
@@ -134,6 +162,7 @@ export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
     text: '#ffffff',
     soft: 'rgba(255,255,255,0.78)',
     card: 'rgba(255,255,255,0.10)',
+    backdrop: 'cahaya',
   },
   laut: {
     label: 'Biru laut',
@@ -144,6 +173,7 @@ export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
     text: '#ffffff',
     soft: 'rgba(255,255,255,0.8)',
     card: 'rgba(255,255,255,0.11)',
+    backdrop: 'gelembung',
   },
   hutan: {
     label: 'Hijau hutan',
@@ -154,6 +184,34 @@ export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
     text: '#ffffff',
     soft: 'rgba(255,255,255,0.8)',
     card: 'rgba(255,255,255,0.11)',
+    backdrop: 'daun',
+  },
+  pagi: {
+    label: 'Pagi cerah (terang)',
+    from: '#e6fbff',
+    to: '#b9f0e6',
+    accent: '#0e7490',
+    accent2: '#e0631a',
+    ...LIGHT_TEXT,
+    backdrop: 'gelembung',
+  },
+  kebun: {
+    label: 'Kebun segar (terang)',
+    from: '#f3fbe9',
+    to: '#c9ecc0',
+    accent: '#15803d',
+    accent2: '#c2410c',
+    ...LIGHT_TEXT,
+    backdrop: 'daun',
+  },
+  krem: {
+    label: 'Krem hangat (terang)',
+    from: '#fff8ec',
+    to: '#fde1c3',
+    accent: '#b45309',
+    accent2: '#1d4ed8',
+    ...LIGHT_TEXT,
+    backdrop: 'awan',
   },
 };
 
@@ -355,6 +413,8 @@ export const smThemeSchema = z.object({
     text: z.string(),
     soft: z.string(),
     card: z.string(),
+    light: z.boolean().optional(),
+    backdrop: z.enum(SM_BACKDROPS).optional(),
   }),
   /** Made for this campaign (listed first). */
   forThisCampaign: z.boolean(),
@@ -370,6 +430,8 @@ export type SmThemeRequest = z.input<typeof smThemeRequestSchema>;
 
 export const smVideoSettingsSchema = z.object({
   theme: smThemeRefSchema,
+  /** Background motif; null = the one the theme suggests. */
+  backdrop: z.enum(SM_BACKDROPS).nullable().optional(),
   /** Backsound + sound effects on the campaign's videos. */
   music: z.boolean(),
 });

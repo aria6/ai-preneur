@@ -24,6 +24,7 @@ import {
   ERROR_CODES,
   needsDirection,
   recipeScreens,
+  SM_BACKDROPS,
   SM_REVIEW_DEADLINE_MINUTES,
   type SmApproveContentRequest,
   type SmEvaluationContent,
@@ -110,6 +111,7 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
         }
       : null,
     music: campaign.videoMusic,
+    backdrop: SM_BACKDROPS.find((name) => name === campaign.videoBackdrop) ?? null,
     createdAt: campaign.createdAt.toISOString(),
     completedAt: iso(campaign.completedAt),
   };
@@ -915,6 +917,7 @@ export function createSmService(deps: {
         await createSmRepository(tx).updateCampaign(campaign.id, {
           videoPalette: settings.theme,
           videoMusic: settings.music,
+          ...(settings.backdrop !== undefined ? { videoBackdrop: settings.backdrop } : {}),
           // Saving another theme makes it the owner's: the Desainer Tema stops changing it.
           ...(settings.theme !== normalizeThemeRef(campaign.videoPalette)
             ? { videoThemeByOwner: true }

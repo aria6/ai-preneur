@@ -204,6 +204,13 @@
       "when": 1797132875793,
       "tag": "0028_sm_theme_pick",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797203468742,
+      "tag": "0029_sm_video_backdrop",
+      "breakpoints": true
     }
   ]
 }
