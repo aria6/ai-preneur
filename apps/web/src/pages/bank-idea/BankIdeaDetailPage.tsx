@@ -296,9 +296,10 @@ export function BankIdeaDetailPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2 xl:shrink-0 xl:justify-end">
+        <div className="flex flex-wrap items-center gap-1.5 xl:shrink-0 xl:justify-end">
           {canResearch && !archived && !activeRun && (
             <Button
+              size="sm"
               onClick={() =>
                 succeeded.length > 0
                   ? setConfirmResearch({ segment: null, rerun: true })
@@ -307,27 +308,29 @@ export function BankIdeaDetailPage() {
               loading={busy === 'research'}
               disabled={busy !== null}
             >
-              <Icon name={succeeded.length > 0 ? 'refresh' : 'search'} className="size-4" />
+              <Icon name={succeeded.length > 0 ? 'refresh' : 'search'} className="size-3.5" />
               {succeeded.length > 0 ? 'Riset ulang' : 'Riset sekarang'}
             </Button>
           )}
           {canFollowUp && !archived && (
             <Button
+              size="sm"
               variant="secondary"
               onClick={() => navigate(`/pm-hq/projects/baru?bankIdeaId=${idea.id}`)}
               disabled={busy !== null}
             >
-              <Icon name="briefcase" className="size-4" /> Tindak lanjuti
+              <Icon name="briefcase" className="size-3.5" /> Tindak lanjuti
             </Button>
           )}
           {canManage && archived && (
             <Button
+              size="sm"
               variant="secondary"
               onClick={() => void act('archive', () => bankIdeaService.setArchived(idea.id, false))}
               loading={busy === 'archive'}
               disabled={busy !== null}
             >
-              <Icon name="folder" className="size-4" /> Pulihkan
+              <Icon name="folder" className="size-3.5" /> Pulihkan
             </Button>
           )}
           {canManage && (

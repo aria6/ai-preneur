@@ -53,9 +53,9 @@ export function ActionMenu({
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-xs hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
+        className="inline-flex size-8 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-xs hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
       >
-        <Icon name="dots" className="size-5" strokeWidth={3} />
+        <Icon name="dots" className="size-4" strokeWidth={3} />
       </button>
       <div
         id={menuId}
