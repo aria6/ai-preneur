@@ -8,6 +8,7 @@ import {
   smRescheduleContentRequestSchema,
   smReviseContentRequestSchema,
   smSampleRequestSchema,
+  smThemeRequestSchema,
   smVideoSettingsSchema,
   smStrategyContentSchema,
   smVoicePreviewRequestSchema,
@@ -52,7 +53,9 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * POST /projects/:projectId/strategy/retry       re-run a failed strategy job
  * GET  /voices · POST /voices/preview           Edge TTS voices / "Coba dengar" (audio/mpeg)
  * PUT  /projects/:projectId/voice                { voice, rate, pitch } narration of the campaign
- * PUT  /projects/:projectId/video-settings       { palette, music } look of the campaign's videos
+ * PUT  /projects/:projectId/video-settings       { theme, music } look of the campaign's videos
+ * POST /projects/:projectId/themes               { direction? } 3 more themes (Desainer Tema)
+ * DELETE /projects/:projectId/themes/:themeId    remove an AI theme no active campaign uses
  * POST /projects/:projectId/samples              { template, visualStyle } render a sample video (replaces the old one)
  * GET  /renders/:renderId/video|thumbnail        rendered files (Range supported)
  * POST /projects/:projectId/contents/:contentId/produce|approve|revise|reschedule|cancel, PUT …/recipe
@@ -143,6 +146,20 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const { projectId } = parseInput(params, req.params);
     const settings = parseInput(smVideoSettingsSchema, req.body);
     await detail(res, service.setVideoSettings(requireAuthContext(req), projectId, settings));
+  });
+
+  router.post('/projects/:projectId/themes', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    const { direction } = parseInput(smThemeRequestSchema, req.body ?? {});
+    await detail(res, service.requestThemes(requireAuthContext(req), projectId, direction));
+  });
+
+  router.delete('/projects/:projectId/themes/:themeId', canManage, async (req, res) => {
+    const { projectId, themeId } = parseInput(
+      z.object({ projectId: uuidSchema, themeId: uuidSchema }),
+      req.params,
+    );
+    await detail(res, service.deleteTheme(requireAuthContext(req), projectId, themeId));
   });
 
   router.post('/projects/:projectId/samples', canManage, async (req, res) => {

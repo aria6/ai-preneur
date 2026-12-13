@@ -1,14 +1,9 @@
 import type { DatabaseExecutor, PmSmCampaignRow, PmSmContentRow } from '@ai-preneur/database';
-import {
-  SM_DEFAULT_VOICES,
-  SM_PALETTES,
-  type SmPalette,
-  type SmVideoRecipe,
-  type SmVoiceSettings,
-} from '@ai-preneur/shared';
+import { SM_DEFAULT_VOICES, type SmVideoRecipe, type SmVoiceSettings } from '@ai-preneur/shared';
 
 import { createPmRepository } from '../pm.repository.js';
 import { createSmRepository } from './sm.repository.js';
+import { normalizeThemeRef } from './sm.themes.js';
 
 /**
  * The life of one content piece after the strategy is approved:
@@ -38,12 +33,13 @@ export function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
 }
 
 /** What a render snapshots of the campaign (stored in `pm_sm_renders.voice`). */
-export type SmRenderLook = SmVoiceSettings & { palette?: SmPalette; music?: boolean };
+/** `palette`: a built-in palette key or `tema:<id>` (an AI theme, loaded at render time). */
+export type SmRenderLook = SmVoiceSettings & { palette?: string; music?: boolean };
 
 export function campaignRenderLook(campaign: PmSmCampaignRow): SmRenderLook {
   return {
     ...campaignVoice(campaign),
-    palette: SM_PALETTES.find((name) => name === campaign.videoPalette) ?? 'ungu',
+    palette: normalizeThemeRef(campaign.videoPalette),
     music: campaign.videoMusic,
   };
 }

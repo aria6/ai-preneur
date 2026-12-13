@@ -1,4 +1,9 @@
 import {
+  and,
+  eq,
+  ne,
+  pmSmCampaigns,
+  pmSmThemes,
   type Database,
   type DatabaseExecutor,
   type PmDocumentRow,
@@ -17,7 +22,6 @@ import {
   type SmStrategyContent,
   type SmStrategyDto,
   ERROR_CODES,
-  SM_PALETTES,
   SM_REVIEW_DEADLINE_MINUTES,
   type SmApproveContentRequest,
   type SmEvaluationContent,
@@ -56,6 +60,14 @@ import {
   openContentReview,
   queueContentRender,
 } from './sm.content.js';
+import {
+  findTheme,
+  listThemes,
+  normalizeThemeRef,
+  themeIdOf,
+  themeRef,
+  toThemeDto,
+} from './sm.themes.js';
 import type { RenderWorker } from './sm.render-worker.js';
 import type { CampaignRunner } from './sm.runner.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
@@ -86,7 +98,7 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
     voice: campaignVoice(campaign).voice,
     voiceRate: campaign.voiceRate,
     voicePitch: campaign.voicePitch,
-    palette: SM_PALETTES.find((name) => name === campaign.videoPalette) ?? 'ungu',
+    theme: normalizeThemeRef(campaign.videoPalette),
     music: campaign.videoMusic,
     createdAt: campaign.createdAt.toISOString(),
     completedAt: iso(campaign.completedAt),
@@ -383,18 +395,31 @@ export function createSmService(deps: {
     const campaigns = await sm.campaignsOf([row.mandate.id]);
     const campaign = campaignOf(campaigns, row.mandate.id);
     const live = campaign && campaign.status !== 'cancelled' ? campaign : null;
-    const [documents, contents, active, lastStrategy, lastProduce, tasks, samples, queue, counts] =
-      await Promise.all([
-        pm.listDocuments(projectId),
-        live ? sm.listContents(live.id) : [],
-        pm.activeJobs(),
-        pm.lastJob(projectId, 'sm_strategy'),
-        pm.lastJob(projectId, 'sm_produce'),
-        pm.listTasks(projectId),
-        live ? sm.listSamples(live.id) : [],
-        sm.queuedRenders(),
-        sm.openDecisionCounts(),
-      ]);
+    const [
+      documents,
+      contents,
+      active,
+      lastStrategy,
+      lastProduce,
+      tasks,
+      samples,
+      queue,
+      counts,
+      themes,
+      lastTheme,
+    ] = await Promise.all([
+      pm.listDocuments(projectId),
+      live ? sm.listContents(live.id) : [],
+      pm.activeJobs(),
+      pm.lastJob(projectId, 'sm_strategy'),
+      pm.lastJob(projectId, 'sm_produce'),
+      pm.listTasks(projectId),
+      live ? sm.listSamples(live.id) : [],
+      sm.queuedRenders(),
+      sm.openDecisionCounts(),
+      listThemes(db),
+      pm.lastJob(projectId, 'sm_theme'),
+    ]);
     const renders = new Map(
       (await sm.rendersByIds(contents.flatMap((c) => (c.renderId ? [c.renderId] : [])))).map(
         (render) => [render.id, render],
@@ -431,6 +456,17 @@ export function createSmService(deps: {
         : [],
       activeJob: toActiveJobDto(activeJob),
       samples: latestSamples(samples).map((render) => toRenderDto(render, queue)),
+      themes: themes
+        .map((theme) => toThemeDto(theme, live?.id ?? null))
+        .toSorted((a, b) => Number(b.forThisCampaign) - Number(a.forThisCampaign)),
+      themeJob:
+        live && lastTheme && lastTheme.createdAt >= live.createdAt
+          ? lastTheme.status === 'queued' || lastTheme.status === 'running'
+            ? { status: lastTheme.status, message: null }
+            : lastTheme.status === 'failed'
+              ? { status: 'failed', message: lastTheme.errorMessage ?? 'Proses AI gagal.' }
+              : null
+          : null,
       prerequisites: mandatePrerequisites(tasks, row.mandate.id).map((task) => ({
         ref: task.ref,
         title: task.title,
@@ -632,7 +668,12 @@ export function createSmService(deps: {
         await txSm.updateCampaign(campaign.id, {
           status: campaign.accountId ? 'running' : 'waiting_account',
         });
+        // First approval: the Desainer Tema proposes 3 themes (the first is applied).
+        const lastTheme = await txPm.lastJob(project.id, 'sm_theme');
+        if (!lastTheme || lastTheme.createdAt < campaign.createdAt)
+          await queueJob(tx, { projectId: project.id, kind: 'sm_theme', requestedById: null });
       });
+      worker?.wake();
       logger.info('Social campaign strategy approved', { projectId, edited: Boolean(edited) });
       return detail(projectId);
     },
@@ -775,8 +816,10 @@ export function createSmService(deps: {
         const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
         if (!campaign || campaign.status === 'completed')
           throw conflict('Tidak ada campaign aktif.');
+        const themeId = themeIdOf(settings.theme);
+        if (themeId && !(await findTheme(tx, themeId))) throw conflict('Tema tidak ditemukan.');
         await createSmRepository(tx).updateCampaign(campaign.id, {
-          videoPalette: settings.palette,
+          videoPalette: settings.theme,
           videoMusic: settings.music,
         });
       });
@@ -785,6 +828,56 @@ export function createSmService(deps: {
         ...settings,
         userId: auth.user.id,
       });
+      return detail(projectId);
+    },
+
+    /** "Buat tema dengan AI": 3 more themes (Desainer Tema), with an optional direction. */
+    async requestThemes(
+      auth: AuthContext,
+      projectId: string,
+      direction: string | undefined,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row) => {
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        const last = await createPmRepository(tx).lastJob(projectId, 'sm_theme');
+        if (last?.status === 'queued' || last?.status === 'running')
+          throw conflict('Tema sedang dibuat, tunggu sebentar.');
+        await queueJob(tx, {
+          projectId,
+          kind: 'sm_theme',
+          revisionNote: direction?.trim() || null,
+          requestedById: auth.user.id,
+        });
+      });
+      worker?.wake();
+      logger.info('Social campaign themes requested', { projectId, userId: auth.user.id });
+      return detail(projectId);
+    },
+
+    /** Removes an AI theme no running campaign uses. */
+    async deleteTheme(
+      auth: AuthContext,
+      projectId: string,
+      themeId: string,
+    ): Promise<SmMandateDetailResponse> {
+      await requireMandate(projectId);
+      const ref = themeRef(themeId);
+      const users = await db
+        .select({ id: pmSmCampaigns.id })
+        .from(pmSmCampaigns)
+        .where(
+          and(
+            eq(pmSmCampaigns.videoPalette, ref),
+            ne(pmSmCampaigns.status, 'completed'),
+            ne(pmSmCampaigns.status, 'cancelled'),
+          ),
+        );
+      if (users.length > 0)
+        throw conflict('Tema ini sedang dipakai campaign aktif. Pilih tema lain dulu.');
+      await db.delete(pmSmThemes).where(eq(pmSmThemes.id, themeId));
+      logger.info('Social theme deleted', { themeId, userId: auth.user.id });
       return detail(projectId);
     },
 

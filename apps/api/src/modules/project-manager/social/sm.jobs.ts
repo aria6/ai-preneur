@@ -1,13 +1,15 @@
-import type {
-  Database,
-  DatabaseExecutor,
-  PmAiJobRow,
-  PmProjectRow,
-  PmSmCampaignRow,
-  PmSmContentRow,
+import {
+  pmSmThemes,
+  type Database,
+  type DatabaseExecutor,
+  type PmAiJobRow,
+  type PmProjectRow,
+  type PmSmCampaignRow,
+  type PmSmContentRow,
 } from '@ai-preneur/database';
 import {
   SM_CONTENT_STATUS_LABELS,
+  SM_LANGUAGE_LABELS,
   type PmCharterContent,
   type SmEvaluationContent,
   type SmLanguage,
@@ -29,6 +31,7 @@ import { createSmRepository } from './sm.repository.js';
 import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
 import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
+import { listThemes, themeRef } from './sm.themes.js';
 import {
   campaignHolderRef,
   isResolvedTask,
@@ -247,6 +250,63 @@ export function createSmJobs(deps: {
         }
       });
       onRendersQueued();
+    },
+
+    /**
+     * Desainer Tema: 3 themes for the campaign. Asked automatically when the strategy is
+     * approved (the first one is applied unless the owner already chose a look), or by the
+     * owner ("Buat tema dengan AI", with an optional direction in `revisionNote`).
+     */
+    async theme(job: PmAiJobRow, project: PmProjectRow, signal: AbortSignal): Promise<void> {
+      const campaign = await sm.openCampaignOfProject(project.id);
+      if (!campaign) throw new SmJobDiscarded();
+      const strategy = (
+        (await pm.findApprovedDocument(project.id, 'sm_strategy')) ??
+        (await pm.latestDocument(project.id, 'sm_strategy'))
+      )?.content as SmStrategyContent | undefined;
+      const existing = (await listThemes(db))
+        .filter((theme) => theme.campaignId === campaign.id)
+        .map((theme) => theme.name);
+      const started = Date.now();
+      const { themes, meta } = await ai.smThemes(
+        {
+          projectTitle: project.title,
+          language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
+          summary: strategy?.summary ?? project.title,
+          audience: strategy?.audience ?? '-',
+          pillars: strategy?.pillars.map((pillar) => pillar.name) ?? [],
+          direction: job.revisionNote,
+          existing,
+        },
+        signal,
+      );
+      await db.transaction(async (tx) => {
+        const txPm = createPmRepository(tx);
+        await txPm.findProjectForUpdate(project.id);
+        const finished = await txPm.finishJob(job.id, 'succeeded', {
+          durationMs: Date.now() - started,
+          meta,
+        });
+        if (!finished) return;
+        const inserted = await tx
+          .insert(pmSmThemes)
+          .values(
+            themes.map((theme) => ({
+              campaignId: campaign.id,
+              name: theme.name,
+              description: theme.description,
+              colors: theme.colors,
+              motif: theme.motif,
+            })),
+          )
+          .returning({ id: pmSmThemes.id });
+        const first = inserted[0];
+        // Automatic run: apply the first theme unless the owner picked a look already.
+        if (first && job.requestedById === null && campaign.videoPalette === 'ungu')
+          await createSmRepository(tx).updateCampaign(campaign.id, {
+            videoPalette: themeRef(first.id),
+          });
+      });
     },
 
     /** Weekly evaluation; the last one is the department's report to HQ. */

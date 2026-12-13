@@ -117,7 +117,7 @@ const MAX_SVG = 24_000;
  * Rebuilds the SVG from allowed shapes and attributes only (anything else — scripts,
  * links, text, styles, url() references — is dropped); null when too little is left.
  */
-export function sanitizeSvg(raw: string): string | null {
+export function sanitizeSvg(raw: string, minShapes = 3): string | null {
   const parts: string[] = [];
   let shapes = 0;
   let depth = 0;
@@ -149,7 +149,7 @@ export function sanitizeSvg(raw: string): string | null {
     }
   }
   while (depth-- > 0) parts.push('</g>');
-  if (shapes < 3) return null;
+  if (shapes < minShapes) return null;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">${parts.join('')}</svg>`;
   return svg.length <= MAX_SVG ? svg : null;
 }

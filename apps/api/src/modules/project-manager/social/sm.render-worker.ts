@@ -14,7 +14,7 @@ import {
   type DatabaseExecutor,
   type PmSmRenderRow,
 } from '@ai-preneur/database';
-import type { SmVideoRecipe } from '@ai-preneur/shared';
+import { SM_PALETTES, type SmVideoRecipe } from '@ai-preneur/shared';
 import { RENDER_CLI_PATH, type RenderJob, type RenderResult } from '@ai-preneur/video';
 
 import type { VideoConfig } from '../../../config/env.js';
@@ -22,11 +22,23 @@ import type { Logger } from '../../../core/logger.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
 import { openContentReview, raiseContentIssue, type SmRenderLook } from './sm.content.js';
 import { loadLibrary } from './sm.illustrations.js';
+import { renderTheme } from './sm.themes.js';
 import { createSmRepository } from './sm.repository.js';
 
 const POLL_MS = 5_000;
 const RENDER_TIMEOUT_MS = 25 * 60_000;
 /** The render keeps the server usable: lowest CPU priority. */
+/** The render's theme: an AI theme (loaded now; deleted → default) or a built-in palette. */
+async function renderLook(
+  db: Database,
+  stored: string | undefined,
+): Promise<Pick<RenderJob, 'palette' | 'theme'>> {
+  const theme = await renderTheme(db, stored);
+  if (theme) return { theme };
+  const palette = SM_PALETTES.find((name) => name === stored);
+  return palette ? { palette } : {};
+}
+
 const NICE = '19';
 /** Content due this soon renders even outside the off-peak hours. */
 const URGENT_WITHIN_MS = 48 * 3_600_000;
@@ -196,7 +208,7 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: config.concurrency,
-        ...(voice.palette ? { palette: voice.palette } : {}),
+        ...(await renderLook(db, voice.palette)),
         music: voice.music ?? true,
         library: await loadLibrary(db),
       };
@@ -262,7 +274,7 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: 1,
-        ...(voice.palette ? { palette: voice.palette } : {}),
+        ...(await renderLook(db, voice.palette)),
         music: voice.music ?? true,
         library: await loadLibrary(db),
         mode: 'cover',
