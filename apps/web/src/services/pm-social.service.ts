@@ -103,6 +103,14 @@ export const setVideoSettings = (projectId: string, settings: SmVideoSettings) =
     schema: smMandateDetailResponseSchema,
   });
 
+export const requestThemes = (projectId: string, direction: string) =>
+  post(`${projectUrl(projectId)}/themes`, direction.trim() ? { direction: direction.trim() } : {});
+
+export const deleteTheme = (projectId: string, themeId: string) =>
+  apiClient.delete(`${projectUrl(projectId)}/themes/${encodeURIComponent(themeId)}`, {
+    schema: smMandateDetailResponseSchema,
+  });
+
 export const requestSample = (
   projectId: string,
   template: SmTemplate,

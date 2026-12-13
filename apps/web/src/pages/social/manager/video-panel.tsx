@@ -13,7 +13,8 @@ import {
   SM_VISUAL_STYLES,
   type SmCampaignDto,
   type SmMandateDetailResponse,
-  type SmPalette,
+  type SmPaletteColors,
+  type SmThemeDto,
   type SmRenderDto,
   type SmTemplate,
   type SmVideoSettings,
@@ -210,58 +211,151 @@ function VoiceSettings({
   );
 }
 
-function LookSettings({
+const motifSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+
+/** A theme swatch: the gradient, a faint motif and the accent. */
+function ThemeSwatch({ colors, motif }: { colors: SmPaletteColors; motif: string | null }) {
+  return (
+    <span
+      className="relative block h-16 w-11 overflow-hidden rounded-md"
+      style={{ background: `linear-gradient(160deg, ${colors.from}, ${colors.to})` }}
+    >
+      {motif && (
+        <img src={motifSrc(motif)} alt="" className="absolute -top-1 -left-1 size-9 opacity-25" />
+      )}
+      <span
+        className="absolute right-1 bottom-1 size-3 rounded-full"
+        style={{ background: colors.accent }}
+      />
+      <span
+        className="absolute right-4.5 bottom-1 size-2 rounded-full"
+        style={{ background: colors.accent2 }}
+      />
+    </span>
+  );
+}
+
+function ThemeSettings({
   campaign,
+  themes,
+  themeJob,
   canManage,
   busy,
   onSave,
+  onRequest,
+  onDelete,
 }: {
   campaign: SmCampaignDto;
+  themes: SmThemeDto[];
+  themeJob: SmMandateDetailResponse['themeJob'];
   canManage: boolean;
-  busy: boolean;
+  busy: string | null;
   onSave: (settings: SmVideoSettings) => void;
+  onRequest: (direction: string) => void;
+  onDelete: (themeId: string) => void;
 }) {
-  const [palette, setPalette] = useState<SmPalette>(campaign.palette);
+  const [theme, setTheme] = useState(campaign.theme);
   const [music, setMusic] = useState(campaign.music);
-  const dirty = palette !== campaign.palette || music !== campaign.music;
+  const [direction, setDirection] = useState('');
+  const dirty = theme !== campaign.theme || music !== campaign.music;
+  const making = themeJob?.status === 'queued' || themeJob?.status === 'running';
+  const options = [
+    ...themes.map((item) => ({
+      ref: item.ref,
+      name: item.name,
+      hint: item.description,
+      colors: item.colors,
+      motif: item.motif,
+      ai: item,
+    })),
+    ...SM_PALETTES.map((key) => ({
+      ref: key as string,
+      name: SM_PALETTE_COLORS[key].label,
+      hint: 'Tema bawaan',
+      colors: SM_PALETTE_COLORS[key],
+      motif: null,
+      ai: null,
+    })),
+  ];
   return (
     <div className="mt-5 space-y-3">
-      <h3 className="text-sm font-semibold text-slate-800">Tampilan & suara latar</h3>
+      <h3 className="text-sm font-semibold text-slate-800">Tema & suara latar</h3>
       <div>
-        <p className="mb-1.5 text-sm text-slate-700">Palet warna</p>
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Palet warna">
-          {SM_PALETTES.map((key) => {
-            const colors = SM_PALETTE_COLORS[key];
-            const selected = key === palette;
+        <p className="mb-1.5 text-sm text-slate-700">Tema video</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tema video">
+          {options.map((option) => {
+            const selected = option.ref === theme;
             return (
-              <button
-                key={key}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                disabled={!canManage}
-                onClick={() => setPalette(key)}
-                className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${
-                  selected
-                    ? 'border-primary-500 ring-2 ring-primary-200'
-                    : 'border-slate-200 hover:border-slate-300'
-                } disabled:cursor-not-allowed`}
-              >
-                <span
-                  className="relative size-6 overflow-hidden rounded-full"
-                  style={{ background: `linear-gradient(135deg, ${colors.from}, ${colors.to})` }}
+              <div key={option.ref} className="relative">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  title={option.hint}
+                  disabled={!canManage}
+                  onClick={() => setTheme(option.ref)}
+                  className={`flex w-24 flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-xs ${
+                    selected
+                      ? 'border-primary-500 ring-2 ring-primary-200'
+                      : 'border-slate-200 hover:border-slate-300'
+                  } disabled:cursor-not-allowed`}
                 >
-                  <span
-                    className="absolute right-0 bottom-0 size-2.5 rounded-full"
-                    style={{ background: colors.accent }}
-                  />
-                </span>
-                {colors.label}
-              </button>
+                  <ThemeSwatch colors={option.colors} motif={option.motif} />
+                  <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
+                  {option.ai?.forThisCampaign && (
+                    <span className="text-[10px] text-primary-600">AI · campaign ini</span>
+                  )}
+                </button>
+                {option.ai && canManage && option.ref !== campaign.theme && (
+                  <button
+                    type="button"
+                    aria-label={`Hapus tema ${option.name}`}
+                    disabled={busy !== null}
+                    onClick={() => option.ai && onDelete(option.ai.id)}
+                    className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-500 hover:text-red-600"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
             );
           })}
         </div>
       </div>
+      {canManage && (
+        <div className="rounded-lg bg-slate-50 p-3">
+          <p className="mb-2 text-sm text-slate-700">
+            Buat 3 tema baru dengan AI (warna + motif latar sesuai topik campaign).
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-56 flex-1">
+              <TextField
+                label="Arahan (opsional)"
+                maxLength={300}
+                placeholder="mis. segar dan alami, nuansa hijau"
+                value={direction}
+                onChange={(event) => setDirection(event.target.value)}
+              />
+            </div>
+            <Button
+              variant="secondary"
+              loading={busy === 'themes'}
+              disabled={making}
+              onClick={() => onRequest(direction)}
+            >
+              Buat tema dengan AI
+            </Button>
+          </div>
+          {making && (
+            <p className="mt-2 text-xs text-slate-500">
+              Desainer Tema sedang membuat 3 tema… (menunggu giliran AI, bisa beberapa menit)
+            </p>
+          )}
+          {themeJob?.status === 'failed' && (
+            <p className="mt-2 text-xs text-red-600">Gagal membuat tema: {themeJob.message}</p>
+          )}
+        </div>
+      )}
       <label className="flex items-start gap-2 text-sm text-slate-700">
         <input
           type="checkbox"
@@ -282,11 +376,11 @@ function LookSettings({
         <Button
           variant="secondary"
           size="sm"
-          loading={busy}
+          loading={busy === 'look'}
           disabled={!dirty}
-          onClick={() => onSave({ palette, music })}
+          onClick={() => onSave({ theme, music })}
         >
-          Simpan tampilan
+          Simpan tema & musik
         </Button>
       )}
     </div>
@@ -389,6 +483,8 @@ export function VideoPanel({
   projectId,
   campaign,
   samples,
+  themes,
+  themeJob,
   canManage,
   busy,
   act,
@@ -396,6 +492,8 @@ export function VideoPanel({
   projectId: string;
   campaign: SmCampaignDto;
   samples: SmRenderDto[];
+  themes: SmThemeDto[];
+  themeJob: SmMandateDetailResponse['themeJob'];
   canManage: boolean;
   busy: string | null;
   act: (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
@@ -404,9 +502,9 @@ export function VideoPanel({
     <Card className="p-4">
       <h2 className="font-semibold text-slate-900">Pengaturan video</h2>
       <p className="mb-4 text-sm text-slate-500">
-        Suara, palet warna, dan musik latar dipakai untuk semua video campaign ini (gaya visual
-        dipilih AI per konten dan bisa anda ubah saat meninjau). Buat contoh video untuk menilainya;
-        render berjalan satu per satu di server, jadi bisa butuh beberapa menit.
+        Suara, tema, dan musik latar dipakai untuk semua video campaign ini (gaya visual dipilih AI
+        per konten dan bisa anda ubah saat meninjau). Buat contoh video untuk menilainya; render
+        berjalan satu per satu di server, jadi bisa butuh beberapa menit.
       </p>
       <VoiceSettings
         key={`${campaign.voice}|${campaign.voiceRate}|${campaign.voicePitch}`}
@@ -415,13 +513,21 @@ export function VideoPanel({
         busy={busy === 'voice'}
         onSave={(settings) => void act('voice', () => smService.setVoice(projectId, settings))}
       />
-      <LookSettings
-        key={`${campaign.palette}|${campaign.music}`}
+      <ThemeSettings
+        key={`${campaign.theme}|${campaign.music}`}
         campaign={campaign}
+        themes={themes}
+        themeJob={themeJob}
         canManage={canManage}
-        busy={busy === 'look'}
+        busy={busy === 'look' || busy === 'themes' || busy?.startsWith('theme:') ? busy : null}
         onSave={(settings) =>
           void act('look', () => smService.setVideoSettings(projectId, settings))
+        }
+        onRequest={(direction) =>
+          void act('themes', () => smService.requestThemes(projectId, direction))
+        }
+        onDelete={(themeId) =>
+          void act(`theme:${themeId}`, () => smService.deleteTheme(projectId, themeId))
         }
       />
       <SampleList
