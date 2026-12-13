@@ -353,13 +353,6 @@ export function BankIdeaListPage() {
         actions={addButton}
       />
 
-              </>
-            }
-            tone="text-sky-700"
-          />
-        </div>
-      )}
-
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {showTools && (
           <>
