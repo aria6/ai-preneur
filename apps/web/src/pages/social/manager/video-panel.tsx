@@ -274,6 +274,56 @@ function ThemeSettings({
   const suggested = suggestion
     ? options.find((option) => option.ref === suggestion.theme)
     : undefined;
+  // This campaign's AI themes, the chosen/suggested one and the built-ins up front;
+  // AI themes of other campaigns folded under "Tema lain".
+  const isMain = (option: (typeof options)[number]) =>
+    !option.ai ||
+    option.ai.forThisCampaign ||
+    option.ref === campaign.theme ||
+    option.ref === suggestion?.theme;
+  const mainOptions = options.filter(isMain);
+  const otherOptions = options.filter((option) => !isMain(option));
+  const renderOption = (option: (typeof options)[number]) => {
+    const selected = option.ref === theme;
+    return (
+      <div key={option.ref} className="relative">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          title={option.hint}
+          disabled={!canManage}
+          onClick={() => setTheme(option.ref)}
+          className={`flex w-24 flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-xs ${
+            selected
+              ? 'border-primary-500 ring-2 ring-primary-200'
+              : 'border-slate-200 hover:border-slate-300'
+          } disabled:cursor-not-allowed`}
+        >
+          <ThemeSwatch colors={option.colors} />
+          <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
+          {option.ref === suggestion?.theme ? (
+            <span className="text-[10px] font-medium text-primary-600">Pilihan AI</span>
+          ) : (
+            option.ai?.forThisCampaign && (
+              <span className="text-[10px] text-primary-600">AI · campaign ini</span>
+            )
+          )}
+        </button>
+        {option.ai && canManage && option.ref !== campaign.theme && (
+          <button
+            type="button"
+            aria-label={`Hapus tema ${option.name}`}
+            disabled={busy !== null}
+            onClick={() => option.ai && onDelete(option.ai.id)}
+            className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-500 hover:text-red-600"
+          >
+            ×
+          </button>
+        )}
+      </div>
+    );
+  };
   return (
     <div className="mt-5 space-y-3">
       <h3 className="text-sm font-semibold text-slate-800">Tema & suara latar</h3>
@@ -302,48 +352,19 @@ function ThemeSettings({
       <div>
         <p className="mb-1.5 text-sm text-slate-700">Tema video</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tema video">
-          {options.map((option) => {
-            const selected = option.ref === theme;
-            return (
-              <div key={option.ref} className="relative">
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  title={option.hint}
-                  disabled={!canManage}
-                  onClick={() => setTheme(option.ref)}
-                  className={`flex w-24 flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-xs ${
-                    selected
-                      ? 'border-primary-500 ring-2 ring-primary-200'
-                      : 'border-slate-200 hover:border-slate-300'
-                  } disabled:cursor-not-allowed`}
-                >
-                  <ThemeSwatch colors={option.colors} />
-                  <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
-                  {option.ref === suggestion?.theme ? (
-                    <span className="text-[10px] font-medium text-primary-600">Pilihan AI</span>
-                  ) : (
-                    option.ai?.forThisCampaign && (
-                      <span className="text-[10px] text-primary-600">AI · campaign ini</span>
-                    )
-                  )}
-                </button>
-                {option.ai && canManage && option.ref !== campaign.theme && (
-                  <button
-                    type="button"
-                    aria-label={`Hapus tema ${option.name}`}
-                    disabled={busy !== null}
-                    onClick={() => option.ai && onDelete(option.ai.id)}
-                    className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-500 hover:text-red-600"
-                  >
-                    ×
-                  </button>
-                )}
-              </div>
-            );
-          })}
+          {mainOptions.map(renderOption)}
         </div>
+        {otherOptions.length > 0 && (
+          <details className="mt-3" open={otherOptions.some((option) => option.ref === theme)}>
+            <summary className="cursor-pointer text-sm text-slate-600 select-none hover:text-slate-900">
+              Tema lain ({otherOptions.length})
+            </summary>
+            <p className="mt-1 mb-2 text-xs text-slate-500">Tema AI dari campaign lain.</p>
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tema lain">
+              {otherOptions.map(renderOption)}
+            </div>
+          </details>
+        )}
       </div>
       {canManage && (
         <div className="rounded-lg bg-slate-50 p-3">

@@ -7,8 +7,9 @@ import {
   type SmMandateDetailResponse,
 } from '@ai-preneur/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
+import { ActionMenu } from '../../../components/ui/ActionMenu';
 import { Button } from '../../../components/ui/Button';
 import { Alert, Card } from '../../../components/ui/feedback';
 import { SelectField, TextField } from '../../../components/ui/fields';
@@ -170,6 +171,7 @@ function AccountForm({
 export function SmManagerDetailPage() {
   const { projectId = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.SOCIAL_MANAGER_MANAGE);
 
@@ -489,20 +491,31 @@ export function SmManagerDetailPage() {
             </p>
           )}
         </div>
-        <div className="flex shrink-0 flex-wrap gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setMandateOpen(true)}>
-            Mandat dari HQ
-          </Button>
-          <Link to={`/pm-hq/projects/${project.id}`}>
-            <Button variant="ghost" size="sm">
-              Project di PM HQ <Icon name="external" className="size-4" />
-            </Button>
-          </Link>
-          {canManage && active && (
-            <Button variant="dangerGhost" size="sm" onClick={() => setConfirmCancel(true)}>
-              Batalkan campaign
-            </Button>
-          )}
+        <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
+          <ActionMenu
+            items={[
+              {
+                label: 'Mandat dari HQ',
+                icon: 'inbox',
+                onSelect: () => setMandateOpen(true),
+              },
+              {
+                label: 'Project di PM HQ',
+                icon: 'briefcase',
+                onSelect: () => navigate(`/pm-hq/projects/${project.id}`),
+              },
+              ...(canManage && active
+                ? [
+                    {
+                      label: 'Batalkan campaign',
+                      icon: 'close' as const,
+                      danger: true,
+                      onSelect: () => setConfirmCancel(true),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </div>
 

@@ -61,7 +61,7 @@ Aturan tiap tema:
 - description: 1 kalimat singkat kenapa cocok untuk campaign ini.
 - from & to: dua warna latar gradasi yang GELAP (teks putih harus jelas terbaca), senada dengan topik; jangan hitam polos.
 - accent: warna sorotan terang dan kontras di atas latar (angka, kata yang sedang diucapkan, tombol); accent2: warna pendamping yang berbeda jelas dari accent (grafik, sisi B perbandingan).
-- Ketiga tema harus jelas berbeda suasananya (mis. satu segar, satu hangat, satu tegas) dan tidak mengulang tema yang ada.
+- Ketiga tema harus jelas berbeda suasananya (mis. satu segar, satu hangat, satu tegas) dan tidak mengulang tema yang ada — bukan hanya namanya, tapi WARNANYA: tema dengan warna latar atau aksen yang mirip dengan <tema_yang_ada> akan ditolak sistem.
 
 Lalu PILIH satu tema yang paling cocok untuk campaign ini (topik, audiens, suasana konten) dari 3 tema barumu ("BARU-1", "BARU-2", "BARU-3") ATAU dari <tema_yang_ada> (tulis kodenya, mis. "T2") bila memang lebih pas. Satu tema dipakai untuk semua video campaign supaya feed konsisten. pick.reason: 1 kalimat bahasa Indonesia, mudah dipahami owner, kenapa tema itu dipilih.
 
@@ -153,6 +153,67 @@ export function fixPalette(
     soft: 'rgba(255,255,255,0.8)',
     card: 'rgba(255,255,255,0.11)',
   };
+}
+
+// ---- Similarity --------------------------------------------------------------------------
+
+type Lab = [number, number, number];
+
+/** sRGB → CIELAB (D65), for perceptual color distance. */
+function toLab(rgb: Rgb): Lab {
+  const [r, g, b] = rgb.map(channel) as Rgb;
+  const x = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047;
+  const y = r * 0.2126 + g * 0.7152 + b * 0.0722;
+  const z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const [fx, fy, fz] = [f(x), f(y), f(z)];
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+/** CIE76 ΔE between two hex colors (≈2.3 is barely noticeable). */
+function deltaE(a: string, b: string): number {
+  const ra = parseHex(a);
+  const rb = parseHex(b);
+  if (!ra || !rb) return Infinity;
+  const [la, lb] = [toLab(ra), toLab(rb)];
+  return Math.hypot(la[0] - lb[0], la[1] - lb[1], la[2] - lb[2]);
+}
+
+type ThemeColors = Pick<SmPaletteColors, 'from' | 'to' | 'accent' | 'accent2'>;
+
+/** Background gradients this close look like the same theme in a feed. */
+const SAME_BACKGROUND = 14;
+/** A slightly different background still reads as the same theme with a close accent. */
+const NEAR_BACKGROUND = 22;
+const SAME_ACCENT = 22;
+
+/** True when two themes would look alike (mainly the dark background, then the accent). */
+export function themesLookAlike(a: ThemeColors, b: ThemeColors): boolean {
+  const background = (deltaE(a.from, b.from) + deltaE(a.to, b.to)) / 2;
+  if (background < SAME_BACKGROUND) return true;
+  return background < NEAR_BACKGROUND && deltaE(a.accent, b.accent) < SAME_ACCENT;
+}
+
+/**
+ * Splits new themes into the ones that look different from every existing theme (and
+ * from each other) and the rejected ones, each with the existing option it resembles.
+ */
+export function splitDistinctThemes(
+  themes: SmDesignedTheme[],
+  existing: { code: string; colors: ThemeColors }[],
+): {
+  kept: { theme: SmDesignedTheme; index: number }[];
+  rejected: { theme: SmDesignedTheme; index: number; like: string | null }[];
+} {
+  const kept: { theme: SmDesignedTheme; index: number }[] = [];
+  const rejected: { theme: SmDesignedTheme; index: number; like: string | null }[] = [];
+  themes.forEach((theme, index) => {
+    const like = existing.find((option) => themesLookAlike(theme.colors, option.colors));
+    const twin = kept.some((item) => themesLookAlike(theme.colors, item.theme.colors));
+    if (like || twin) rejected.push({ theme, index, like: like?.code ?? null });
+    else kept.push({ theme, index });
+  });
+  return { kept, rejected };
 }
 
 // ---- Parsing -----------------------------------------------------------------------------
