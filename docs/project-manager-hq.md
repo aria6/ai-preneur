@@ -107,6 +107,17 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
   `SOCIAL_CREDENTIALS_KEY`, tanpa sesi) bila `VIDEO_PUBLIC_URL` diisi; gagal diambil Instagram → diunggah
   ulang tanpa cover (sama seperti Publisher).
+- **Tema video** (palet + motif latar): tema bawaan = 5 palet `SM_PALETTE_COLORS` (tanpa motif); tema AI di tabel
+  `pm_sm_themes` (warna + motif SVG putih), dipakai ulang lintas campaign. Kampanye menyimpan tema di
+  `video_palette` (kunci palet bawaan atau `tema:<id>`); render menyalin nilainya dan memuat tema saat jalan
+  (tema terhapus → `ungu`). Motif digambar samar (±7–12%) berulang di latar, bergerak pelan (video) / diam
+  (cover).
+- **Desainer Tema** (`ai/sm-designer.ts`, job `sm_theme`): 3 tema per panggilan dari strategi campaign + arahan
+  owner (opsional, di `revisionNote`). Otomatis saat strategi pertama kali disetujui — tema pertama langsung
+  dipakai bila owner belum memilih tema; lewat tombol "Buat tema dengan AI" (`POST /projects/:id/themes
+{direction?}`) tidak diterapkan otomatis. Warna diperiksa: latar digelapkan sampai teks putih ≥ 4,5:1,
+  aksen dicerahkan sampai ≥ 3:1 terhadap latar; motif disanitasi seperti ilustrasi lalu diputihkan. Hapus tema:
+  `DELETE /projects/:id/themes/:themeId` (ditolak bila dipakai campaign aktif).
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
   sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);
   efek pop saat gambar muncul, whoosh saat ganti layar, ding saat angka selesai naik.
@@ -122,7 +133,7 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `MEDIA_DIR/campaigns/<campaignId>/<renderId>/video.mp4|thumbnail.jpg`. Campaign dibatalkan → render
   dibatalkan dan berkasnya dihapus; project dihapus → semua berkas campaign-nya dihapus.
 - API: `GET /voices`, `POST /voices/preview` (audio/mpeg), `PUT /projects/:id/voice`,
-  `PUT /projects/:id/video-settings {palette, music}`, `POST /projects/:id/samples {template, visualStyle}`,
+  `PUT /projects/:id/video-settings {theme, music}`, `POST /projects/:id/samples {template, visualStyle}`,
   `GET /renders/:renderId/video|thumbnail` (mendukung Range).
 - Env: `VIDEO_RENDER_ENABLED`, `VIDEO_TTS_PROVIDER` (edge|silent), `VIDEO_BROWSER_EXECUTABLE`,
   `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git), `VIDEO_PUBLIC_URL` (URL publik API, mis. `https://app.ipreneur.biz.id/api`, untuk cover Reels).
