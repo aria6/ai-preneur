@@ -221,7 +221,7 @@ const VISUALS: Record<SmLanguage, SampleVisuals> = {
           { label: 'Berhasil', icon: 'target' },
         ],
       },
-      icon('simpan'),
+      icon('hati'),
     ],
     daftar: [
       { scene: 'angka', number: '3', icon: 'peringatan', items: [] },
@@ -257,7 +257,7 @@ const VISUALS: Record<SmLanguage, SampleVisuals> = {
           { label: 'Win', icon: 'target' },
         ],
       },
-      icon('simpan'),
+      icon('hati'),
     ],
     daftar: [
       { scene: 'angka', number: '3', icon: 'peringatan', items: [] },

@@ -291,20 +291,6 @@ const DRAWINGS: Record<string, Draw> = {
       <rect x="88" y="18" width="24" height="16" rx="4" fill="#0369a1" />
     </g>
   ),
-  'gambar-simpan': (t) => (
-    <g transform={`translate(0 ${wave(t, 3)})`}>
-      <ellipse cx="100" cy="186" rx="46" ry="7" fill="rgba(0,0,0,0.18)" />
-      <path
-        d="M52 22 H148 Q156 22 156 30 V176 L100 138 L44 176 V30 Q44 22 52 22 Z"
-        fill="#ef4444"
-      />
-      <path d="M52 22 H148 Q156 22 156 30 V44 H44 V30 Q44 22 52 22 Z" fill="#dc2626" />
-      <path
-        d="M100 62 L109 82 L130 84 L114 98 L119 119 L100 108 L81 119 L86 98 L70 84 L91 82 Z"
-        fill="#fde68a"
-      />
-    </g>
-  ),
   'gambar-komentar': (t) => (
     <g>
       <path

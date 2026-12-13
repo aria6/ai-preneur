@@ -20,7 +20,6 @@ export const ILLUSTRATIONS: Record<string, string[]> = {
   'gambar-target': ['target', 'sasaran', 'tujuan', 'goal', 'aim'],
   'gambar-paket': ['paket', 'kardus', 'kemasan', 'package', 'box', 'parcel'],
   'gambar-jam': ['jam', 'waktu', 'jam dinding', 'clock', 'time'],
-  'gambar-simpan': ['simpan', 'bookmark', 'save', 'penanda'],
   'gambar-komentar': ['komentar', 'chat', 'pesan', 'comment', 'message', 'speech bubble'],
   'gambar-hati': ['hati', 'suka', 'like', 'love', 'heart'],
   'gambar-bagikan': ['bagikan', 'kirim', 'share', 'send', 'paper plane'],

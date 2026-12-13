@@ -73,10 +73,9 @@ export class PictureLibrary {
   }
 }
 
-/** The closing screen shows what it asks for (save, share, comment, follow). */
+/** The closing screen shows what it asks for (share, comment; otherwise a heart). */
 function ctaPicture(text: string): string {
   const value = ` ${normalizeName(text)}`;
-  if (/ (simpan|save)/.test(value)) return 'gambar-simpan';
   if (/ (bagikan|share|kirim ke)/.test(value)) return 'gambar-bagikan';
   if (/ (komentar|comment|tulis)/.test(value)) return 'gambar-komentar';
   return 'gambar-hati';
