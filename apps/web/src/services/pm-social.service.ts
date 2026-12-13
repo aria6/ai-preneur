@@ -143,6 +143,10 @@ export const produceContentNow = (projectId: string, contentId: string) =>
 export const reviseContent = (projectId: string, contentId: string, note: string) =>
   post(`${contentUrl(projectId, contentId)}/revise`, { note });
 
+/** "Tulis ulang adegan": one screen's animation written again by the Sutradara Adegan. */
+export const rewriteScene = (projectId: string, contentId: string, screen: number, note: string) =>
+  post(`${contentUrl(projectId, contentId)}/rewrite-scene`, { screen, note });
+
 export const rescheduleContent = (projectId: string, contentId: string, scheduledAt: string) =>
   post(`${contentUrl(projectId, contentId)}/reschedule`, { scheduledAt });
 
