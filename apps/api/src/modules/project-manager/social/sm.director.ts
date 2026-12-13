@@ -144,8 +144,11 @@ export async function directContent(deps: {
   projectTitle: string;
   recipe: SmVideoRecipe;
   signal: AbortSignal;
+  /** What it is doing now, for the UI. */
+  onProgress?: (text: string) => void;
 }): Promise<{ recipe: SmVideoRecipe; meta: Record<string, unknown> }> {
   const { db, ai, logger, config, campaign, content, signal } = deps;
+  const report = deps.onProgress ?? (() => undefined);
   let recipe = deps.recipe;
   const screens = recipeScreens(recipe);
   const targets = screens.flatMap((segment, index) => (needsDirection(segment) ? [index] : []));
@@ -183,6 +186,11 @@ export async function directContent(deps: {
   let todo = targets;
   for (let round = 0; round <= FIX_ROUNDS && todo.length > 0; round++) {
     const mode = round === 0 ? 'write' : 'fix';
+    report(
+      mode === 'write'
+        ? `Menulis adegan ${todo.length} layar…`
+        : `Memperbaiki ${todo.length} layar (putaran ${round} dari ${FIX_ROUNDS})…`,
+    );
     try {
       const { scenes, meta } = await ai.smDirector(
         {
@@ -223,6 +231,7 @@ export async function directContent(deps: {
         draft ? { ...rest, scene: { status: 'pending', version: 0, ...draft } } : rest,
       );
     });
+    report(`Mengecek adegan ${checkable.length} layar…`);
     let results: Map<number, string[]>;
     try {
       results = await runCheck(config, checkRecipe, library, palette);
@@ -269,6 +278,7 @@ export async function directContent(deps: {
   }
 
   // Pictures the scenes ask for by name that the library lacks: drawn before the render.
+  report('Menggambar ilustrasi yang belum ada…');
   await drawMissingPictures({
     db,
     ai,

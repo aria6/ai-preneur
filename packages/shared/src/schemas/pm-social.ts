@@ -434,7 +434,15 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   /** Weekly evaluations, newest first (the final one is the report to HQ). */
   evaluations: z.array(smEvaluationSchema),
   /** The last strategy job failed: its message (shown with "Coba lagi"). */
-  failure: z.object({ kind: z.enum(PM_JOB_KINDS), message: z.string(), at: isoDate }).nullable(),
+  failure: z
+    .object({
+      kind: z.enum(PM_JOB_KINDS),
+      message: z.string(),
+      at: isoDate,
+      /** sm_produce: when the runner tries again by itself. */
+      retryAt: isoDate.nullable(),
+    })
+    .nullable(),
   /**
    * Project tasks this mandate depends on. The campaign starts only when all are done
    * (or cancelled); their results/notes are given to the Manager's strategy.

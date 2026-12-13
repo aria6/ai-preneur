@@ -52,6 +52,7 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * PUT  /projects/:projectId/strategy             { content } change the approved strategy (waiting for account)
  * POST /projects/:projectId/strategy/revise      { note } (in review, or after approval while waiting for account)
  * POST /projects/:projectId/strategy/retry       re-run a failed strategy job
+ * POST /projects/:projectId/produce/retry        re-run a failed content production job
  * GET  /voices · POST /voices/preview           Edge TTS voices / "Coba dengar" (audio/mpeg)
  * PUT  /projects/:projectId/voice                { voice, rate, pitch } narration of the campaign
  * PUT  /projects/:projectId/video-settings       { theme, music } look of the campaign's videos
@@ -219,6 +220,11 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const { projectId } = parseInput(params, req.params);
     const { note } = parseInput(pmReviseRequestSchema, req.body);
     await detail(res, service.reviseStrategy(requireAuthContext(req), projectId, note));
+  });
+
+  router.post('/projects/:projectId/produce/retry', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    await detail(res, service.retryProduce(requireAuthContext(req), projectId));
   });
 
   router.post('/projects/:projectId/strategy/retry', canManage, async (req, res) => {

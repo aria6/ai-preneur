@@ -84,6 +84,12 @@ export function createSmJobs(deps: {
     video.directorEnabled &&
     recipe.visualStyle === 'animasi-2d' &&
     recipeScreens(recipe).some(needsDirection);
+  /** Shown in the campaign page while the job works (best effort). */
+  const progress = (job: PmAiJobRow, text: string, contentId: string | null = null) => {
+    void createPmRepository(db)
+      .setJobProgress(job.id, text, contentId)
+      .catch(() => undefined);
+  };
   const pm = createPmRepository(db);
   const sm = createSmRepository(db);
 
@@ -123,6 +129,7 @@ export function createSmJobs(deps: {
           projectTitle: project.title,
           recipe,
           signal,
+          onProgress: (text) => progress(job, text, content.id),
         })
       : { recipe, meta: {} };
     await db.transaction(async (tx) => {
@@ -256,6 +263,7 @@ export function createSmJobs(deps: {
 
       const started = Date.now();
       const library = new PictureLibrary(await loadLibrary(db));
+      progress(job, `Menulis naskah ${items.length} konten…`);
       const { recipes, meta } = await ai.smCreator(
         {
           language: campaign.language as SmLanguage,
@@ -284,6 +292,7 @@ export function createSmJobs(deps: {
         signal,
       );
       // Pictures the scripts ask for that the library lacks: drawn now, used right away.
+      progress(job, 'Menggambar ilustrasi yang belum ada…');
       await drawMissingPictures({
         db,
         ai,

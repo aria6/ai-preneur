@@ -71,7 +71,7 @@ import {
   toThemeDto,
 } from './sm.themes.js';
 import type { RenderWorker } from './sm.render-worker.js';
-import type { CampaignRunner } from './sm.runner.js';
+import { JOB_RETRY_AFTER_MS, type CampaignRunner } from './sm.runner.js';
 import { withScreen } from './sm.director.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
 import {
@@ -567,6 +567,12 @@ export function createSmService(deps: {
               kind: last.kind,
               message: last.errorMessage ?? 'Proses AI gagal.',
               at: (last.finishedAt ?? last.createdAt).toISOString(),
+              retryAt:
+                last.kind === 'sm_produce'
+                  ? new Date(
+                      (last.finishedAt ?? last.createdAt).getTime() + JOB_RETRY_AFTER_MS,
+                    ).toISOString()
+                  : null,
             }
           : null,
     };
@@ -1279,6 +1285,23 @@ export function createSmService(deps: {
           requestedById: auth.user.id,
         });
       });
+      return detail(projectId);
+    },
+
+    /** Runs a failed content production (Creator / Sutradara Adegan) again now. */
+    async retryProduce(auth: AuthContext, projectId: string): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row, project) => {
+        await requireCampaign(tx, row, 'running', 'Mengulang produksi konten');
+        const last = await createPmRepository(tx).lastJob(project.id, 'sm_produce');
+        if (last && (last.status === 'queued' || last.status === 'running'))
+          throw conflict('AI sedang mengerjakan ini.');
+        await queueJob(tx, {
+          projectId: project.id,
+          kind: 'sm_produce',
+          requestedById: auth.user.id,
+        });
+      });
+      logger.info('Content production retried', { projectId, userId: auth.user.id });
       return detail(projectId);
     },
 
