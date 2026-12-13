@@ -1,0 +1,2 @@
+ALTER TABLE "pm_sm_campaigns" ADD COLUMN "video_palette" varchar(20) DEFAULT 'ungu' NOT NULL;--> statement-breakpoint
+ALTER TABLE "pm_sm_campaigns" ADD COLUMN "video_music" boolean DEFAULT true NOT NULL;

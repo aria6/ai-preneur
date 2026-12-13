@@ -1,15 +1,24 @@
 /**
  * "Pengaturan video": the campaign's narration voice (Edge TTS, filtered by the campaign
- * language, or typed manually), a "Coba dengar" preview, and a sample video per template
- * so the owner can judge the style and voice before production starts.
+ * language, or typed manually), a "Coba dengar" preview, the look (color palette,
+ * backsound), and a sample video per template and visual style so the owner can judge
+ * them before production starts.
  */
 import {
+  SM_PALETTE_COLORS,
+  SM_PALETTES,
   SM_TEMPLATE_INFO,
   SM_TEMPLATES,
+  SM_VISUAL_STYLE_INFO,
+  SM_VISUAL_STYLES,
   type SmCampaignDto,
   type SmMandateDetailResponse,
+  type SmPaletteColors,
+  type SmThemeDto,
   type SmRenderDto,
   type SmTemplate,
+  type SmVideoSettings,
+  type SmVisualStyle,
   type SmVoiceDto,
 } from '@ai-preneur/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -202,6 +211,205 @@ function VoiceSettings({
   );
 }
 
+/** A theme swatch: the gradient and the two accents. */
+function ThemeSwatch({ colors }: { colors: SmPaletteColors }) {
+  return (
+    <span
+      className="relative block h-16 w-11 overflow-hidden rounded-md"
+      style={{ background: `linear-gradient(160deg, ${colors.from}, ${colors.to})` }}
+    >
+      <span
+        className="absolute right-1 bottom-1 size-3 rounded-full"
+        style={{ background: colors.accent }}
+      />
+      <span
+        className="absolute right-4.5 bottom-1 size-2 rounded-full"
+        style={{ background: colors.accent2 }}
+      />
+    </span>
+  );
+}
+
+function ThemeSettings({
+  campaign,
+  themes,
+  themeJob,
+  canManage,
+  busy,
+  onSave,
+  onRequest,
+  onDelete,
+}: {
+  campaign: SmCampaignDto;
+  themes: SmThemeDto[];
+  themeJob: SmMandateDetailResponse['themeJob'];
+  canManage: boolean;
+  busy: string | null;
+  onSave: (settings: SmVideoSettings) => void;
+  onRequest: (direction: string) => void;
+  onDelete: (themeId: string) => void;
+}) {
+  const [theme, setTheme] = useState(campaign.theme);
+  const [music, setMusic] = useState(campaign.music);
+  const [direction, setDirection] = useState('');
+  const dirty = theme !== campaign.theme || music !== campaign.music;
+  const making = themeJob?.status === 'queued' || themeJob?.status === 'running';
+  const options = [
+    ...themes.map((item) => ({
+      ref: item.ref,
+      name: item.name,
+      hint: item.description,
+      colors: item.colors,
+      ai: item,
+    })),
+    ...SM_PALETTES.map((key) => ({
+      ref: key as string,
+      name: SM_PALETTE_COLORS[key].label,
+      hint: 'Tema bawaan',
+      colors: SM_PALETTE_COLORS[key],
+      ai: null,
+    })),
+  ];
+  const suggestion = campaign.themeSuggestion;
+  const suggested = suggestion
+    ? options.find((option) => option.ref === suggestion.theme)
+    : undefined;
+  return (
+    <div className="mt-5 space-y-3">
+      <h3 className="text-sm font-semibold text-slate-800">Tema & suara latar</h3>
+      {suggestion && suggested && (
+        <div className="flex flex-wrap items-start gap-3 rounded-lg border border-primary-100 bg-primary-50 p-3 text-sm">
+          <ThemeSwatch colors={suggested.colors} />
+          <div className="min-w-48 flex-1">
+            <p className="font-medium text-slate-800">
+              {campaign.theme === suggestion.theme ? 'Dipilih AI' : 'Rekomendasi AI'}:{' '}
+              {suggested.name}
+            </p>
+            {suggestion.reason && <p className="text-slate-600">{suggestion.reason}</p>}
+            {campaign.themeByOwner && campaign.theme !== suggestion.theme && (
+              <p className="mt-1 text-xs text-slate-500">
+                Anda sudah memilih tema sendiri, jadi rekomendasi ini tidak dipasang otomatis.
+              </p>
+            )}
+          </div>
+          {canManage && theme !== suggestion.theme && (
+            <Button variant="secondary" size="sm" onClick={() => setTheme(suggestion.theme)}>
+              Pilih rekomendasi
+            </Button>
+          )}
+        </div>
+      )}
+      <div>
+        <p className="mb-1.5 text-sm text-slate-700">Tema video</p>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tema video">
+          {options.map((option) => {
+            const selected = option.ref === theme;
+            return (
+              <div key={option.ref} className="relative">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  title={option.hint}
+                  disabled={!canManage}
+                  onClick={() => setTheme(option.ref)}
+                  className={`flex w-24 flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-xs ${
+                    selected
+                      ? 'border-primary-500 ring-2 ring-primary-200'
+                      : 'border-slate-200 hover:border-slate-300'
+                  } disabled:cursor-not-allowed`}
+                >
+                  <ThemeSwatch colors={option.colors} />
+                  <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
+                  {option.ref === suggestion?.theme ? (
+                    <span className="text-[10px] font-medium text-primary-600">Pilihan AI</span>
+                  ) : (
+                    option.ai?.forThisCampaign && (
+                      <span className="text-[10px] text-primary-600">AI · campaign ini</span>
+                    )
+                  )}
+                </button>
+                {option.ai && canManage && option.ref !== campaign.theme && (
+                  <button
+                    type="button"
+                    aria-label={`Hapus tema ${option.name}`}
+                    disabled={busy !== null}
+                    onClick={() => option.ai && onDelete(option.ai.id)}
+                    className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full border border-slate-200 bg-white text-xs text-slate-500 hover:text-red-600"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {canManage && (
+        <div className="rounded-lg bg-slate-50 p-3">
+          <p className="mb-2 text-sm text-slate-700">
+            Buat 3 tema warna baru dengan AI, sesuai topik campaign.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-56 flex-1">
+              <TextField
+                label="Arahan (opsional)"
+                maxLength={300}
+                placeholder="mis. segar dan alami, nuansa hijau"
+                value={direction}
+                onChange={(event) => setDirection(event.target.value)}
+              />
+            </div>
+            <Button
+              variant="secondary"
+              loading={busy === 'themes'}
+              disabled={making}
+              onClick={() => onRequest(direction)}
+            >
+              Buat tema dengan AI
+            </Button>
+          </div>
+          {making && (
+            <p className="mt-2 text-xs text-slate-500">
+              Desainer Tema sedang membuat 3 tema… (menunggu giliran AI, bisa beberapa menit)
+            </p>
+          )}
+          {themeJob?.status === 'failed' && (
+            <p className="mt-2 text-xs text-red-600">Gagal membuat tema: {themeJob.message}</p>
+          )}
+        </div>
+      )}
+      <label className="flex items-start gap-2 text-sm text-slate-700">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={music}
+          disabled={!canManage}
+          onChange={(event) => setMusic(event.target.checked)}
+        />
+        <span>
+          Musik latar & efek suara
+          <span className="block text-xs text-slate-500">
+            Musik dibuat otomatis sesuai suasana tiap konten, mengecil saat narasi berbicara, dan
+            memudar pelan di akhir.
+          </span>
+        </span>
+      </label>
+      {canManage && (
+        <Button
+          variant="secondary"
+          size="sm"
+          loading={busy === 'look'}
+          disabled={!dirty}
+          onClick={() => onSave({ theme, music })}
+        >
+          Simpan tema & musik
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function formatSize(bytes: number | null): string {
   if (!bytes) return '';
   return bytes >= 1_048_576
@@ -298,6 +506,8 @@ export function VideoPanel({
   projectId,
   campaign,
   samples,
+  themes,
+  themeJob,
   canManage,
   busy,
   act,
@@ -305,6 +515,8 @@ export function VideoPanel({
   projectId: string;
   campaign: SmCampaignDto;
   samples: SmRenderDto[];
+  themes: SmThemeDto[];
+  themeJob: SmMandateDetailResponse['themeJob'];
   canManage: boolean;
   busy: string | null;
   act: (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
@@ -313,8 +525,9 @@ export function VideoPanel({
     <Card className="p-4">
       <h2 className="font-semibold text-slate-900">Pengaturan video</h2>
       <p className="mb-4 text-sm text-slate-500">
-        Suara narasi dipakai untuk semua video campaign ini. Buat contoh video untuk menilai gaya
-        dan suaranya; render berjalan satu per satu di server, jadi bisa butuh beberapa menit.
+        Suara, tema, dan musik latar dipakai untuk semua video campaign ini (gaya visual dipilih AI
+        per konten dan bisa anda ubah saat meninjau). Buat contoh video untuk menilainya; render
+        berjalan satu per satu di server, jadi bisa butuh beberapa menit.
       </p>
       <VoiceSettings
         key={`${campaign.voice}|${campaign.voiceRate}|${campaign.voicePitch}`}
@@ -323,21 +536,89 @@ export function VideoPanel({
         busy={busy === 'voice'}
         onSave={(settings) => void act('voice', () => smService.setVoice(projectId, settings))}
       />
-      <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-800">Contoh video per gaya</h3>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {SM_TEMPLATES.map((template) => (
-          <SampleCard
-            key={template}
-            template={template}
-            render={samples.find((sample) => sample.template === template)}
-            canManage={canManage}
-            busy={busy === `sample:${template}`}
-            onRender={() =>
-              void act(`sample:${template}`, () => smService.requestSample(projectId, template))
-            }
-          />
-        ))}
-      </div>
+      <ThemeSettings
+        key={`${campaign.theme}|${campaign.music}`}
+        campaign={campaign}
+        themes={themes}
+        themeJob={themeJob}
+        canManage={canManage}
+        busy={busy === 'look' || busy === 'themes' || busy?.startsWith('theme:') ? busy : null}
+        onSave={(settings) =>
+          void act('look', () => smService.setVideoSettings(projectId, settings))
+        }
+        onRequest={(direction) =>
+          void act('themes', () => smService.requestThemes(projectId, direction))
+        }
+        onDelete={(themeId) =>
+          void act(`theme:${themeId}`, () => smService.deleteTheme(projectId, themeId))
+        }
+      />
+      <SampleList
+        projectId={projectId}
+        samples={samples}
+        canManage={canManage}
+        busy={busy}
+        act={act}
+      />
     </Card>
+  );
+}
+
+function SampleList({
+  projectId,
+  samples,
+  canManage,
+  busy,
+  act,
+}: {
+  projectId: string;
+  samples: SmRenderDto[];
+  canManage: boolean;
+  busy: string | null;
+  act: (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
+}) {
+  const [style, setStyle] = useState<SmVisualStyle>('animasi-2d');
+  return (
+    <>
+      <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-800">Contoh video</h3>
+        <div className="flex rounded-lg border border-slate-200 p-0.5" role="tablist">
+          {SM_VISUAL_STYLES.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={key === style}
+              onClick={() => setStyle(key)}
+              className={`rounded-md px-3 py-1 text-sm ${
+                key === style ? 'bg-primary-600 text-white' : 'text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {SM_VISUAL_STYLE_INFO[key].label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="mb-3 text-xs text-slate-500">{SM_VISUAL_STYLE_INFO[style].description}</p>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {SM_TEMPLATES.map((template) => {
+          const key = `sample:${template}:${style}`;
+          return (
+            <SampleCard
+              key={`${template}:${style}`}
+              template={template}
+              render={samples.find(
+                (sample) => sample.template === template && sample.visualStyle === style,
+              )}
+              canManage={canManage}
+              busy={busy === key}
+              onRender={() =>
+                void act(key, () => smService.requestSample(projectId, template, style))
+              }
+            />
+          );
+        })}
+      </div>
+    </>
   );
 }

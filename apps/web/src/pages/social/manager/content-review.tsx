@@ -3,10 +3,16 @@
  * do now (approve, edit the script, ask for a revision, reschedule, cancel).
  */
 import {
+  SM_COMPOSE_LAYOUT_INFO,
   SM_CONTENT_STATUS_LABELS,
+  SM_MUSIC_MOOD_LABELS,
+  SM_MUSIC_MOODS,
   SM_REVIEW_DEADLINE_MINUTES,
+  SM_SCENE_INFO,
   SM_TEMPLATE_INFO,
   SM_TEMPLATES,
+  SM_VISUAL_STYLE_INFO,
+  SM_VISUAL_STYLES,
   type SmContentDto,
   type SmContentStatus,
   type SmMandateDetailResponse,
@@ -173,19 +179,60 @@ function RecipeEditor({
         onSubmit({ ...recipe, hashtags: parseTags(tags) });
       }}
     >
-      <SelectField
-        label="Gaya video"
-        value={recipe.template}
-        onChange={(event) =>
-          setRecipe({ ...recipe, template: event.target.value as SmVideoRecipe['template'] })
-        }
-      >
-        {SM_TEMPLATES.map((key) => (
-          <option key={key} value={key}>
-            {SM_TEMPLATE_INFO[key].label}
-          </option>
-        ))}
-      </SelectField>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SelectField
+          label="Gaya visual"
+          value={recipe.visualStyle}
+          onChange={(event) =>
+            setRecipe({
+              ...recipe,
+              visualStyle: event.target.value as SmVideoRecipe['visualStyle'],
+            })
+          }
+        >
+          {SM_VISUAL_STYLES.map((key) => (
+            <option key={key} value={key}>
+              {SM_VISUAL_STYLE_INFO[key].label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Susunan video"
+          value={recipe.template}
+          onChange={(event) =>
+            setRecipe({ ...recipe, template: event.target.value as SmVideoRecipe['template'] })
+          }
+        >
+          {SM_TEMPLATES.map((key) => (
+            <option key={key} value={key}>
+              {SM_TEMPLATE_INFO[key].label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Musik latar"
+          value={recipe.musicMood ?? ''}
+          onChange={(event) =>
+            setRecipe({
+              ...recipe,
+              musicMood: (event.target.value || null) as SmVideoRecipe['musicMood'],
+            })
+          }
+        >
+          {SM_MUSIC_MOODS.map((key) => (
+            <option key={key} value={key}>
+              {SM_MUSIC_MOOD_LABELS[key]}
+            </option>
+          ))}
+          <option value="">Tanpa musik</option>
+        </SelectField>
+      </div>
+      {recipe.visualStyle === 'animasi-2d' && (
+        <p className="text-xs text-slate-500">
+          Gambar dan adegan tiap layar dipilih AI. Layar tanpa adegan (mis. naskah lama atau poin
+          baru) otomatis diberi gambar yang cocok dengan teksnya.
+        </p>
+      )}
       <div className="space-y-2">
         <p className="text-sm font-medium text-slate-700">Isi video (urut per layar)</p>
         <SegmentFields
@@ -245,6 +292,17 @@ function RecipeEditor({
           onChange={(cta) => setRecipe({ ...recipe, cta })}
         />
       </div>
+      <TextField
+        label="Judul cover (opsional)"
+        value={recipe.coverTitle}
+        maxLength={60}
+        placeholder={recipe.hook.text}
+        onChange={(event) => setRecipe({ ...recipe, coverTitle: event.target.value })}
+      />
+      <p className="-mt-2 text-xs text-slate-500">
+        Kosong = memakai teks hook. Kalau yang diubah hanya judul cover, caption, atau hashtag,
+        videonya tidak dirender ulang (cover dibuat ulang dalam hitungan detik).
+      </p>
       <TextAreaField
         label="Caption"
         rows={4}
@@ -276,12 +334,28 @@ function ScriptView({ recipe }: { recipe: SmVideoRecipe }) {
     ...recipe.points.map((segment, index) => ({ label: `Poin ${index + 1}`, segment })),
     { label: 'Penutup', segment: recipe.cta },
   ];
+  const animated = recipe.visualStyle === 'animasi-2d';
   return (
     <div className="space-y-3 text-sm">
+      <p className="text-xs text-slate-500">
+        Gaya visual: <b>{SM_VISUAL_STYLE_INFO[recipe.visualStyle].label}</b> · Susunan:{' '}
+        <b>{SM_TEMPLATE_INFO[recipe.template].label}</b> · Musik:{' '}
+        <b>{recipe.musicMood ? SM_MUSIC_MOOD_LABELS[recipe.musicMood] : 'Tanpa musik'}</b>
+      </p>
       <ol className="space-y-2">
         {segments.map(({ label, segment }) => (
           <li key={label} className="rounded-lg bg-slate-50 p-2.5">
-            <p className="text-xs font-semibold text-slate-500">{label}</p>
+            <p className="text-xs font-semibold text-slate-500">
+              {label}
+              {animated && segment.visual && (
+                <span className="font-normal">
+                  {' '}
+                  · Adegan: {SM_SCENE_INFO[segment.visual.scene]}
+                  {segment.visual.layout &&
+                    ` (${SM_COMPOSE_LAYOUT_INFO[segment.visual.layout].label.toLowerCase()})`}
+                </span>
+              )}
+            </p>
             <p className="font-medium text-slate-900">
               {segment.heading && <span className="text-violet-700">{segment.heading} · </span>}
               {segment.text}
@@ -367,34 +441,54 @@ export function ContentPanel({
       )}
 
       <div className="grid gap-4 md:grid-cols-[240px_1fr]">
-        <div className="mx-auto flex aspect-[9/16] w-full max-w-[240px] items-center justify-center overflow-hidden rounded-lg bg-slate-100">
-          {hasVideo && render ? (
-            <video
-              src={smService.renderUrl(render.id, 'video')}
-              poster={smService.renderUrl(render.id, 'thumbnail')}
-              controls
-              preload="metadata"
-              className="size-full object-contain"
-            />
-          ) : status === 'scripting' || status === 'rendering' ? (
-            <div className="flex flex-col items-center gap-2 px-4 text-center text-xs text-slate-500">
-              <Spinner className="size-6" />
-              {status === 'scripting'
-                ? 'Creator sedang menulis naskah'
-                : render?.status === 'running'
-                  ? `Merender ${render.progress}%`
-                  : content.rushRequested
-                    ? 'Menunggu giliran render'
-                    : 'Menunggu giliran render (malam hari, kecuali tayang < 48 jam)'}
-            </div>
-          ) : (
-            <p className="px-4 text-center text-xs text-slate-500">
-              {content.mediaDeleted
-                ? 'Berkas video sudah dihapus setelah tayang.'
-                : status === 'planned'
-                  ? 'Produksi otomatis dimulai sekitar seminggu sebelum jadwal, atau klik "Produksi sekarang".'
-                  : 'Belum ada video.'}
-            </p>
+        <div className="space-y-2">
+          <div className="mx-auto flex aspect-[9/16] w-full max-w-[240px] items-center justify-center overflow-hidden rounded-lg bg-slate-100">
+            {hasVideo && render ? (
+              <video
+                src={smService.renderUrl(render.id, 'video')}
+                poster={`${smService.renderUrl(render.id, 'thumbnail')}?v=${encodeURIComponent(recipe?.coverTitle ?? '')}`}
+                controls
+                preload="metadata"
+                className="size-full object-contain"
+              />
+            ) : status === 'scripting' || status === 'rendering' ? (
+              <div className="flex flex-col items-center gap-2 px-4 text-center text-xs text-slate-500">
+                <Spinner className="size-6" />
+                {status === 'scripting'
+                  ? 'Creator sedang menulis naskah'
+                  : render?.status === 'running'
+                    ? `Merender ${render.progress}%`
+                    : content.rushRequested
+                      ? 'Menunggu giliran render'
+                      : 'Menunggu giliran render (malam hari, kecuali tayang < 48 jam)'}
+              </div>
+            ) : (
+              <p className="px-4 text-center text-xs text-slate-500">
+                {content.mediaDeleted
+                  ? 'Berkas video sudah dihapus setelah tayang.'
+                  : status === 'planned'
+                    ? 'Produksi otomatis dimulai sekitar seminggu sebelum jadwal, atau klik "Produksi sekarang".'
+                    : 'Belum ada video.'}
+              </p>
+            )}
+          </div>
+          {hasVideo && render && (
+            <a
+              href={`${smService.renderUrl(render.id, 'thumbnail')}?v=${encodeURIComponent(recipe?.coverTitle ?? '')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="mx-auto flex max-w-[240px] items-center gap-2 rounded-lg border border-slate-200 p-1.5 text-xs text-slate-600 hover:bg-slate-50"
+            >
+              <img
+                src={`${smService.renderUrl(render.id, 'thumbnail')}?v=${encodeURIComponent(recipe?.coverTitle ?? '')}`}
+                alt="Cover Reels"
+                className="h-16 w-9 rounded object-cover"
+              />
+              <span>
+                <span className="block font-medium text-slate-800">Cover Reels</span>
+                Dipasang sebagai cover saat diunggah ke Instagram.
+              </span>
+            </a>
           )}
         </div>
         <div className="min-w-0 space-y-3">

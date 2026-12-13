@@ -14,18 +14,31 @@ import {
   type DatabaseExecutor,
   type PmSmRenderRow,
 } from '@ai-preneur/database';
-import type { SmVideoRecipe, SmVoiceSettings } from '@ai-preneur/shared';
+import { SM_PALETTES, type SmVideoRecipe } from '@ai-preneur/shared';
 import { RENDER_CLI_PATH, type RenderJob, type RenderResult } from '@ai-preneur/video';
 
 import type { VideoConfig } from '../../../config/env.js';
 import type { Logger } from '../../../core/logger.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
-import { openContentReview, raiseContentIssue } from './sm.content.js';
+import { openContentReview, raiseContentIssue, type SmRenderLook } from './sm.content.js';
+import { loadLibrary } from './sm.illustrations.js';
+import { renderTheme } from './sm.themes.js';
 import { createSmRepository } from './sm.repository.js';
 
 const POLL_MS = 5_000;
 const RENDER_TIMEOUT_MS = 25 * 60_000;
 /** The render keeps the server usable: lowest CPU priority. */
+/** The render's theme: an AI theme (loaded now; deleted → default) or a built-in palette. */
+async function renderLook(
+  db: Database,
+  stored: string | undefined,
+): Promise<Pick<RenderJob, 'palette' | 'theme'>> {
+  const theme = await renderTheme(db, stored);
+  if (theme) return { theme };
+  const palette = SM_PALETTES.find((name) => name === stored);
+  return palette ? { palette } : {};
+}
+
 const NICE = '19';
 /** Content due this soon renders even outside the off-peak hours. */
 const URGENT_WITHIN_MS = 48 * 3_600_000;
@@ -35,6 +48,11 @@ export interface RenderWorker {
   stop(): Promise<void>;
   /** Check the queue now (a render was just requested). */
   wake(): void;
+  /**
+   * Makes the cover of a finished render again from its (updated) recipe — the video is
+   * kept. Runs now, beside the queue (a still image takes seconds).
+   */
+  refreshCover(renderId: string): Promise<void>;
 }
 
 /** Turns render failures into a message the owner can act on. */
@@ -123,12 +141,12 @@ export function createRenderWorker(deps: {
     return campaign?.username ? `@${campaign.username}` : '';
   }
 
-  function runChild(jobFile: string, render: PmSmRenderRow): Promise<RenderResult> {
+  function runChild(jobFile: string, render: PmSmRenderRow, track = true): Promise<RenderResult> {
     return new Promise((resolve, reject) => {
       const proc = spawn('nice', ['-n', NICE, process.execPath, RENDER_CLI_PATH, jobFile], {
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      child = proc;
+      if (track) child = proc;
       let stdout = '';
       let lastError = '';
       let lastSaved = 0;
@@ -144,6 +162,7 @@ export function createRenderWorker(deps: {
         for (const line of chunk.toString().split('\n')) {
           const progress = /^progress ([\d.]+)/.exec(line);
           if (progress) {
+            if (!track) continue;
             const percent = Math.round(Number(progress[1]) * 100);
             if (percent - lastSaved >= 5) {
               lastSaved = percent;
@@ -163,7 +182,7 @@ export function createRenderWorker(deps: {
       });
       proc.on('close', (code) => {
         clearTimeout(timeout);
-        child = null;
+        if (track) child = null;
         if (code === 0) {
           const last = stdout.trim().split('\n').at(-1) ?? '';
           try {
@@ -180,7 +199,7 @@ export function createRenderWorker(deps: {
     const workDir = await mkdtemp(join(tmpdir(), 'aip-render-'));
     const started = Date.now();
     try {
-      const voice = render.voice as SmVoiceSettings;
+      const voice = render.voice as SmRenderLook;
       const job: RenderJob = {
         recipe: render.recipe as SmVideoRecipe,
         voice: { voice: voice.voice, rate: voice.rate, pitch: voice.pitch },
@@ -189,6 +208,9 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: config.concurrency,
+        ...(await renderLook(db, voice.palette)),
+        music: voice.music ?? true,
+        library: await loadLibrary(db),
       };
       const jobFile = join(workDir, 'job.json');
       await writeFile(jobFile, JSON.stringify(job));
@@ -232,6 +254,42 @@ export function createRenderWorker(deps: {
         });
         await contentRendered(tx, render, message);
       });
+    } finally {
+      await rm(workDir, { recursive: true, force: true });
+    }
+  }
+
+  async function refreshCover(renderId: string): Promise<void> {
+    const render = await repo.findRender(renderId);
+    if (!render || render.status !== 'succeeded' || !render.videoKey)
+      throw new Error('Video belum jadi, cover tidak bisa dibuat ulang.');
+    const workDir = await mkdtemp(join(tmpdir(), 'aip-cover-'));
+    try {
+      const voice = render.voice as SmRenderLook;
+      const job: RenderJob = {
+        recipe: render.recipe as SmVideoRecipe,
+        voice: { voice: voice.voice, rate: voice.rate, pitch: voice.pitch },
+        label: await campaignLabel(render),
+        tts: config.tts,
+        workDir,
+        browserExecutable: config.browserExecutable,
+        concurrency: 1,
+        ...(await renderLook(db, voice.palette)),
+        music: voice.music ?? true,
+        library: await loadLibrary(db),
+        mode: 'cover',
+      };
+      const jobFile = join(workDir, 'job.json');
+      await writeFile(jobFile, JSON.stringify(job));
+      const result = await runChild(jobFile, render, false).catch((error: unknown) => {
+        throw new Error(friendlyError(error instanceof Error ? error.message : String(error)));
+      });
+      const thumbnailKey =
+        render.thumbnailKey ??
+        join(campaignMediaPrefix(render.campaignId), render.id, 'thumbnail.jpg');
+      await media.put(thumbnailKey, result.thumbnailFile);
+      if (!render.thumbnailKey) await repo.updateRender(render.id, { thumbnailKey });
+      logger.info('Video cover refreshed', { renderId });
     } finally {
       await rm(workDir, { recursive: true, force: true });
     }
@@ -287,5 +345,6 @@ export function createRenderWorker(deps: {
     wake() {
       void tick();
     },
+    refreshCover,
   };
 }

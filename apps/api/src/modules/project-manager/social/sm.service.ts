@@ -1,4 +1,9 @@
 import {
+  and,
+  eq,
+  ne,
+  pmSmCampaigns,
+  pmSmThemes,
   type Database,
   type DatabaseExecutor,
   type PmDocumentRow,
@@ -25,6 +30,8 @@ import {
   type SmTemplate,
   type SmVoiceDto,
   type SmVoicePreviewRequest,
+  type SmVideoSettings,
+  type SmVisualStyle,
   type SmVoiceSettings,
   type startSmCampaignRequestSchema,
 } from '@ai-preneur/shared';
@@ -47,7 +54,20 @@ import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
 import { sampleRecipe, VOICE_PREVIEW_TEXT } from './sm-samples.js';
-import { campaignVoice, openContentReview, queueContentRender } from './sm.content.js';
+import {
+  campaignRenderLook,
+  campaignVoice,
+  openContentReview,
+  queueContentRender,
+} from './sm.content.js';
+import {
+  findTheme,
+  listThemes,
+  normalizeThemeRef,
+  themeIdOf,
+  themeRef,
+  toThemeDto,
+} from './sm.themes.js';
 import type { RenderWorker } from './sm.render-worker.js';
 import type { CampaignRunner } from './sm.runner.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
@@ -78,6 +98,15 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
     voice: campaignVoice(campaign).voice,
     voiceRate: campaign.voiceRate,
     voicePitch: campaign.voicePitch,
+    theme: normalizeThemeRef(campaign.videoPalette),
+    themeByOwner: campaign.videoThemeByOwner,
+    themeSuggestion: campaign.videoThemeSuggestion
+      ? {
+          theme: normalizeThemeRef(campaign.videoThemeSuggestion),
+          reason: campaign.videoThemeReason ?? '',
+        }
+      : null,
+    music: campaign.videoMusic,
     createdAt: campaign.createdAt.toISOString(),
     completedAt: iso(campaign.completedAt),
   };
@@ -89,6 +118,7 @@ function toRenderDto(render: PmSmRenderRow, queue: { id: string }[]): SmRenderDt
     id: render.id,
     kind: render.kind,
     template: render.template as SmTemplate,
+    visualStyle: renderStyle(render),
     status: render.status,
     progress: render.progress,
     queuePosition: position >= 0 ? position : null,
@@ -100,10 +130,45 @@ function toRenderDto(render: PmSmRenderRow, queue: { id: string }[]): SmRenderDt
   };
 }
 
-/** Latest sample per template. */
+const renderStyle = (render: PmSmRenderRow): SmVisualStyle =>
+  (render.recipe as Partial<SmVideoRecipe> | null)?.visualStyle === 'animasi-2d'
+    ? 'animasi-2d'
+    : 'teks';
+
+/** Two recipes make the same video (cover title, caption and hashtags aside). */
+const videoKey = (recipe: SmVideoRecipe) =>
+  canonical({
+    ...recipe,
+    visualStyle: recipe.visualStyle ?? 'teks',
+    musicMood: recipe.musicMood ?? null,
+    coverTitle: '',
+    caption: '',
+    hashtags: [],
+  });
+
+function sameVideo(a: SmVideoRecipe, b: SmVideoRecipe): boolean {
+  return videoKey(a) === videoKey(b);
+}
+
+/** JSON with sorted keys (jsonb does not keep key order); empty values dropped. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object')
+    return `{${Object.entries(value)
+      .filter(([, item]) => item !== undefined && item !== '')
+      .toSorted(([x], [y]) => x.localeCompare(y))
+      .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
+      .join(',')}}`;
+  return JSON.stringify(value ?? null);
+}
+
+/** Latest sample per template and visual style. */
 function latestSamples(rows: PmSmRenderRow[]): PmSmRenderRow[] {
   const seen = new Set<string>();
-  return rows.filter((row) => (seen.has(row.template) ? false : (seen.add(row.template), true)));
+  return rows.filter((row) => {
+    const key = `${row.template}:${renderStyle(row)}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
 }
 
 const VOICE_CACHE_MS = 24 * 3_600_000;
@@ -257,7 +322,7 @@ export function createSmService(deps: {
   worker: Pick<PmWorker, 'wake' | 'cancel'> | null;
   media: MediaStorage;
   video: VideoConfig;
-  renders: Pick<RenderWorker, 'wake'> | null;
+  renders: Pick<RenderWorker, 'wake' | 'refreshCover'> | null;
   runner: Pick<CampaignRunner, 'wake'> | null;
 }) {
   const { db, logger, social, worker, media, video, renders, runner } = deps;
@@ -337,18 +402,31 @@ export function createSmService(deps: {
     const campaigns = await sm.campaignsOf([row.mandate.id]);
     const campaign = campaignOf(campaigns, row.mandate.id);
     const live = campaign && campaign.status !== 'cancelled' ? campaign : null;
-    const [documents, contents, active, lastStrategy, lastProduce, tasks, samples, queue, counts] =
-      await Promise.all([
-        pm.listDocuments(projectId),
-        live ? sm.listContents(live.id) : [],
-        pm.activeJobs(),
-        pm.lastJob(projectId, 'sm_strategy'),
-        pm.lastJob(projectId, 'sm_produce'),
-        pm.listTasks(projectId),
-        live ? sm.listSamples(live.id) : [],
-        sm.queuedRenders(),
-        sm.openDecisionCounts(),
-      ]);
+    const [
+      documents,
+      contents,
+      active,
+      lastStrategy,
+      lastProduce,
+      tasks,
+      samples,
+      queue,
+      counts,
+      themes,
+      lastTheme,
+    ] = await Promise.all([
+      pm.listDocuments(projectId),
+      live ? sm.listContents(live.id) : [],
+      pm.activeJobs(),
+      pm.lastJob(projectId, 'sm_strategy'),
+      pm.lastJob(projectId, 'sm_produce'),
+      pm.listTasks(projectId),
+      live ? sm.listSamples(live.id) : [],
+      sm.queuedRenders(),
+      sm.openDecisionCounts(),
+      listThemes(db),
+      pm.lastJob(projectId, 'sm_theme'),
+    ]);
     const renders = new Map(
       (await sm.rendersByIds(contents.flatMap((c) => (c.renderId ? [c.renderId] : [])))).map(
         (render) => [render.id, render],
@@ -385,6 +463,17 @@ export function createSmService(deps: {
         : [],
       activeJob: toActiveJobDto(activeJob),
       samples: latestSamples(samples).map((render) => toRenderDto(render, queue)),
+      themes: themes
+        .map((theme) => toThemeDto(theme, live?.id ?? null))
+        .toSorted((a, b) => Number(b.forThisCampaign) - Number(a.forThisCampaign)),
+      themeJob:
+        live && lastTheme && lastTheme.createdAt >= live.createdAt
+          ? lastTheme.status === 'queued' || lastTheme.status === 'running'
+            ? { status: lastTheme.status, message: null }
+            : lastTheme.status === 'failed'
+              ? { status: 'failed', message: lastTheme.errorMessage ?? 'Proses AI gagal.' }
+              : null
+          : null,
       prerequisites: mandatePrerequisites(tasks, row.mandate.id).map((task) => ({
         ref: task.ref,
         title: task.title,
@@ -586,7 +675,12 @@ export function createSmService(deps: {
         await txSm.updateCampaign(campaign.id, {
           status: campaign.accountId ? 'running' : 'waiting_account',
         });
+        // First approval: the Desainer Tema proposes 3 themes (the first is applied).
+        const lastTheme = await txPm.lastJob(project.id, 'sm_theme');
+        if (!lastTheme || lastTheme.createdAt < campaign.createdAt)
+          await queueJob(tx, { projectId: project.id, kind: 'sm_theme', requestedById: null });
       });
+      worker?.wake();
       logger.info('Social campaign strategy approved', { projectId, edited: Boolean(edited) });
       return detail(projectId);
     },
@@ -719,11 +813,94 @@ export function createSmService(deps: {
       return detail(projectId);
     },
 
-    /** Renders a fixed sample in a template with the campaign's voice (replaces the old one). */
+    /** Palette and backsound of the campaign's videos (used by the next renders). */
+    async setVideoSettings(
+      auth: AuthContext,
+      projectId: string,
+      settings: SmVideoSettings,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row) => {
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        const themeId = themeIdOf(settings.theme);
+        if (themeId && !(await findTheme(tx, themeId))) throw conflict('Tema tidak ditemukan.');
+        await createSmRepository(tx).updateCampaign(campaign.id, {
+          videoPalette: settings.theme,
+          videoMusic: settings.music,
+          // Saving another theme makes it the owner's: the Desainer Tema stops changing it.
+          ...(settings.theme !== normalizeThemeRef(campaign.videoPalette)
+            ? { videoThemeByOwner: true }
+            : {}),
+        });
+      });
+      logger.info('Social campaign video look set', {
+        projectId,
+        ...settings,
+        userId: auth.user.id,
+      });
+      return detail(projectId);
+    },
+
+    /** "Buat tema dengan AI": 3 more themes (Desainer Tema), with an optional direction. */
+    async requestThemes(
+      auth: AuthContext,
+      projectId: string,
+      direction: string | undefined,
+    ): Promise<SmMandateDetailResponse> {
+      await withMandate(projectId, async (tx, row) => {
+        const campaign = await createSmRepository(tx).openCampaignOfMandate(row.mandate.id);
+        if (!campaign || campaign.status === 'completed')
+          throw conflict('Tidak ada campaign aktif.');
+        const last = await createPmRepository(tx).lastJob(projectId, 'sm_theme');
+        if (last?.status === 'queued' || last?.status === 'running')
+          throw conflict('Tema sedang dibuat, tunggu sebentar.');
+        await queueJob(tx, {
+          projectId,
+          kind: 'sm_theme',
+          revisionNote: direction?.trim() || null,
+          requestedById: auth.user.id,
+        });
+      });
+      worker?.wake();
+      logger.info('Social campaign themes requested', { projectId, userId: auth.user.id });
+      return detail(projectId);
+    },
+
+    /** Removes an AI theme no running campaign uses. */
+    async deleteTheme(
+      auth: AuthContext,
+      projectId: string,
+      themeId: string,
+    ): Promise<SmMandateDetailResponse> {
+      await requireMandate(projectId);
+      const ref = themeRef(themeId);
+      const users = await db
+        .select({ id: pmSmCampaigns.id })
+        .from(pmSmCampaigns)
+        .where(
+          and(
+            eq(pmSmCampaigns.videoPalette, ref),
+            ne(pmSmCampaigns.status, 'completed'),
+            ne(pmSmCampaigns.status, 'cancelled'),
+          ),
+        );
+      if (users.length > 0)
+        throw conflict('Tema ini sedang dipakai campaign aktif. Pilih tema lain dulu.');
+      await db.delete(pmSmThemes).where(eq(pmSmThemes.id, themeId));
+      logger.info('Social theme deleted', { themeId, userId: auth.user.id });
+      return detail(projectId);
+    },
+
+    /**
+     * Renders a fixed sample in a template and visual style with the campaign's voice and
+     * look (replaces the old one).
+     */
     async requestSample(
       auth: AuthContext,
       projectId: string,
       template: SmTemplate,
+      visualStyle: SmVisualStyle,
     ): Promise<SmMandateDetailResponse> {
       if (!video.renderEnabled)
         throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
@@ -734,7 +911,7 @@ export function createSmService(deps: {
         if (!campaign || campaign.status === 'completed')
           throw conflict('Tidak ada campaign aktif.');
         const previous = (await txSm.listSamples(campaign.id)).filter(
-          (render) => render.template === template,
+          (render) => render.template === template && renderStyle(render) === visualStyle,
         );
         if (previous.some((render) => render.status === 'queued' || render.status === 'running'))
           throw conflict('Contoh video gaya ini masih diproses.');
@@ -746,8 +923,8 @@ export function createSmService(deps: {
           campaignId: campaign.id,
           kind: 'sample',
           template,
-          recipe: sampleRecipe(template, campaign.language as SmLanguage),
-          voice: campaignVoice(campaign),
+          recipe: sampleRecipe(template, campaign.language as SmLanguage, visualStyle),
+          voice: campaignRenderLook(campaign),
           requestedById: auth.user.id,
         });
       });
@@ -805,16 +982,44 @@ export function createSmService(deps: {
     ): Promise<SmMandateDetailResponse> {
       if (!video.renderEnabled)
         throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+      let coverOnly: string | null = null;
       await withContent(projectId, contentId, async (tx, campaign, content) => {
         if (!['review', 'approved', 'postponed', 'failed'].includes(content.status))
           throw conflict('Naskah konten ini belum bisa diubah sekarang.');
         requireBeforeDeadline(content);
         const normalized = { ...recipe, hashtags: recipe.hashtags.map((t) => t.replace(/^#/, '')) };
+        const txSm = createSmRepository(tx);
+        const current = content.recipe as SmVideoRecipe | null;
+        const render = content.renderId ? await txSm.findRender(content.renderId) : undefined;
+        // Only the cover title / caption / hashtags changed: the video stays as it is.
+        if (
+          current &&
+          render?.status === 'succeeded' &&
+          render.videoKey &&
+          ['review', 'approved'].includes(content.status) &&
+          sameVideo(current, normalized)
+        ) {
+          await txSm.updateContent(content.id, { recipe: normalized });
+          if ((current.coverTitle ?? '') !== normalized.coverTitle) {
+            await txSm.updateRender(render.id, { recipe: normalized });
+            coverOnly = render.id;
+          }
+          return;
+        }
         if (normalized.template !== content.template)
-          await createSmRepository(tx).updateContent(content.id, { template: normalized.template });
+          await txSm.updateContent(content.id, { template: normalized.template });
         await queueContentRender(tx, campaign, content, normalized, auth.user.id);
       });
-      renders?.wake();
+      if (coverOnly) {
+        if (!renders) throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
+        try {
+          await renders.refreshCover(coverOnly);
+        } catch (error) {
+          throw conflict(
+            `Judul cover tersimpan, tapi gambarnya gagal dibuat ulang: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      } else renders?.wake();
       return detail(projectId);
     },
 

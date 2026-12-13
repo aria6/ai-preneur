@@ -12,23 +12,8 @@ import {
 } from 'remotion';
 
 import type { ReelProps, ReelSegment } from '../types';
-
-const FONT = 'Poppins, sans-serif';
-const PALETTE = {
-  from: '#1e1b4b',
-  to: '#4c1d95',
-  accent: '#facc15',
-  text: '#ffffff',
-  soft: 'rgba(255,255,255,0.78)',
-  card: 'rgba(255,255,255,0.10)',
-};
-
-/** Font size that keeps long text on screen. */
-function fitSize(text: string, base: number, min: number): number {
-  const length = text.length;
-  if (length <= 40) return base;
-  return Math.max(min, Math.round(base * Math.sqrt(40 / length)));
-}
+import { Captions, Scene2D } from './Animated';
+import { FONT, fitSize, PaletteContext, PicturesContext, usePalette } from './theme';
 
 function useEnter(delay = 0) {
   const frame = useCurrentFrame();
@@ -41,6 +26,7 @@ function useEnter(delay = 0) {
 }
 
 function Background() {
+  const PALETTE = usePalette();
   const frame = useCurrentFrame();
   const angle = 140 + Math.sin(frame / 90) * 20;
   const x = 50 + Math.sin(frame / 70) * 18;
@@ -48,13 +34,14 @@ function Background() {
   return (
     <AbsoluteFill
       style={{
-        background: `radial-gradient(circle at ${x}% ${y}%, rgba(250,204,21,0.18), transparent 45%), linear-gradient(${angle}deg, ${PALETTE.from}, ${PALETTE.to})`,
+        background: `radial-gradient(circle at ${x}% ${y}%, ${PALETTE.accent}2e, transparent 45%), linear-gradient(${angle}deg, ${PALETTE.from}, ${PALETTE.to})`,
       }}
     />
   );
 }
 
 function Progress() {
+  const PALETTE = usePalette();
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   return (
@@ -82,6 +69,7 @@ function Progress() {
 }
 
 function Hook({ segment, template }: { segment: ReelSegment; template: ReelProps['template'] }) {
+  const PALETTE = usePalette();
   const enter = useEnter();
   const quote = template === 'kutipan';
   return (
@@ -113,6 +101,7 @@ function Hook({ segment, template }: { segment: ReelSegment; template: ReelProps
 }
 
 function Point({ segment, template }: { segment: ReelSegment; template: ReelProps['template'] }) {
+  const PALETTE = usePalette();
   const head = useEnter();
   const body = useEnter(8);
   if (template === 'daftar') {
@@ -193,6 +182,7 @@ function Point({ segment, template }: { segment: ReelSegment; template: ReelProp
 }
 
 function Cta({ segment }: { segment: ReelSegment }) {
+  const PALETTE = usePalette();
   const enter = useEnter();
   const frame = useCurrentFrame();
   const pulse = 1 + Math.sin(frame / 6) * 0.04;
@@ -237,34 +227,57 @@ function useFonts() {
   }, [handle]);
 }
 
-export function Reel({ template, segments, label }: ReelProps) {
+export function Reel({
+  template,
+  visualStyle,
+  palette,
+  segments,
+  label,
+  soundSrc,
+  pictures,
+}: ReelProps) {
   useFonts();
+  const animated = visualStyle === 'animasi-2d';
   return (
-    <AbsoluteFill style={{ fontFamily: FONT }}>
-      <Background />
-      <Series>
-        {segments.map((segment, index) => (
-          <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
-            {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
-            {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
-            {segment.kind === 'point' && <Point segment={segment} template={template} />}
-            {segment.kind === 'cta' && <Cta segment={segment} />}
-          </Series.Sequence>
-        ))}
-      </Series>
-      <Progress />
-      <div
-        style={{
-          position: 'absolute',
-          top: 110,
-          left: 80,
-          fontSize: 34,
-          fontWeight: 600,
-          color: PALETTE.soft,
-        }}
-      >
-        {label}
-      </div>
-    </AbsoluteFill>
+    <PaletteContext.Provider value={palette}>
+      <PicturesContext.Provider value={pictures}>
+        <AbsoluteFill style={{ fontFamily: FONT }}>
+          <Background />
+          {soundSrc && <Html5Audio src={soundSrc} />}
+          <Series>
+            {segments.map((segment, index) => (
+              <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
+                {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
+                {animated && segment.visual ? (
+                  <>
+                    <Scene2D segment={segment} visual={segment.visual} />
+                    <Captions words={segment.words} />
+                  </>
+                ) : (
+                  <>
+                    {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
+                    {segment.kind === 'point' && <Point segment={segment} template={template} />}
+                    {segment.kind === 'cta' && <Cta segment={segment} />}
+                  </>
+                )}
+              </Series.Sequence>
+            ))}
+          </Series>
+          <Progress />
+          <div
+            style={{
+              position: 'absolute',
+              top: 110,
+              left: 80,
+              fontSize: 34,
+              fontWeight: 600,
+              color: palette.soft,
+            }}
+          >
+            {label}
+          </div>
+        </AbsoluteFill>
+      </PicturesContext.Provider>
+    </PaletteContext.Provider>
   );
 }

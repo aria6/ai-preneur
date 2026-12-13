@@ -69,7 +69,14 @@ export interface SocialMediaLookup {
    */
   publishInstagramReel(
     accountId: string,
-    reel: { filePath: string; caption: string; hashtags: string[]; label: string },
+    reel: {
+      filePath: string;
+      /** Public cover image URL (Instagram fetches it), or null. */
+      coverUrl: string | null;
+      caption: string;
+      hashtags: string[];
+      label: string;
+    },
     hooks: PublishHooks,
   ): Promise<PublishResult>;
   /** After a crash between "publish requested" and the answer: did it get posted? */
@@ -168,6 +175,7 @@ export function createSocialMediaLookup(deps: {
           videoFileId: '',
           localVideoPath: reel.filePath,
           thumbnailFileId: null,
+          ...(reel.coverUrl ? { coverUrl: reel.coverUrl } : {}),
           credentials,
           externalAccountId: account.externalAccountId,
         },

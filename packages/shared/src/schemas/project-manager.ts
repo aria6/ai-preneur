@@ -491,6 +491,7 @@ export const PM_JOB_KINDS = [
   'sm_strategy',
   'sm_produce',
   'sm_evaluation',
+  'sm_theme',
 ] as const;
 export type PmJobKind = (typeof PM_JOB_KINDS)[number];
 export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
@@ -502,6 +503,7 @@ export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   sm_strategy: 'Riset & menyusun strategi campaign',
   sm_produce: 'Menulis naskah video minggu ini',
   sm_evaluation: 'Mengevaluasi hasil minggu ini',
+  sm_theme: 'Merancang tema video',
 };
 export const PM_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type PmJobStatus = (typeof PM_JOB_STATUSES)[number];

@@ -51,6 +51,21 @@ import {
   type SmCreatorInput,
   type SmEvaluationInput,
 } from './sm-creator.js';
+import {
+  parseSmIllustrator,
+  SM_ILLUSTRATOR_SHAPE,
+  smIllustratorPrompt,
+  type SmIllustration,
+  type SmIllustratorRequest,
+} from './sm-illustrator.js';
+import {
+  parseSmDesigner,
+  SM_DESIGNER_SHAPE,
+  smDesignerPrompt,
+  type SmDesignedTheme,
+  type SmDesignerInput,
+  type SmDesignerPick,
+} from './sm-designer.js';
 
 const REPAIR_TIMEOUT_MS = 3 * 60_000;
 const REPAIR_INPUT_MAX = 40_000;
@@ -98,6 +113,16 @@ export interface PmAi {
     input: SmCreatorInput,
     signal: AbortSignal,
   ): Promise<{ recipes: Map<string, SmVideoRecipe>; meta: Meta }>;
+  /** Desainer Tema: 3 video themes (color palettes) for a campaign (no tools). */
+  smThemes(
+    input: SmDesignerInput,
+    signal: AbortSignal,
+  ): Promise<{ themes: SmDesignedTheme[]; pick: SmDesignerPick | null; meta: Meta }>;
+  /** Ilustrator: SVG pictures in the house style (no tools). name → drawing. */
+  smIllustrator(
+    requests: SmIllustratorRequest[],
+    signal: AbortSignal,
+  ): Promise<{ drawings: Map<string, SmIllustration>; meta: Meta }>;
   smEvaluation(
     input: SmEvaluationInput,
     signal: AbortSignal,
@@ -125,6 +150,8 @@ const SHAPES = {
     '{ "verdict": null, "answer": "", "criteria": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "content": "Markdown", "nextSteps": [""] }',
   sm_strategy: SM_STRATEGY_SHAPE,
   sm_creator: SM_CREATOR_SHAPE,
+  sm_illustrator: SM_ILLUSTRATOR_SHAPE,
+  sm_designer: SM_DESIGNER_SHAPE,
   sm_evaluation: SM_EVALUATION_SHAPE,
 } as const;
 
@@ -233,7 +260,11 @@ export function createPmAi(deps: {
     },
 
     async smCreator(input, signal) {
-      const expected = input.items.map((item) => ({ ref: item.ref, template: item.template }));
+      const expected = input.items.map((item) => ({
+        ref: item.ref,
+        template: item.template,
+        visualStyle: item.visualStyle,
+      }));
       const { value, meta } = await runParsed(
         'sm_creator',
         smCreatorPrompt(input, todayInJakarta()),
@@ -246,6 +277,26 @@ export function createPmAi(deps: {
         (text) => parseSmCreator(text, expected),
       );
       return { recipes: value, meta };
+    },
+
+    async smThemes(input, signal) {
+      const { value, meta } = await runParsed(
+        'sm_designer',
+        smDesignerPrompt(input),
+        { tools: 'none', timeoutMs: Math.min(taskTimeoutMs, 8 * 60_000), maxTurns: 3, signal },
+        (text) => parseSmDesigner(text, input.existing),
+      );
+      return { ...value, meta };
+    },
+
+    async smIllustrator(requests, signal) {
+      const { value, meta } = await runParsed(
+        'sm_illustrator',
+        smIllustratorPrompt(requests),
+        { tools: 'none', timeoutMs: Math.min(taskTimeoutMs, 10 * 60_000), maxTurns: 3, signal },
+        (text) => parseSmIllustrator(text, requests),
+      );
+      return { drawings: value, meta };
     },
 
     async smEvaluation(input, signal) {

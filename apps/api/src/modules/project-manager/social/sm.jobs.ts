@@ -1,13 +1,18 @@
-import type {
-  Database,
-  DatabaseExecutor,
-  PmAiJobRow,
-  PmProjectRow,
-  PmSmCampaignRow,
-  PmSmContentRow,
+import {
+  pmSmThemes,
+  type Database,
+  type DatabaseExecutor,
+  type PmAiJobRow,
+  type PmProjectRow,
+  type PmSmCampaignRow,
+  type PmSmContentRow,
 } from '@ai-preneur/database';
 import {
   SM_CONTENT_STATUS_LABELS,
+  SM_LANGUAGE_LABELS,
+  SM_PALETTE_COLORS,
+  SM_PALETTES,
+  type SmPaletteColors,
   type PmCharterContent,
   type SmEvaluationContent,
   type SmLanguage,
@@ -15,6 +20,8 @@ import {
   type SmTemplate,
   type SmVideoRecipe,
 } from '@ai-preneur/shared';
+
+import { PictureLibrary } from '@ai-preneur/video';
 
 import { AiError } from '../../../core/ai/llm-runner.js';
 import type { Logger } from '../../../core/logger.js';
@@ -26,6 +33,8 @@ import { taskResultsOf } from '../pm.mappers.js';
 import { createSmRepository } from './sm.repository.js';
 import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
+import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
+import { listThemes, themeRef } from './sm.themes.js';
 import {
   campaignHolderRef,
   isResolvedTask,
@@ -183,6 +192,7 @@ export function createSmJobs(deps: {
       const pillarName = new Map(strategy.pillars.map((p) => [p.key, p.name]));
 
       const started = Date.now();
+      const library = new PictureLibrary(await loadLibrary(db));
       const { recipes, meta } = await ai.smCreator(
         {
           language: campaign.language as SmLanguage,
@@ -198,6 +208,7 @@ export function createSmJobs(deps: {
             brief: content.brief,
             template: content.template as SmTemplate,
             ownerEdited: content.ownerEdited,
+            visualStyle: null,
             revision: content.revisionNote
               ? {
                   note: content.revisionNote,
@@ -205,9 +216,22 @@ export function createSmJobs(deps: {
                 }
               : null,
           })),
+          pictures: library.names(),
         },
         signal,
       );
+      // Pictures the scripts ask for that the library lacks: drawn now, used right away.
+      await drawMissingPictures({
+        db,
+        ai,
+        logger,
+        library,
+        recipes: items.flatMap((item) => {
+          const recipe = recipes.get(item.ref);
+          return recipe ? [{ recipe, context: item.title }] : [];
+        }),
+        signal,
+      });
 
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
@@ -229,6 +253,86 @@ export function createSmJobs(deps: {
         }
       });
       onRendersQueued();
+    },
+
+    /**
+     * Desainer Tema: 3 themes for the campaign. Asked automatically when the strategy is
+     * approved (the first one is applied unless the owner already chose a look), or by the
+     * owner ("Buat tema dengan AI", with an optional direction in `revisionNote`).
+     */
+    async theme(job: PmAiJobRow, project: PmProjectRow, signal: AbortSignal): Promise<void> {
+      const campaign = await sm.openCampaignOfProject(project.id);
+      if (!campaign) throw new SmJobDiscarded();
+      const strategy = (
+        (await pm.findApprovedDocument(project.id, 'sm_strategy')) ??
+        (await pm.latestDocument(project.id, 'sm_strategy'))
+      )?.content as SmStrategyContent | undefined;
+      // Candidates: the built-in palettes and the latest AI themes (this campaign's first).
+      const aiThemes = (await listThemes(db))
+        .toSorted(
+          (a, b) => Number(b.campaignId === campaign.id) - Number(a.campaignId === campaign.id),
+        )
+        .slice(0, 15);
+      const candidates = [
+        ...SM_PALETTES.map((key) => ({ ref: key as string, colors: SM_PALETTE_COLORS[key] })),
+        ...aiThemes.map((theme) => ({
+          ref: themeRef(theme.id),
+          colors: { ...(theme.colors as SmPaletteColors), label: theme.name },
+        })),
+      ];
+      const existing = candidates.map((candidate, index) => ({
+        code: `T${index + 1}`,
+        name: candidate.colors.label,
+        colors: candidate.colors,
+      }));
+      const started = Date.now();
+      const { themes, pick, meta } = await ai.smThemes(
+        {
+          projectTitle: project.title,
+          language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
+          summary: strategy?.summary ?? project.title,
+          audience: strategy?.audience ?? '-',
+          pillars: strategy?.pillars.map((pillar) => pillar.name) ?? [],
+          direction: job.revisionNote,
+          existing,
+        },
+        signal,
+      );
+      await db.transaction(async (tx) => {
+        const txPm = createPmRepository(tx);
+        await txPm.findProjectForUpdate(project.id);
+        const finished = await txPm.finishJob(job.id, 'succeeded', {
+          durationMs: Date.now() - started,
+          meta,
+        });
+        if (!finished) return;
+        const inserted = await tx
+          .insert(pmSmThemes)
+          .values(
+            themes.map((theme) => ({
+              campaignId: campaign.id,
+              name: theme.name,
+              description: theme.description,
+              colors: theme.colors,
+            })),
+          )
+          .returning({ id: pmSmThemes.id });
+        const chosen =
+          pick?.kind === 'existing'
+            ? candidates[Number(pick.code.slice(1)) - 1]?.ref
+            : inserted[pick?.index ?? 0]?.id && themeRef(inserted[pick?.index ?? 0]!.id);
+        if (!chosen) return;
+        const current = await createSmRepository(tx).findCampaign(campaign.id);
+        // The pick is always shown; applied when the strategy approval asked for it and the
+        // owner has not saved a theme of their own.
+        await createSmRepository(tx).updateCampaign(campaign.id, {
+          videoThemeSuggestion: chosen,
+          videoThemeReason: pick?.reason || null,
+          ...(job.requestedById === null && !current?.videoThemeByOwner
+            ? { videoPalette: chosen }
+            : {}),
+        });
+      });
     },
 
     /** Weekly evaluation; the last one is the department's report to HQ. */

@@ -29,6 +29,9 @@ import {
   type CampaignRunner,
 } from './social/sm.runner.js';
 import { createSmService } from './social/sm.service.js';
+import { coverUrl, createCoverRouter } from './social/sm.cover.js';
+import { createIllustrationService } from './social/sm.illustrations.js';
+import { createIllustrationRouter } from './social/sm.illustrations.routes.js';
 import { createStorageRouter } from './social/sm.storage.routes.js';
 import { createMediaStorageService } from './social/sm.storage.js';
 
@@ -51,7 +54,7 @@ interface PmDeps {
   social: SocialMediaLookup;
 }
 
-function createAi(deps: PmDeps): PmAi {
+function createAi(deps: Pick<PmDeps, 'config' | 'logger'>): PmAi {
   const runner = createClaudeCliRunner({
     bin: deps.config.claudeBin,
     model: deps.config.claudeModel,
@@ -69,7 +72,7 @@ export function createPmModuleRouter(
     /** Shared AI slot: command drafts wait for it (with priority). */
     slot: AiSlot;
     /** The running video render worker, or null when VIDEO_RENDER_ENABLED=false. */
-    renderWorker: Pick<RenderWorker, 'wake'> | null;
+    renderWorker: Pick<RenderWorker, 'wake' | 'refreshCover'> | null;
     /** The campaign runner (posting, deadlines), or null without the PM HQ worker. */
     campaignRunner: Pick<CampaignRunner, 'wake'> | null;
   },
@@ -100,7 +103,7 @@ export function createPmModuleRouter(
 
 /** Background AI job runner. Started by server.ts when PM_HQ_WORKER_ENABLED=true. */
 export function createPmHqWorker(
-  deps: PmDeps & { slot: AiSlot; renderWorker: Pick<RenderWorker, 'wake'> | null },
+  deps: PmDeps & { slot: AiSlot; renderWorker: Pick<RenderWorker, 'wake' | 'refreshCover'> | null },
 ): PmWorker {
   const ai = createAi(deps);
   return createPmWorker({
@@ -135,19 +138,43 @@ export function createStorageModuleRouter(deps: {
   );
 }
 
+/** Sistem → Pustaka Ilustrasi: pictures drawn by the AI Illustrator. */
+export function createIllustrationModuleRouter(
+  deps: Pick<PmDeps, 'db' | 'logger' | 'config'> & { slot: AiSlot },
+): Router {
+  return createIllustrationRouter(
+    createIllustrationService({
+      db: deps.db,
+      ai: createAi(deps),
+      slot: deps.slot,
+      logger: deps.logger,
+    }),
+  );
+}
+
+/** Public cover images of campaign Reels (fetched by Instagram; no session). */
+export function createSmCoverRouter(deps: { db: Database; video: VideoConfig }): Router {
+  return createCoverRouter({
+    db: deps.db,
+    media: createMediaStorage(deps.video.mediaDir),
+    secret: deps.video.coverSecret,
+  });
+}
+
 /** Social campaign runner. Started by server.ts with the PM HQ worker. */
 export function createCampaignRunner(deps: {
   db: Database;
   logger: Logger;
   social: SocialMediaLookup;
-  mediaDir: string;
+  video: VideoConfig;
   wakeAi: () => void;
 }): CampaignRunner {
   return createSmCampaignRunner({
     db: deps.db,
     logger: deps.logger,
     social: deps.social,
-    media: createMediaStorage(deps.mediaDir),
+    media: createMediaStorage(deps.video.mediaDir),
+    coverUrl: (renderId) => coverUrl(deps.video, renderId),
     wakeAi: deps.wakeAi,
   });
 }

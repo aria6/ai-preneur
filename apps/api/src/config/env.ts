@@ -76,6 +76,11 @@ const envSchema = z.object({
   VIDEO_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   /** Where rendered videos/thumbnails are stored (default: <repo>/storage/media). */
   MEDIA_DIR: z.string().trim().optional(),
+  /**
+   * Public base URL of this API (e.g. https://app.example.com/api), so Instagram can fetch
+   * the cover of campaign Reels. Empty = Reels are posted without a custom cover.
+   */
+  VIDEO_PUBLIC_URL: z.string().trim().url().optional().or(z.literal('')),
   /** Hours (WIB, "HH-HH") when content videos are rendered; empty = any time. */
   VIDEO_RENDER_HOURS: z
     .string()
@@ -132,6 +137,10 @@ export interface VideoConfig {
   browserExecutable: string | null;
   concurrency: number;
   mediaDir: string;
+  /** Public API base URL for cover links (VIDEO_PUBLIC_URL), or null. */
+  publicUrl: string | null;
+  /** Signs cover links (derived from SOCIAL_CREDENTIALS_KEY), or null. */
+  coverSecret: string | null;
 }
 
 export interface BankIdeaConfig {
@@ -237,6 +246,8 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
         mediaDir: resolve(
           env.MEDIA_DIR || resolve(import.meta.dirname, '../../../../storage/media'),
         ),
+        publicUrl: env.VIDEO_PUBLIC_URL ? env.VIDEO_PUBLIC_URL.replace(/\/+$/, '') : null,
+        coverSecret: env.SOCIAL_CREDENTIALS_KEY || null,
       },
     },
   });

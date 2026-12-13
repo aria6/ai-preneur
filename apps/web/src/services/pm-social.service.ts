@@ -14,6 +14,8 @@ import {
   type SmVideoRecipe,
   type SmVoiceDto,
   type SmVoicePreviewRequest,
+  type SmVideoSettings,
+  type SmVisualStyle,
   type SmVoiceSettings,
   type StartSmCampaignRequest,
 } from '@ai-preneur/shared';
@@ -95,8 +97,25 @@ export const setVoice = (projectId: string, settings: SmVoiceSettings) =>
     schema: smMandateDetailResponseSchema,
   });
 
-export const requestSample = (projectId: string, template: SmTemplate) =>
-  post(`${projectUrl(projectId)}/samples`, { template });
+export const setVideoSettings = (projectId: string, settings: SmVideoSettings) =>
+  apiClient.put(`${projectUrl(projectId)}/video-settings`, {
+    body: settings,
+    schema: smMandateDetailResponseSchema,
+  });
+
+export const requestThemes = (projectId: string, direction: string) =>
+  post(`${projectUrl(projectId)}/themes`, direction.trim() ? { direction: direction.trim() } : {});
+
+export const deleteTheme = (projectId: string, themeId: string) =>
+  apiClient.delete(`${projectUrl(projectId)}/themes/${encodeURIComponent(themeId)}`, {
+    schema: smMandateDetailResponseSchema,
+  });
+
+export const requestSample = (
+  projectId: string,
+  template: SmTemplate,
+  visualStyle: SmVisualStyle,
+) => post(`${projectUrl(projectId)}/samples`, { template, visualStyle });
 
 export const renderUrl = (renderId: string, file: 'video' | 'thumbnail') =>
   apiUrl(`${BASE}/renders/${encodeURIComponent(renderId)}/${file}`);

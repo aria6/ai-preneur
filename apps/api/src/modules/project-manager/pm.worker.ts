@@ -421,6 +421,7 @@ export function createPmWorker(deps: {
         );
       else if (job.kind === 'sm_produce') await social.produce(job, project, controller.signal);
       else if (job.kind === 'sm_evaluation') await social.evaluate(job, project, controller.signal);
+      else if (job.kind === 'sm_theme') await social.theme(job, project, controller.signal);
       else await runReport(job, project, controller.signal);
       logger.info('PM HQ job succeeded', {
         jobId: job.id,

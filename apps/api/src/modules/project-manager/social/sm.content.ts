@@ -3,6 +3,7 @@ import { SM_DEFAULT_VOICES, type SmVideoRecipe, type SmVoiceSettings } from '@ai
 
 import { createPmRepository } from '../pm.repository.js';
 import { createSmRepository } from './sm.repository.js';
+import { normalizeThemeRef } from './sm.themes.js';
 
 /**
  * The life of one content piece after the strategy is approved:
@@ -31,6 +32,18 @@ export function campaignVoice(campaign: PmSmCampaignRow): SmVoiceSettings {
   };
 }
 
+/** What a render snapshots of the campaign (stored in `pm_sm_renders.voice`). */
+/** `palette`: a built-in palette key or `tema:<id>` (an AI theme, loaded at render time). */
+export type SmRenderLook = SmVoiceSettings & { palette?: string; music?: boolean };
+
+export function campaignRenderLook(campaign: PmSmCampaignRow): SmRenderLook {
+  return {
+    ...campaignVoice(campaign),
+    palette: normalizeThemeRef(campaign.videoPalette),
+    music: campaign.videoMusic,
+  };
+}
+
 /**
  * Queues the content's video with its (new) script: rendering → review. Rendered right away
  * when the owner is waiting (their own edit, or "Produksi sekarang").
@@ -50,7 +63,7 @@ export async function queueContentRender(
     urgent: userId !== null || content.rushRequestedAt !== null,
     template: recipe.template,
     recipe,
-    voice: campaignVoice(campaign),
+    voice: campaignRenderLook(campaign),
     requestedById: userId,
   });
   await createPmRepository(tx).resolveDecision(content.id, 'revised', userId);

@@ -396,7 +396,7 @@ function StrategyForm({
                       ))}
                     </SelectField>
                     <SelectField
-                      label="Gaya video"
+                      label="Susunan video"
                       value={item.template}
                       onChange={(e) =>
                         setItem(item.uid, { template: e.target.value as SmTemplate })

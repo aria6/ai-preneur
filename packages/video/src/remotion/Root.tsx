@@ -4,13 +4,29 @@ import '@fontsource/poppins/800.css';
 
 import { Composition } from 'remotion';
 
-import type { ReelProps } from '../types';
+import type { CoverProps, ReelProps } from '../types';
+import { Cover } from './Cover';
 import { Reel } from './Reel';
 
 const FPS = 30;
 
+const extra = { words: [], visual: null, cues: [] };
+
 const defaultProps: ReelProps = {
   template: 'poin',
+  visualStyle: 'teks',
+  palette: {
+    label: 'Ungu malam',
+    from: '#1e1b4b',
+    to: '#4c1d95',
+    accent: '#facc15',
+    accent2: '#38bdf8',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.78)',
+    card: 'rgba(255,255,255,0.10)',
+  },
+  soundSrc: null,
+  pictures: {},
   label: '@akun',
   segments: [
     {
@@ -20,6 +36,7 @@ const defaultProps: ReelProps = {
       text: 'Contoh hook',
       audioSrc: null,
       durationInFrames: 60,
+      ...extra,
     },
     {
       kind: 'point',
@@ -28,6 +45,7 @@ const defaultProps: ReelProps = {
       text: 'Contoh isi',
       audioSrc: null,
       durationInFrames: 60,
+      ...extra,
     },
     {
       kind: 'cta',
@@ -36,26 +54,46 @@ const defaultProps: ReelProps = {
       text: 'Ikuti akun ini',
       audioSrc: null,
       durationInFrames: 60,
+      ...extra,
     },
   ],
 };
 
+const coverProps: CoverProps = {
+  title: 'Contoh judul cover',
+  picture: 'gambar-ide',
+  palette: defaultProps.palette,
+  label: '@akun',
+  pictures: {},
+};
+
 export function RemotionRoot() {
   return (
-    <Composition
-      id="Reel"
-      component={Reel}
-      width={1080}
-      height={1920}
-      fps={FPS}
-      durationInFrames={180}
-      defaultProps={defaultProps}
-      calculateMetadata={({ props }) => ({
-        durationInFrames: Math.max(
-          1,
-          props.segments.reduce((total, segment) => total + segment.durationInFrames, 0),
-        ),
-      })}
-    />
+    <>
+      <Composition
+        id="Cover"
+        component={Cover}
+        width={1080}
+        height={1920}
+        fps={FPS}
+        durationInFrames={1}
+        defaultProps={coverProps}
+      />
+      <Composition
+        id="Reel"
+        component={Reel}
+        width={1080}
+        height={1920}
+        fps={FPS}
+        durationInFrames={180}
+        defaultProps={defaultProps}
+        calculateMetadata={({ props }) => ({
+          durationInFrames: Math.max(
+            1,
+            props.segments.reduce((total, segment) => total + segment.durationInFrames, 0),
+          ),
+        })}
+      />
+    </>
   );
 }

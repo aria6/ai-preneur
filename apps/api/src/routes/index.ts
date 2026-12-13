@@ -7,6 +7,8 @@ import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
 import {
   createPmModuleRouter,
+  createIllustrationModuleRouter,
+  createSmCoverRouter,
   createStorageModuleRouter,
 } from '../modules/project-manager/index.js';
 import { createSocialMediaLookup, createSocialMediaRouter } from '../modules/social-media/index.js';
@@ -25,6 +27,11 @@ export function createApiRouter(deps: AppDependencies): Router {
   });
 
   router.use('/health', createHealthRouter({ database: deps.database }));
+  // Reels covers for Instagram: public, guarded by a signed link (see sm.cover.ts).
+  router.use(
+    '/public/sm-covers',
+    createSmCoverRouter({ db: deps.database.db, video: deps.config.pmHq.video }),
+  );
 
   // Per-IP burst limit in front of the password-hashing endpoints, applied before
   // the hash runs. Complements the durable per-email/IP DB throttle.
@@ -94,6 +101,22 @@ export function createApiRouter(deps: AppDependencies): Router {
       db: deps.database.db,
       logger: deps.logger,
       mediaDir: deps.config.pmHq.video.mediaDir,
+    }),
+  );
+
+  router.use(
+    '/system/illustrations',
+    createIllustrationModuleRouter({
+      db: deps.database.db,
+      logger: deps.logger,
+      config: {
+        workerIntervalMs: deps.config.pmHq.workerIntervalMs,
+        taskTimeoutMs: deps.config.pmHq.taskTimeoutMs,
+        claudeBin: deps.config.bankIdea.claudeBin,
+        claudeModel: deps.config.bankIdea.claudeModel,
+        video: deps.config.pmHq.video,
+      },
+      slot: deps.aiSlot,
     }),
   );
 

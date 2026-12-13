@@ -50,6 +50,8 @@ export function createCampaignRunner(deps: {
   logger: Logger;
   social: Pick<SocialMediaLookup, 'publishInstagramReel' | 'recoverInstagramReel'>;
   media: MediaStorage;
+  /** Public link of a render's cover for Instagram, or null (posted without a cover). */
+  coverUrl: (renderId: string) => string | null;
   /** Wakes the PM HQ worker after a job was queued. */
   wakeAi: () => void;
 }): CampaignRunner {
@@ -221,6 +223,7 @@ export function createCampaignRunner(deps: {
         campaign.accountId,
         {
           filePath: media.path(render.videoKey),
+          coverUrl: render.thumbnailKey ? deps.coverUrl(render.id) : null,
           caption: recipe.caption,
           hashtags: recipe.hashtags,
           label: `${content.ref} ${content.title}`,

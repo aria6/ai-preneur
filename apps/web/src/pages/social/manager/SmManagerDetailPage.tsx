@@ -544,6 +544,8 @@ export function SmManagerDetailPage() {
               projectId={projectId}
               campaign={open}
               samples={detail.samples}
+              themes={detail.themes}
+              themeJob={detail.themeJob}
               canManage={canManage && projectRunning}
               busy={busy}
               act={act}

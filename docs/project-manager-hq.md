@@ -67,17 +67,75 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
 
 5. **Pengaturan video** (kartu di halaman campaign, selama strategi ditinjau / menunggu akun / berjalan):
    suara narasi per campaign (Edge TTS, daftar disaring sesuai bahasa campaign + multibahasa, atau kode suara
-   manual), kecepatan (−50..+50%) dan nada (−20..+20 Hz), tombol **Coba dengar**, dan **contoh video per
-   gaya** (`poin`/`daftar`/`kutipan`) dengan naskah contoh tetap. Default suara: `id-ID-ArdiNeural` /
-   `en-US-AndrewNeural`. Contoh baru menggantikan contoh lama gaya yang sama (berkasnya ikut dihapus).
+   manual), kecepatan (−50..+50%) dan nada (−20..+20 Hz), tombol **Coba dengar**, **palet warna**
+   (`ungu`/`laut`/`hutan`) dan **musik latar & efek suara** (on/off) per campaign, serta
+   **contoh video** per gaya visual (`teks`/`animasi-2d`) × susunan (`poin`/`daftar`/`kutipan`) dengan
+   naskah contoh tetap. Default suara: `id-ID-ArdiNeural` / `en-US-AndrewNeural`. Contoh baru
+   menggantikan contoh lama dengan susunan + gaya visual yang sama (berkasnya ikut dihapus).
 
 ### Video: template, TTS, render worker
 
 - Template Remotion (motion graphic, 1080×1920, 30 fps) di `packages/video` (`@ai-preneur/video`). Resep
-  video (`smVideoRecipeSchema` di `packages/shared/src/schemas/sm-video.ts`): gaya, hook, 1–6 poin
-  (judul, teks layar, narasi), CTA, caption, hashtag. Durasi tiap segmen = durasi narasinya (+jeda).
-- TTS lewat lapisan yang bisa diganti (`src/tts.ts`): `edge` (msedge-tts, MP3) atau `silent` (WAV hening,
-  untuk tes/tanpa internet).
+  video (`smVideoRecipeSchema` di `packages/shared/src/schemas/sm-video.ts`): susunan (`template`),
+  **gaya visual** (`visualStyle`: `teks` | `animasi-2d`, resep lama = `teks`), **mood musik** (`musicMood`:
+  `santai`/`semangat`/`serius`, `null` = tanpa musik), hook, 1–6 poin (judul, teks layar, narasi, dan
+  untuk `animasi-2d` adegan `visual`), CTA, caption, hashtag. Durasi tiap segmen = durasi narasinya (+jeda).
+- **Animasi 2D** (`src/remotion/Animated.tsx`): per layar satu adegan — `ikon`, `banding`, `langkah`,
+  `angka` (angka naik + cincin persen), `grafik`, `daftar-ikon`, `sebab-akibat`, `kutipan` — judul dari
+  teks layar dan caption per kata di bawah — dikelompokkan per kalimat (maks 4 kata, tanda baca dari naskah) —
+  (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
+  1450+). Gambar muncul tepat saat katanya diucapkan (waktu per kata dari Edge TTS; TTS `silent` = perkiraan).
+  **Satu gaya ilustrasi flat**: gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
+  `assets/illustration-list.ts`) + **Pustaka Ilustrasi** dari AI Ilustrator (tabel `pm_sm_illustrations`).
+  Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
+  dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
+  cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
+- **AI Ilustrator** (`ai/sm-illustrator.ts`, `social/sm.illustrations.ts`): di job `sm_produce`, setelah naskah
+  ditulis, benda yang belum ada di pustaka digambar (Claude CLI, maks 8 per panggilan, contoh SVG bawaan
+  sebagai acuan gaya) dan **langsung dipakai** sebelum render diantrekan. SVG dibangun ulang dari daftar
+  elemen/atribut yang diizinkan (tanpa script, link, teks, style, `url()`). Gagal → baris `failed` (tidak
+  dicoba otomatis lagi; owner bisa "Gambar ulang"). Gambar ulang berjalan di latar belakang saat slot AI
+  kosong; gambar lama tetap dipakai sampai yang baru jadi.
+- **Sistem → Pustaka Ilustrasi** (`/system/illustrations`, izin `system.storage.manage`): gambar bawaan (hanya
+  dilihat; SVG diam di `illustration-svgs.generated.ts` — jalankan `pnpm --filter @ai-preneur/video illustrations`
+  setelah mengubah `Illustration.tsx`) dan gambar AI (Gambar ulang dengan catatan, Ubah nama & nama lain,
+  Hapus); cari + filter Semua/Bawaan/Dari AI.
+  API: `GET /api/system/illustrations`, `PATCH /:id {name, keywords}`, `POST /:id/redraw {note?}`,
+  `DELETE /:id`.
+- **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,
+  ≤ 40 karakter; kosong = teks hook) + gambar utama hook + palet + nama akun, semua di y 300–1600 (aman
+  untuk crop 4:5 grid profil). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
+  judul cover/caption/hashtag, video tidak dirender ulang — cover dibuat ulang langsung
+  (`RenderWorker.refreshCover`, render-cli `mode: 'cover'`). Saat diunggah, cover dikirim sebagai
+  `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
+  `SOCIAL_CREDENTIALS_KEY`, tanpa sesi) bila `VIDEO_PUBLIC_URL` diisi; gagal diambil Instagram → diunggah
+  ulang tanpa cover (sama seperti Publisher).
+- **Tema video** (palet warna): tema bawaan = 3 palet `SM_PALETTE_COLORS` (`ungu`, `laut`, `hutan`; nilai lama `senja`/`arang` dibaca sebagai `ungu`); tema AI di tabel `pm_sm_themes`,
+  dipakai ulang lintas campaign. Kampanye menyimpan tema di `video_palette` (kunci palet bawaan atau
+  `tema:<id>`); render menyalin nilainya dan memuat tema saat jalan (tema terhapus → `ungu`).
+- **Desainer Tema** (`ai/sm-designer.ts`, job `sm_theme`): membuat 3 tema baru dari strategi campaign + arahan
+  owner (opsional, di `revisionNote`) **dan memilih satu tema terbaik** — dari 3 tema baru atau tema yang ada
+  (3 bawaan + ±15 tema AI terbaru) — beserta alasannya (`pm_sm_campaigns.video_theme_suggestion` /
+  `video_theme_reason`, tampil di Pengaturan Video). Satu tema per campaign supaya feed konsisten. Otomatis saat
+  strategi pertama kali disetujui: pilihan langsung dipasang kecuali owner sudah menyimpan tema sendiri
+  (`video_theme_by_owner`, diset saat owner menyimpan tema yang berbeda). Lewat tombol "Buat tema dengan AI"
+  (`POST /projects/:id/themes {direction?}`) pilihan hanya ditampilkan sebagai rekomendasi. Warna diperiksa:
+  latar digelapkan sampai teks putih ≥ 4,5:1, aksen dicerahkan sampai ≥ 3:1 terhadap latar. Hapus tema:
+  `DELETE /projects/:id/themes/:themeId` (ditolak bila dipakai campaign aktif).
+- **Perancang Adegan** (adegan `rakit`, `src/remotion/Compose.tsx`): bila 8 adegan siap pakai tidak pas, Creator
+  merakit adegan sendiri — `layout` (`baris`, `kolom`, `grid`, `siklus`, `alur`, `pusat`, `rumus`,
+  `sebelum-sesudah`, `timeline`) + `items` (label, gambar, `note`, `value`) + opsional `connector`
+  (`panah`/`garis`/`tanpa`) dan `operators` (rumus). Posisi dihitung dari pola (AI tidak menulis koordinat), jumlah
+  item dibatasi per pola (`SM_COMPOSE_LAYOUT_INFO`); pola tak dikenal / item kurang → adegan ikon. Elemen muncul
+  pada kata yang menyebutnya, penghubung menggambar diri saat elemen tujuannya muncul.
+- **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
+  sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);
+  efek pop saat gambar muncul, whoosh saat ganti layar, ding saat angka selesai naik.
+- Pengaturan campaign (`pm_sm_campaigns.video_palette`, `video_music`) disalin ke render saat diantrekan
+  (`pm_sm_renders.voice` berisi suara + `palette` + `music`); render yang diantrekan sebelum fitur ini
+  memakai palet `ungu` dan musik menyala.
+- TTS lewat lapisan yang bisa diganti (`src/tts.ts`): `edge` (msedge-tts, MP3 + waktu per kata) atau
+  `silent` (WAV hening, untuk tes/tanpa internet).
 - Render worker (`social/sm.render-worker.ts`, start di `server.ts`): satu render sekaligus, proses anak
   `nice -n 19 node packages/video/dist/render-cli.js`, progres tiap 5%, batas 25 menit, render yang
   `running` saat API restart ditandai gagal. Antrean: tabel `pm_sm_renders` (`kind` sample|content).
@@ -85,9 +143,10 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `MEDIA_DIR/campaigns/<campaignId>/<renderId>/video.mp4|thumbnail.jpg`. Campaign dibatalkan → render
   dibatalkan dan berkasnya dihapus; project dihapus → semua berkas campaign-nya dihapus.
 - API: `GET /voices`, `POST /voices/preview` (audio/mpeg), `PUT /projects/:id/voice`,
-  `POST /projects/:id/samples {template}`, `GET /renders/:renderId/video|thumbnail` (mendukung Range).
+  `PUT /projects/:id/video-settings {theme, music}`, `POST /projects/:id/samples {template, visualStyle}`,
+  `GET /renders/:renderId/video|thumbnail` (mendukung Range).
 - Env: `VIDEO_RENDER_ENABLED`, `VIDEO_TTS_PROVIDER` (edge|silent), `VIDEO_BROWSER_EXECUTABLE`,
-  `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git).
+  `VIDEO_RENDER_CONCURRENCY` (1–4), `VIDEO_RENDER_HOURS` (jam sepi WIB untuk render konten), `MEDIA_DIR` (default `<repo>/storage/media`, di-ignore git), `VIDEO_PUBLIC_URL` (URL publik API, mis. `https://app.ipreneur.biz.id/api`, untuk cover Reels).
 
 **Setup VPS** (4 CPU / 4 GB):
 
@@ -109,8 +168,9 @@ Status konten (`pm_sm_contents.status`): `planned` → `scripting` → `renderin
 start di `server.ts` bersama PM HQ worker):
 
 1. **Produksi bergulir**: konten yang jadwalnya ≤ 8 hari lagi → `scripting`, lalu job `sm_produce`
-   (Creator, tanpa web search, maks 7 konten per job) menulis resep video (hook, poin, CTA dengan teks
-   layar + narasi, caption, hashtag) memakai strategi yang disetujui + rekomendasi evaluasi terakhir. Resep
+   (Creator, tanpa web search, maks 7 konten per job) menulis resep video (gaya visual, mood musik, hook,
+   poin, CTA dengan teks layar + narasi + adegan & gambar dari katalog, caption, hashtag; saat revisi gaya
+   visual & mood dipertahankan kecuali catatan owner meminta lain) memakai strategi yang disetujui + rekomendasi evaluasi terakhir. Resep
    → render `kind=content`. Render konten hanya di jam sepi (`VIDEO_RENDER_HOURS`, default 0–6 WIB) kecuali
    tayang < 48 jam; contoh template selalu langsung. Job gagal dicoba ulang otomatis setelah 1 jam.
    Tombol **Produksi sekarang** (konten `planned`, `POST …/contents/:id/produce`) memulai Creator saat itu
@@ -118,7 +178,7 @@ start di `server.ts` bersama PM HQ worker):
    owner mengubah naskah. Video yang sudah jadi tidak dirender ulang saat jadwal produksi normal.
 2. **Review**: video jadi → `review` + keputusan `sm_content_review` di Inbox (tautan
    `/social/manager/:projectId?konten=<id>`). Owner bisa Setujui (boleh ubah caption/hashtag tanpa render
-   ulang), Ubah naskah (render ulang → review lagi), Minta revisi (Creator menulis ulang dengan catatan),
+   ulang), Ubah naskah (termasuk gaya visual, susunan, dan musik; render ulang → review lagi), Minta revisi (Creator menulis ulang dengan catatan),
    Jadwal ulang, Batalkan. H-3 keputusan diberi judul "Segera tinjau". Belum disetujui 30 menit sebelum
    jadwal → `postponed` + keputusan `sm_content_issue` (tidak pernah diunggah); Jadwal ulang
    mengembalikannya ke review. Render gagal → `failed` (tombol "Buat video lagi").

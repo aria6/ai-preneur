@@ -28,8 +28,185 @@ export const SM_TEMPLATE_INFO: Record<SmTemplate, { label: string; description: 
 
 export const SM_VIDEO = { width: 1080, height: 1920, fps: 30 } as const;
 
+// ---- Visual style, palette, music --------------------------------------------------------
+
+/**
+ * Visual style (independent of the template, which is the screen order): `teks` = kinetic
+ * text on a gradient, `animasi-2d` = 2D motion graphics (icons/illustrations, animated
+ * scenes, per-word captions). The Creator picks one per content; the owner can change it.
+ */
+export const SM_VISUAL_STYLES = ['teks', 'animasi-2d'] as const;
+export type SmVisualStyle = (typeof SM_VISUAL_STYLES)[number];
+export const SM_VISUAL_STYLE_INFO: Record<SmVisualStyle, { label: string; description: string }> = {
+  teks: {
+    label: 'Teks',
+    description: 'Teks besar bergerak di atas latar gradasi. Cocok untuk kutipan dan motivasi.',
+  },
+  'animasi-2d': {
+    label: 'Animasi 2D',
+    description:
+      'Ikon dan ilustrasi bergerak sesuai narasi, dengan teks per kata. Cocok untuk edukasi.',
+  },
+};
+
+/** Scene types of `animasi-2d` (what the content area of one screen shows). */
+export const SM_SCENES = [
+  'ikon',
+  'banding',
+  'langkah',
+  'angka',
+  'grafik',
+  'daftar-ikon',
+  'sebab-akibat',
+  'kutipan',
+  /** Assembled by the Creator from a layout and elements (Perancang Adegan). */
+  'rakit',
+] as const;
+export type SmScene = (typeof SM_SCENES)[number];
+export const SM_SCENE_INFO: Record<SmScene, string> = {
+  ikon: 'Ikon besar',
+  banding: 'Perbandingan',
+  langkah: 'Alur/langkah',
+  angka: 'Angka',
+  grafik: 'Grafik batang',
+  'daftar-ikon': 'Daftar berikon',
+  'sebab-akibat': 'Sebab → akibat',
+  kutipan: 'Kutipan',
+  rakit: 'Rakitan AI',
+};
+
+/**
+ * Layouts of a `rakit` scene. The renderer places the elements (the AI never gives
+ * coordinates), so they never overlap or leave the safe area.
+ */
+export const SM_COMPOSE_LAYOUTS = [
+  'baris',
+  'kolom',
+  'grid',
+  'siklus',
+  'alur',
+  'pusat',
+  'rumus',
+  'sebelum-sesudah',
+  'timeline',
+] as const;
+export type SmComposeLayout = (typeof SM_COMPOSE_LAYOUTS)[number];
+export const SM_COMPOSE_LAYOUT_INFO: Record<
+  SmComposeLayout,
+  { label: string; min: number; max: number }
+> = {
+  baris: { label: 'Baris', min: 2, max: 4 },
+  kolom: { label: 'Kolom', min: 2, max: 5 },
+  grid: { label: 'Grid', min: 3, max: 6 },
+  siklus: { label: 'Siklus', min: 3, max: 6 },
+  alur: { label: 'Alur', min: 2, max: 6 },
+  pusat: { label: 'Pusat + cabang', min: 3, max: 7 },
+  rumus: { label: 'Rumus', min: 2, max: 4 },
+  'sebelum-sesudah': { label: 'Sebelum → sesudah', min: 2, max: 2 },
+  timeline: { label: 'Timeline', min: 2, max: 5 },
+};
+export const SM_COMPOSE_CONNECTORS = ['panah', 'garis', 'tanpa'] as const;
+export const SM_COMPOSE_OPERATORS = ['+', '-', '×', '=', '→'] as const;
+
+/** Color palettes of a campaign's videos. */
+export const SM_PALETTES = ['ungu', 'laut', 'hutan'] as const;
+export type SmPalette = (typeof SM_PALETTES)[number];
+export interface SmPaletteColors {
+  label: string;
+  /** Background gradient. */
+  from: string;
+  to: string;
+  /** Highlights (numbers, active caption word, arrows). */
+  accent: string;
+  /** Second accent (charts, comparison side B). */
+  accent2: string;
+  text: string;
+  soft: string;
+  card: string;
+}
+export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
+  ungu: {
+    label: 'Ungu malam',
+    from: '#1e1b4b',
+    to: '#4c1d95',
+    accent: '#facc15',
+    accent2: '#38bdf8',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.78)',
+    card: 'rgba(255,255,255,0.10)',
+  },
+  laut: {
+    label: 'Biru laut',
+    from: '#082f49',
+    to: '#0e7490',
+    accent: '#fde047',
+    accent2: '#fb923c',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.8)',
+    card: 'rgba(255,255,255,0.11)',
+  },
+  hutan: {
+    label: 'Hijau hutan',
+    from: '#052e16',
+    to: '#166534',
+    accent: '#fcd34d',
+    accent2: '#7dd3fc',
+    text: '#ffffff',
+    soft: 'rgba(255,255,255,0.8)',
+    card: 'rgba(255,255,255,0.11)',
+  },
+};
+
+/** Backsound mood (generated music). The Creator picks one per content. */
+export const SM_MUSIC_MOODS = ['santai', 'semangat', 'serius'] as const;
+export type SmMusicMood = (typeof SM_MUSIC_MOODS)[number];
+export const SM_MUSIC_MOOD_LABELS: Record<SmMusicMood, string> = {
+  santai: 'Santai',
+  semangat: 'Semangat',
+  serius: 'Serius',
+};
+
 const onScreen = (max: number, label: string) =>
   z.string().trim().min(1, `${label} wajib diisi`).max(max, `${label} maksimal ${max} karakter`);
+
+/**
+ * A picture: what it shows in a few words ("kambing", "water pump") or an exact name from
+ * the video asset catalog (packages/video). The renderer picks the closest picture.
+ */
+export const smAssetKeySchema = z.string().trim().min(1).max(40, 'Gambar maksimal 40 karakter');
+
+/** What one `animasi-2d` screen shows besides its text (ignored by the `teks` style). */
+export const smSceneVisualSchema = z.object({
+  scene: z.enum(SM_SCENES),
+  /** Main picture (ikon, angka, kutipan); optional elsewhere. */
+  icon: smAssetKeySchema.optional(),
+  /** The figure of an `angka` scene, e.g. "70%", "3x", "Rp50 rb". */
+  number: z.string().trim().max(16, 'Angka maksimal 16 karakter').optional(),
+  /**
+   * Sides / steps / list rows / bars (2 for banding and sebab-akibat, up to 4 otherwise;
+   * a `rakit` scene takes up to 7, as its layout allows).
+   */
+  items: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1).max(40, 'Label maksimal 40 karakter'),
+        icon: smAssetKeySchema.optional(),
+        /** Bar height of a `grafik` scene; a big number on a `rakit` element. */
+        value: z.number().min(0).max(1_000_000_000).optional(),
+        /** Small note on a `rakit` element ("Minggu 1", "Sebelum"). */
+        note: z.string().trim().max(30, 'Catatan maksimal 30 karakter').optional(),
+      }),
+    )
+    .max(7, 'Maksimal 7 item')
+    .default([]),
+  /** `rakit`: how the elements are placed. */
+  layout: z.enum(SM_COMPOSE_LAYOUTS).optional(),
+  /** `rakit`: how elements are joined (default from the layout). */
+  connector: z.enum(SM_COMPOSE_CONNECTORS).optional(),
+  /** `rakit` + `rumus`: the signs between the elements (default "+" … "="). */
+  operators: z.array(z.enum(SM_COMPOSE_OPERATORS)).max(6).optional(),
+});
+export type SmSceneVisual = z.infer<typeof smSceneVisualSchema>;
 
 export const smVideoSegmentSchema = z.object({
   /** Short label above the text (a point's title); optional. */
@@ -38,17 +215,25 @@ export const smVideoSegmentSchema = z.object({
   text: onScreen(160, 'Teks layar'),
   /** What the voice says on this screen (may be longer than the text). */
   narration: onScreen(600, 'Narasi'),
+  /** `animasi-2d` only; missing → a picture is chosen from the text. */
+  visual: smSceneVisualSchema.optional(),
 });
 export type SmVideoSegment = z.infer<typeof smVideoSegmentSchema>;
 
 export const smVideoRecipeSchema = z.object({
   template: z.enum(SM_TEMPLATES),
+  /** Older recipes have none: `teks`. */
+  visualStyle: z.enum(SM_VISUAL_STYLES).default('teks'),
+  /** Backsound mood; null = no backsound for this content. */
+  musicMood: z.enum(SM_MUSIC_MOODS).nullable().default(null),
   /** First screen: stops the scroll. */
   hook: smVideoSegmentSchema,
   /** The body: points / list items / the quote's explanation. */
   points: z.array(smVideoSegmentSchema).min(1, 'Minimal 1 poin').max(6, 'Maksimal 6 poin'),
   /** Last screen: the call to action. */
   cta: smVideoSegmentSchema,
+  /** Big title of the cover (thumbnail); empty = the hook's text. */
+  coverTitle: z.string().trim().max(60, 'Judul cover maksimal 60 karakter').default(''),
   caption: z.string().trim().max(2_200, 'Caption maksimal 2.200 karakter'),
   hashtags: z
     .array(
@@ -95,3 +280,56 @@ export type SmVoiceDto = z.infer<typeof smVoiceSchema>;
 
 export const smVoiceListResponseSchema = z.object({ items: z.array(smVoiceSchema) });
 export type SmVoiceListResponse = z.infer<typeof smVoiceListResponseSchema>;
+
+// ---- Campaign video look (palette, backsound) ------------------------------------------
+
+/** A built-in palette key or an AI theme (`tema:<id>`). */
+export const SM_THEME_PREFIX = 'tema:';
+export const smThemeRefSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      (SM_PALETTES as readonly string[]).includes(value) ||
+      /^tema:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
+    'Tema tidak dikenal',
+  );
+
+/**
+ * A campaign theme made by the AI Designer: a color palette fitting the campaign.
+ * Built-in themes are SM_PALETTE_COLORS.
+ */
+export const smThemeSchema = z.object({
+  id: z.string(),
+  /** `tema:<id>` — the value of a campaign's `theme`. */
+  ref: z.string(),
+  name: z.string(),
+  description: z.string(),
+  colors: z.object({
+    label: z.string(),
+    from: z.string(),
+    to: z.string(),
+    accent: z.string(),
+    accent2: z.string(),
+    text: z.string(),
+    soft: z.string(),
+    card: z.string(),
+  }),
+  /** Made for this campaign (listed first). */
+  forThisCampaign: z.boolean(),
+  createdAt: z.string(),
+});
+export type SmThemeDto = z.infer<typeof smThemeSchema>;
+
+export const smThemeRequestSchema = z.object({
+  /** The owner's direction ("segar, alami"); empty = from the campaign alone. */
+  direction: z.string().trim().max(300, 'Arahan maksimal 300 karakter').optional(),
+});
+export type SmThemeRequest = z.input<typeof smThemeRequestSchema>;
+
+export const smVideoSettingsSchema = z.object({
+  theme: smThemeRefSchema,
+  /** Backsound + sound effects on the campaign's videos. */
+  music: z.boolean(),
+});
+export type SmVideoSettings = z.infer<typeof smVideoSettingsSchema>;

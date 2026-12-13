@@ -4,11 +4,22 @@ import { createServer, type Server } from 'node:http';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SM_VIDEO, type SmVideoRecipe } from '@ai-preneur/shared';
+import {
+  SM_PALETTE_COLORS,
+  SM_PALETTES,
+  SM_VIDEO,
+  type SmPalette,
+  type SmPaletteColors,
+  type SmSceneVisual,
+  type SmVideoRecipe,
+  type SmVideoSegment,
+} from '@ai-preneur/shared';
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-import { synthesize, type TtsProvider, type VoiceOptions } from './tts.js';
-import type { ReelProps, ReelSegment } from './types.js';
+import { PictureLibrary, resolveVisual, type LibraryPicture } from './assets/catalog.js';
+import { writeSoundBed, type SoundCue } from './audio.js';
+import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
+import type { CoverProps, ReelProps, ReelSegment, ReelWord } from './types.js';
 
 export interface RenderJob {
   recipe: SmVideoRecipe;
@@ -22,6 +33,16 @@ export interface RenderJob {
   browserExecutable: string | null;
   /** Frames rendered in parallel (1 keeps memory low on small servers). */
   concurrency: number;
+  /** Campaign look; missing in jobs queued before these settings existed. */
+  palette?: SmPalette;
+  /** AI theme colors (win over `palette`). */
+  theme?: { colors: SmPaletteColors };
+  /** Backsound + sound effects (default on). */
+  music?: boolean;
+  /** `cover`: only the cover image again (the video is kept). Default: video + cover. */
+  mode?: 'full' | 'cover';
+  /** Pictures drawn by the AI Illustrator (besides the built-in ones). */
+  library?: LibraryPicture[];
 }
 
 export interface RenderResult {
@@ -34,6 +55,82 @@ const BUNDLE_DIR = fileURLToPath(new URL('./bundle', import.meta.url));
 /** Breathing room after each narration before the next screen. */
 const PAUSE_SEC = 0.35;
 const MIN_SEGMENT_SEC = 1.5;
+/** How long the number of an `angka` scene counts up (keep in sync with Reel). */
+const COUNT_SEC = 1.2;
+
+const simplify = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+const bare = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * Caption words: the spoken words (Edge gives no punctuation) matched back to the
+ * narration text, so captions show its punctuation and never join two sentences. A
+ * break also comes after a clear pause in the voice.
+ */
+export function captionWords(spoken: SpokenWord[], narration: string): ReelWord[] {
+  const tokens = narration.split(/\s+/).filter((token) => bare(token));
+  let next = 0;
+  return spoken.map((word, index) => {
+    const key = bare(word.text);
+    let shown = word.text;
+    let punctuated = false;
+    // Look a few tokens ahead (numbers may be spoken as several words).
+    for (let ahead = next; ahead < Math.min(tokens.length, next + 4); ahead++) {
+      const token = tokens[ahead]!;
+      if (key && (bare(token) === key || bare(token).startsWith(key))) {
+        if (bare(token) === key) shown = token;
+        punctuated = /[.!?;:]["')]?$/.test(token) && bare(token).endsWith(key);
+        next = ahead + 1;
+        break;
+      }
+    }
+    const following = spoken[index + 1];
+    const pause = following ? following.start - word.end > 0.3 : false;
+    const from = Math.round(word.start * SM_VIDEO.fps);
+    return {
+      text: shown,
+      from,
+      to: Math.max(from + 1, Math.round(word.end * SM_VIDEO.fps)),
+      breakAfter: punctuated || pause,
+    };
+  });
+}
+
+/**
+ * When each part of a scene appears: the main picture right away, then every item at the
+ * word that names it (or spread over the screen when the narration never says it).
+ */
+function cueFrames(visual: SmSceneVisual, words: ReelWord[], duration: number): number[] {
+  const first = Math.round(0.15 * SM_VIDEO.fps);
+  const frames = [first];
+  const count = visual.items.length;
+  let lastWord = -1;
+  visual.items.forEach((item, index) => {
+    const keys = item.label
+      .split(/\s+/)
+      .map(simplify)
+      .filter((key) => key.length >= 3)
+      .map((key) => key.slice(0, 5));
+    const found = words.findIndex(
+      (word, wordIndex) =>
+        wordIndex > lastWord && keys.some((key) => simplify(word.text).startsWith(key)),
+    );
+    const spread = first + 12 + (index * (duration * 0.7 - first - 12)) / Math.max(1, count);
+    let frame = found >= 0 ? words[found]!.from : spread;
+    if (found >= 0) lastWord = found;
+    frame = Math.min(duration - 10, Math.max(frame, frames.at(-1)! + 8));
+    frames.push(Math.round(frame));
+  });
+  return frames;
+}
 
 /** Serves the narration clips to the headless browser (localhost only). */
 async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
@@ -55,54 +152,154 @@ async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-/** Narration → durations → Remotion render (H.264 MP4) + JPEG thumbnail. */
+function lookOf(job: RenderJob): { palette: SmPaletteColors } {
+  if (job.theme) return { palette: job.theme.colors };
+  const key = job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
+  return { palette: SM_PALETTE_COLORS[key] };
+}
+
+/** Cover: the Creator's cover title (or the hook) and the hook's main picture. */
+function coverProps(job: RenderJob, recipe: SmVideoRecipe, library: PictureLibrary): CoverProps {
+  const title = recipe.coverTitle?.trim() || recipe.hook.text;
+  const picture = resolveVisual(recipe.hook, library).icon ?? null;
+  return {
+    title,
+    picture,
+    ...lookOf(job),
+    label: job.label,
+    pictures: picture ? library.dataUris([picture]) : {},
+  };
+}
+
+async function renderCover(job: RenderJob, props: CoverProps): Promise<string> {
+  const browserExecutable = job.browserExecutable;
+  if (!browserExecutable) await ensureBrowser();
+  const composition = await selectComposition({
+    serveUrl: BUNDLE_DIR,
+    id: 'Cover',
+    inputProps: props,
+    browserExecutable,
+  });
+  const thumbnailFile = join(job.workDir, 'thumbnail.jpg');
+  await renderStill({
+    composition,
+    serveUrl: BUNDLE_DIR,
+    output: thumbnailFile,
+    inputProps: props,
+    frame: 0,
+    imageFormat: 'jpeg',
+    jpegQuality: 90,
+    browserExecutable,
+  });
+  return thumbnailFile;
+}
+
+/**
+ * Narration → durations → Remotion render (H.264 MP4) + JPEG cover. In `cover` mode only
+ * the cover is made (no narration, no video).
+ */
 export async function renderReel(
   job: RenderJob,
   onProgress: (fraction: number) => void = () => {},
 ): Promise<RenderResult> {
   await mkdir(job.workDir, { recursive: true });
-  const { recipe } = job;
-  const parts: Omit<ReelSegment, 'audioSrc' | 'durationInFrames'>[] = [
-    { kind: 'hook', number: 0, heading: recipe.hook.heading, text: recipe.hook.text },
-    ...recipe.points.map((point, index) => ({
+  const library = new PictureLibrary(job.library ?? []);
+  if (job.mode === 'cover') {
+    const thumbnailFile = await renderCover(job, coverProps(job, job.recipe, library));
+    onProgress(1);
+    return { videoFile: '', thumbnailFile, durationSec: 0 };
+  }
+  const recipe: SmVideoRecipe = {
+    ...job.recipe,
+    visualStyle: job.recipe.visualStyle ?? 'teks',
+    musicMood: job.recipe.musicMood ?? null,
+  };
+  const animated = recipe.visualStyle === 'animasi-2d';
+  const sources: { kind: ReelSegment['kind']; number: number; segment: SmVideoSegment }[] = [
+    { kind: 'hook', number: 0, segment: recipe.hook },
+    ...recipe.points.map((segment, index) => ({
       kind: 'point' as const,
       number: index + 1,
-      heading: point.heading,
-      text: point.text,
+      segment,
     })),
-    { kind: 'cta', number: 0, heading: recipe.cta.heading, text: recipe.cta.text },
-  ];
-  const narrations = [
-    recipe.hook.narration,
-    ...recipe.points.map((point) => point.narration),
-    recipe.cta.narration,
+    { kind: 'cta', number: 0, segment: recipe.cta },
   ];
 
-  const clips: { name: string; seconds: number }[] = [];
-  for (const [index, narration] of narrations.entries()) {
+  const clips: { name: string; seconds: number; words: SpokenWord[] }[] = [];
+  for (const [index, { segment }] of sources.entries()) {
     const clip = await synthesize(
       job.tts,
-      narration,
+      segment.narration,
       job.voice,
       join(job.workDir, `narasi-${index + 1}.mp3`),
     );
-    clips.push({ name: basename(clip.file), seconds: clip.seconds });
-    onProgress(((index + 1) / narrations.length) * 0.15);
+    clips.push({ name: basename(clip.file), seconds: clip.seconds, words: clip.words });
+    onProgress(((index + 1) / sources.length) * 0.15);
+  }
+
+  let startFrame = 0;
+  const speech: [number, number][] = [];
+  const soundCues: SoundCue[] = [];
+  const timeline = sources.map(({ kind, number, segment }, index) => {
+    const clip = clips[index]!;
+    const durationInFrames = Math.ceil(
+      Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC) * SM_VIDEO.fps,
+    );
+    const words = captionWords(clip.words, segment.narration);
+    const visual = animated ? resolveVisual(segment, library, kind === 'cta') : null;
+    const cues = visual ? cueFrames(visual, words, durationInFrames) : [];
+    const startSec = startFrame / SM_VIDEO.fps;
+    speech.push([startSec, startSec + clip.seconds]);
+    if (index > 0) soundCues.push({ at: startSec, kind: 'whoosh' });
+    cues.forEach((frame, cueIndex) => {
+      const at = startSec + frame / SM_VIDEO.fps;
+      soundCues.push({ at, kind: 'pop' });
+      if (cueIndex === 0 && visual?.scene === 'angka')
+        soundCues.push({ at: at + COUNT_SEC, kind: 'ding' });
+    });
+    startFrame += durationInFrames;
+    return { kind, number, segment, clip, durationInFrames, words, visual, cues };
+  });
+  const totalSec = startFrame / SM_VIDEO.fps;
+
+  let soundFile: string | null = null;
+  if (job.music ?? true) {
+    soundFile = 'suara-latar.wav';
+    await writeSoundBed(join(job.workDir, soundFile), {
+      durationSec: totalSec,
+      mood: recipe.musicMood,
+      speech,
+      cues: soundCues,
+    });
   }
 
   const { server, url } = await serveDir(job.workDir);
   try {
-    const segments: ReelSegment[] = parts.map((part, index) => {
-      const clip = clips[index]!;
-      return {
-        ...part,
-        audioSrc: `${url}/${encodeURIComponent(clip.name)}`,
-        durationInFrames: Math.ceil(
-          Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC) * SM_VIDEO.fps,
-        ),
-      };
-    });
-    const inputProps: ReelProps = { template: recipe.template, label: job.label, segments };
+    const segments: ReelSegment[] = timeline.map((entry) => ({
+      kind: entry.kind,
+      number: entry.number,
+      heading: entry.segment.heading,
+      text: entry.segment.text,
+      audioSrc: `${url}/${encodeURIComponent(entry.clip.name)}`,
+      durationInFrames: entry.durationInFrames,
+      words: entry.words,
+      visual: entry.visual,
+      cues: entry.cues,
+    }));
+    const pictureKeys = timeline.flatMap((entry) =>
+      entry.visual
+        ? [entry.visual.icon ?? '', ...entry.visual.items.map((item) => item.icon ?? '')]
+        : [],
+    );
+    const inputProps: ReelProps = {
+      template: recipe.template,
+      visualStyle: recipe.visualStyle,
+      ...lookOf(job),
+      label: job.label,
+      segments,
+      soundSrc: soundFile ? `${url}/${soundFile}` : null,
+      pictures: library.dataUris(pictureKeys),
+    };
 
     const browserExecutable = job.browserExecutable;
     if (!browserExecutable) await ensureBrowser();
@@ -126,16 +323,7 @@ export async function renderReel(
       onProgress: ({ progress }) => onProgress(0.15 + progress * 0.8),
     });
 
-    const thumbnailFile = join(job.workDir, 'thumbnail.jpg');
-    await renderStill({
-      composition,
-      serveUrl: BUNDLE_DIR,
-      output: thumbnailFile,
-      inputProps,
-      frame: Math.min(composition.durationInFrames - 1, SM_VIDEO.fps),
-      imageFormat: 'jpeg',
-      browserExecutable,
-    });
+    const thumbnailFile = await renderCover(job, coverProps(job, recipe, library));
     await stat(videoFile);
     onProgress(1);
     return {
