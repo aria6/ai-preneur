@@ -190,6 +190,13 @@
       "when": 1797126930778,
       "tag": "0026_sm_themes",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797127582775,
+      "tag": "0027_sm_themes_no_motif",
+      "breakpoints": true
     }
   ]
 }

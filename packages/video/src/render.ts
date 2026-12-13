@@ -35,8 +35,8 @@ export interface RenderJob {
   concurrency: number;
   /** Campaign look; missing in jobs queued before these settings existed. */
   palette?: SmPalette;
-  /** AI theme (wins over `palette`): colors + background motif SVG. */
-  theme?: { colors: SmPaletteColors; motif: string | null };
+  /** AI theme colors (win over `palette`). */
+  theme?: { colors: SmPaletteColors };
   /** Backsound + sound effects (default on). */
   music?: boolean;
   /** `cover`: only the cover image again (the video is kept). Default: video + cover. */
@@ -112,16 +112,10 @@ async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-function lookOf(job: RenderJob): { palette: SmPaletteColors; motif: string | null } {
-  if (job.theme)
-    return {
-      palette: job.theme.colors,
-      motif: job.theme.motif
-        ? `data:image/svg+xml;base64,${Buffer.from(job.theme.motif).toString('base64')}`
-        : null,
-    };
+function lookOf(job: RenderJob): { palette: SmPaletteColors } {
+  if (job.theme) return { palette: job.theme.colors };
   const key = job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
-  return { palette: SM_PALETTE_COLORS[key], motif: null };
+  return { palette: SM_PALETTE_COLORS[key] };
 }
 
 /** Cover: the Creator's cover title (or the hook) and the hook's main picture. */

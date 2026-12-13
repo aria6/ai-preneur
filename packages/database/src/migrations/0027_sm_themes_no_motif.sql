@@ -1,0 +1,1 @@
+ALTER TABLE "pm_sm_themes" DROP COLUMN "motif";

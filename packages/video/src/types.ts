@@ -32,8 +32,6 @@ export interface ReelProps {
   template: SmTemplate;
   visualStyle: SmVisualStyle;
   palette: SmPaletteColors;
-  /** Background motif of the theme (SVG data URI), or null. */
-  motif: string | null;
   segments: ReelSegment[];
   /** Small label at the top (e.g. the account handle). */
   label: string;
@@ -50,7 +48,6 @@ export interface CoverProps {
   /** Library key of the main picture, or null (title only). */
   picture: string | null;
   palette: SmPaletteColors;
-  motif: string | null;
   label: string;
   pictures: Record<string, string>;
   [key: string]: unknown;

@@ -269,8 +269,8 @@ export const smThemeRefSchema = z
   );
 
 /**
- * A campaign theme made by the AI Designer: palette + background motif (flat SVG drawn
- * in white, shown faintly behind videos and covers). Built-in themes are SM_PALETTE_COLORS.
+ * A campaign theme made by the AI Designer: a color palette fitting the campaign.
+ * Built-in themes are SM_PALETTE_COLORS.
  */
 export const smThemeSchema = z.object({
   id: z.string(),
@@ -288,8 +288,6 @@ export const smThemeSchema = z.object({
     soft: z.string(),
     card: z.string(),
   }),
-  /** Sanitized SVG (viewBox 0 0 200 200), or null. */
-  motif: z.string().nullable(),
   /** Made for this campaign (listed first). */
   forThisCampaign: z.boolean(),
   createdAt: z.string(),

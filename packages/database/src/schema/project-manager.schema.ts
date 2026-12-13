@@ -104,7 +104,7 @@ export const pmJobKind = pgEnum('pm_job_kind', [
   'sm_produce',
   /** Weekly evaluation (and the final department report). */
   'sm_evaluation',
-  /** AI Designer: 3 video themes (palette + background motif) for the campaign. */
+  /** AI Designer: 3 video themes (color palettes) for the campaign. */
   'sm_theme',
 ]);
 export const pmJobStatus = pgEnum('pm_job_status', [
@@ -537,7 +537,7 @@ export const pmSmIllustrations = pgTable(
 
 export type PmSmIllustrationRow = typeof pmSmIllustrations.$inferSelect;
 
-/** Video themes made by the AI Designer (palette + background motif), reusable. */
+/** Video themes (color palettes) made by the AI Designer, reusable. */
 export const pmSmThemes = pgTable('pm_sm_themes', {
   id: uuid().primaryKey().defaultRandom(),
   /** Campaign it was made for (listed first there). */
@@ -546,8 +546,6 @@ export const pmSmThemes = pgTable('pm_sm_themes', {
   description: varchar({ length: 300 }).notNull().default(''),
   /** SmPaletteColors (contrast already checked). */
   colors: jsonb().notNull(),
-  /** Sanitized SVG drawn in white, or null. */
-  motif: text(),
   createdAt: createdAt(),
 });
 

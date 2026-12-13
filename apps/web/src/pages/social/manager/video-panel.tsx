@@ -211,18 +211,13 @@ function VoiceSettings({
   );
 }
 
-const motifSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-
-/** A theme swatch: the gradient, a faint motif and the accent. */
-function ThemeSwatch({ colors, motif }: { colors: SmPaletteColors; motif: string | null }) {
+/** A theme swatch: the gradient and the two accents. */
+function ThemeSwatch({ colors }: { colors: SmPaletteColors }) {
   return (
     <span
       className="relative block h-16 w-11 overflow-hidden rounded-md"
       style={{ background: `linear-gradient(160deg, ${colors.from}, ${colors.to})` }}
     >
-      {motif && (
-        <img src={motifSrc(motif)} alt="" className="absolute -top-1 -left-1 size-9 opacity-25" />
-      )}
       <span
         className="absolute right-1 bottom-1 size-3 rounded-full"
         style={{ background: colors.accent }}
@@ -265,7 +260,6 @@ function ThemeSettings({
       name: item.name,
       hint: item.description,
       colors: item.colors,
-      motif: item.motif,
       ai: item,
     })),
     ...SM_PALETTES.map((key) => ({
@@ -273,7 +267,6 @@ function ThemeSettings({
       name: SM_PALETTE_COLORS[key].label,
       hint: 'Tema bawaan',
       colors: SM_PALETTE_COLORS[key],
-      motif: null,
       ai: null,
     })),
   ];
@@ -300,7 +293,7 @@ function ThemeSettings({
                       : 'border-slate-200 hover:border-slate-300'
                   } disabled:cursor-not-allowed`}
                 >
-                  <ThemeSwatch colors={option.colors} motif={option.motif} />
+                  <ThemeSwatch colors={option.colors} />
                   <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
                   {option.ai?.forThisCampaign && (
                     <span className="text-[10px] text-primary-600">AI · campaign ini</span>
@@ -325,7 +318,7 @@ function ThemeSettings({
       {canManage && (
         <div className="rounded-lg bg-slate-50 p-3">
           <p className="mb-2 text-sm text-slate-700">
-            Buat 3 tema baru dengan AI (warna + motif latar sesuai topik campaign).
+            Buat 3 tema warna baru dengan AI, sesuai topik campaign.
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-56 flex-1">

@@ -107,16 +107,14 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
   `SOCIAL_CREDENTIALS_KEY`, tanpa sesi) bila `VIDEO_PUBLIC_URL` diisi; gagal diambil Instagram → diunggah
   ulang tanpa cover (sama seperti Publisher).
-- **Tema video** (palet + motif latar): tema bawaan = 5 palet `SM_PALETTE_COLORS` (tanpa motif); tema AI di tabel
-  `pm_sm_themes` (warna + motif SVG putih), dipakai ulang lintas campaign. Kampanye menyimpan tema di
-  `video_palette` (kunci palet bawaan atau `tema:<id>`); render menyalin nilainya dan memuat tema saat jalan
-  (tema terhapus → `ungu`). Motif digambar samar (±7–12%) berulang di latar, bergerak pelan (video) / diam
-  (cover).
+- **Tema video** (palet warna): tema bawaan = 5 palet `SM_PALETTE_COLORS`; tema AI di tabel `pm_sm_themes`,
+  dipakai ulang lintas campaign. Kampanye menyimpan tema di `video_palette` (kunci palet bawaan atau
+  `tema:<id>`); render menyalin nilainya dan memuat tema saat jalan (tema terhapus → `ungu`).
 - **Desainer Tema** (`ai/sm-designer.ts`, job `sm_theme`): 3 tema per panggilan dari strategi campaign + arahan
   owner (opsional, di `revisionNote`). Otomatis saat strategi pertama kali disetujui — tema pertama langsung
   dipakai bila owner belum memilih tema; lewat tombol "Buat tema dengan AI" (`POST /projects/:id/themes
 {direction?}`) tidak diterapkan otomatis. Warna diperiksa: latar digelapkan sampai teks putih ≥ 4,5:1,
-  aksen dicerahkan sampai ≥ 3:1 terhadap latar; motif disanitasi seperti ilustrasi lalu diputihkan. Hapus tema:
+  aksen dicerahkan sampai ≥ 3:1 terhadap latar. Hapus tema:
   `DELETE /projects/:id/themes/:themeId` (ditolak bila dipakai campaign aktif).
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
   sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);

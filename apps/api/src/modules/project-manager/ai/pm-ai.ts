@@ -112,7 +112,7 @@ export interface PmAi {
     input: SmCreatorInput,
     signal: AbortSignal,
   ): Promise<{ recipes: Map<string, SmVideoRecipe>; meta: Meta }>;
-  /** Desainer Tema: 3 video themes (palette + motif) for a campaign (no tools). */
+  /** Desainer Tema: 3 video themes (color palettes) for a campaign (no tools). */
   smThemes(
     input: SmDesignerInput,
     signal: AbortSignal,

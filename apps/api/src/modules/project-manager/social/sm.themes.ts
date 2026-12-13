@@ -13,7 +13,7 @@ import {
 } from '@ai-preneur/shared';
 
 /**
- * Video themes made by the AI Designer (palette + background motif). A campaign stores
+ * Video themes (color palettes) made by the AI Designer. A campaign stores
  * its theme as a built-in palette key or `tema:<id>`; renders snapshot that value and
  * load the theme when they run (a deleted theme falls back to the default palette).
  */
@@ -48,7 +48,6 @@ export function toThemeDto(row: PmSmThemeRow, campaignId: string | null): SmThem
     name: row.name,
     description: row.description,
     colors: row.colors as SmPaletteColors,
-    motif: row.motif,
     forThisCampaign: campaignId !== null && row.campaignId === campaignId,
     createdAt: row.createdAt.toISOString(),
   };
@@ -58,9 +57,9 @@ export function toThemeDto(row: PmSmThemeRow, campaignId: string | null): SmThem
 export async function renderTheme(
   db: DatabaseExecutor,
   ref: string | undefined,
-): Promise<{ colors: SmPaletteColors; motif: string | null } | null> {
+): Promise<{ colors: SmPaletteColors } | null> {
   const id = ref ? themeIdOf(ref) : null;
   if (!id) return null;
   const row = await findTheme(db, id);
-  return row ? { colors: row.colors as SmPaletteColors, motif: row.motif } : null;
+  return row ? { colors: row.colors as SmPaletteColors } : null;
 }

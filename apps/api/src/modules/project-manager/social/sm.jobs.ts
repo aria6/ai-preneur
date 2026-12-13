@@ -296,7 +296,6 @@ export function createSmJobs(deps: {
               name: theme.name,
               description: theme.description,
               colors: theme.colors,
-              motif: theme.motif,
             })),
           )
           .returning({ id: pmSmThemes.id });
