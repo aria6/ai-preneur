@@ -90,6 +90,17 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
   dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
   cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
+- **Video dinamis** (`src/remotion/Motion.tsx`): Reels dinilai terutama dari watch time, jadi layar tidak boleh
+  diam lama. Naskah ditulis sebagai alur open loop (hook 1–3 detik membuka pertanyaan, jembatan antar poin,
+  re-hook di tengah, CTA menutup pertanyaan + ajakan kirim/simpan; aturan di `STORY_RULES`, `ai/sm-creator.ts`).
+  Tiap layar punya **beat** = satu kalimat narasi (`beats` di segmen: `camera`
+  `dekat`/`jauh`/`kiri`/`kanan`/`hentak`/`diam`, `keyword` dicap besar menggantikan judul sementara, `focus`
+  item adegan yang disorot). `beatPlan` (`render.ts`) memetakan beat ke kalimat, menggabung kalimat < 1,1 dtk,
+  memecah > 4 dtk di jeda, dan mengisi kamera otomatis bila beat kosong (resep lama tetap jalan). Kamera
+  meluncur antar beat; sorotan menunggu itemnya muncul. Antar layar ada transisi bergantian
+  (`geser`/`zoom`/`sapu`), frame 0 hook sudah terisi, latar bentuk melayang, caption kata aktif memantul dan
+  kata kunci diberi blok warna, efek suara `stamp` saat kata kunci muncul. Chip "Poin N" diganti judul poin;
+  penghitung `n/total` hanya untuk daftar tanpa judul.
 - **AI Ilustrator** (`ai/sm-illustrator.ts`, `social/sm.illustrations.ts`): di job `sm_produce`, setelah naskah
   ditulis, benda yang belum ada di pustaka digambar (Claude CLI, maks 8 per panggilan, contoh SVG bawaan
   sebagai acuan gaya) dan **langsung dipakai** sebelum render diantrekan. SVG dibangun ulang dari daftar
