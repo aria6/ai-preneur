@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Sistem → Pustaka Ilustrasi: pictures of the `animasi-2d` videos drawn by the AI
  * Illustrator (flat style, SVG 200×200), reused by every campaign. Built-in pictures live
- * in the code (packages/video) and are only listed by name.
+ * in the code (packages/video); their first frame is shown, read-only.
  */
 
 export const SM_ILLUSTRATION_STATUSES = ['ready', 'queued', 'drawing', 'failed'] as const;
@@ -34,8 +34,10 @@ export type SmIllustrationDto = z.infer<typeof smIllustrationSchema>;
 
 export const smIllustrationListResponseSchema = z.object({
   items: z.array(smIllustrationSchema),
-  /** Names of the built-in pictures (not editable). */
-  builtIn: z.array(z.object({ key: z.string(), names: z.array(z.string()) })),
+  /** Built-in pictures (drawn in the video code; not editable). */
+  builtIn: z.array(
+    z.object({ key: z.string(), names: z.array(z.string()), svg: z.string().nullable() }),
+  ),
 });
 export type SmIllustrationListResponse = z.infer<typeof smIllustrationListResponseSchema>;
 

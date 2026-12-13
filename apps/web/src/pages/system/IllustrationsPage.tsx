@@ -14,13 +14,60 @@ import { errorMessage } from '../../lib/errors';
 import * as illustrationService from '../../services/illustrations.service';
 
 /**
- * Sistem → Pustaka Ilustrasi: pictures drawn by the AI Illustrator for Animasi 2D videos.
- * New pictures are used right away; the owner redraws, renames or removes them here.
+ * Sistem → Pustaka Ilustrasi: pictures of the Animasi 2D videos — the built-in ones
+ * (read-only) and those drawn by the AI Illustrator (used right away; the owner redraws,
+ * renames or removes them here).
  */
 
 const POLL_MS = 5_000;
 const svgSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 const STATUS_COLORS = { ready: 'green', queued: 'gray', drawing: 'violet', failed: 'red' } as const;
+const FILTERS = [
+  { key: 'all', label: 'Semua' },
+  { key: 'builtin', label: 'Bawaan' },
+  { key: 'ai', label: 'Dari AI' },
+] as const;
+type Filter = (typeof FILTERS)[number]['key'];
+
+function Preview({
+  svg,
+  name,
+  working = false,
+}: {
+  svg: string | null;
+  name: string;
+  working?: boolean;
+}) {
+  return (
+    <div className="relative mb-2 flex aspect-square items-center justify-center rounded-lg bg-gradient-to-br from-indigo-950 to-violet-800">
+      {svg ? (
+        <img src={svgSrc(svg)} alt={name} className="size-4/5" />
+      ) : (
+        <span className="px-3 text-center text-xs text-white/70">Belum ada gambar</span>
+      )}
+      {working && (
+        <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/40">
+          <Spinner className="size-6 text-white" />
+        </span>
+      )}
+    </div>
+  );
+}
+
+function BuiltInCard({ names, svg }: { names: string[]; svg: string | null }) {
+  return (
+    <Card className="flex flex-col p-3">
+      <Preview svg={svg} name={names[0] ?? ''} />
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <span className="font-medium break-words text-slate-900">{names[0]}</span>
+        <Badge color="gray">Bawaan</Badge>
+      </div>
+      {names.length > 1 && (
+        <p className="line-clamp-2 text-xs text-slate-500">{names.slice(1).join(', ')}</p>
+      )}
+    </Card>
+  );
+}
 
 function IllustrationCard({
   item,
@@ -38,18 +85,7 @@ function IllustrationCard({
   const working = item.status === 'queued' || item.status === 'drawing';
   return (
     <Card className="flex flex-col p-3">
-      <div className="relative mb-2 flex aspect-square items-center justify-center rounded-lg bg-gradient-to-br from-indigo-950 to-violet-800">
-        {item.svg ? (
-          <img src={svgSrc(item.svg)} alt={item.name} className="size-4/5" />
-        ) : (
-          <span className="px-3 text-center text-xs text-white/70">Belum ada gambar</span>
-        )}
-        {working && (
-          <span className="absolute inset-0 flex items-center justify-center rounded-lg bg-black/40">
-            <Spinner className="size-6 text-white" />
-          </span>
-        )}
-      </div>
+      <Preview svg={item.svg} name={item.name} working={working} />
       <div className="mb-1 flex items-start justify-between gap-2">
         <span className="font-medium break-words text-slate-900">{item.name}</span>
         {item.status !== 'ready' && (
@@ -85,6 +121,7 @@ export function IllustrationsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<Filter>('all');
   const [redraw, setRedraw] = useState<{ item: SmIllustrationDto; note: string } | null>(null);
   const [edit, setEdit] = useState<{
     item: SmIllustrationDto;
@@ -150,21 +187,39 @@ export function IllustrationsPage() {
     );
 
   const query = search.trim().toLowerCase();
-  const items = data.items.filter(
-    (item) =>
-      !query ||
-      item.name.includes(query) ||
-      item.keywords.some((keyword) => keyword.includes(query)),
-  );
+  const matches = (names: string[]) => !query || names.some((name) => name.includes(query));
+  const items =
+    filter === 'builtin' ? [] : data.items.filter((item) => matches([item.name, ...item.keywords]));
+  const builtIn = filter === 'ai' ? [] : data.builtIn.filter((item) => matches(item.names));
 
   return (
     <>
       {header}
       {actionError && <Alert className="mb-4">{actionError}</Alert>}
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <p className="text-sm text-slate-600">
-          {data.items.length} gambar dari AI Ilustrator · {data.builtIn.length} gambar bawaan
-        </p>
+        <div>
+          <p className="mb-2 text-sm text-slate-600">
+            {data.builtIn.length} gambar bawaan · {data.items.length} gambar dari AI Ilustrator
+          </p>
+          <div className="flex rounded-lg border border-slate-200 p-0.5" role="tablist">
+            {FILTERS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                role="tab"
+                aria-selected={option.key === filter}
+                onClick={() => setFilter(option.key)}
+                className={`rounded-md px-3 py-1 text-sm ${
+                  option.key === filter
+                    ? 'bg-primary-600 text-white'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="w-full sm:w-64">
           <TextField
             label="Cari gambar"
@@ -174,10 +229,14 @@ export function IllustrationsPage() {
           />
         </div>
       </div>
-      {items.length === 0 ? (
+      {items.length === 0 && builtIn.length === 0 ? (
         <EmptyState
           icon="lightbulb"
-          title={query ? 'Tidak ada gambar yang cocok' : 'Belum ada gambar dari AI Ilustrator'}
+          title={
+            query || filter !== 'ai'
+              ? 'Tidak ada gambar yang cocok'
+              : 'Belum ada gambar dari AI Ilustrator'
+          }
           description="Gambar baru muncul di sini saat Creator menulis naskah Animasi 2D yang butuh benda yang belum ada."
         />
       ) : (
@@ -192,25 +251,11 @@ export function IllustrationsPage() {
               onDelete={() => setRemove(item)}
             />
           ))}
+          {builtIn.map((item) => (
+            <BuiltInCard key={item.key} names={item.names} svg={item.svg} />
+          ))}
         </div>
       )}
-
-      <details className="mt-6 text-sm text-slate-600">
-        <summary className="cursor-pointer font-medium text-slate-800">
-          Gambar bawaan ({data.builtIn.length})
-        </summary>
-        <p className="mt-2 text-xs text-slate-500">
-          Digambar langsung di kode video dan tidak bisa diubah dari sini.
-        </p>
-        <ul className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-          {data.builtIn.map((item) => (
-            <li key={item.key} className="text-xs">
-              <span className="font-medium text-slate-800">{item.names[0]}</span>
-              {item.names.length > 1 && ` · ${item.names.slice(1).join(', ')}`}
-            </li>
-          ))}
-        </ul>
-      </details>
 
       <Modal
         open={redraw !== null}

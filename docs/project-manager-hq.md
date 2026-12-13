@@ -95,8 +95,10 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   elemen/atribut yang diizinkan (tanpa script, link, teks, style, `url()`). Gagal → baris `failed` (tidak
   dicoba otomatis lagi; owner bisa "Gambar ulang"). Gambar ulang berjalan di latar belakang saat slot AI
   kosong; gambar lama tetap dipakai sampai yang baru jadi.
-- **Sistem → Pustaka Ilustrasi** (`/system/illustrations`, izin `system.storage.manage`): daftar gambar AI,
-  cari, Gambar ulang (dengan catatan), Ubah nama & nama lain, Hapus; daftar nama gambar bawaan.
+- **Sistem → Pustaka Ilustrasi** (`/system/illustrations`, izin `system.storage.manage`): gambar bawaan (hanya
+  dilihat; SVG diam di `illustration-svgs.generated.ts` — jalankan `pnpm --filter @ai-preneur/video illustrations`
+  setelah mengubah `Illustration.tsx`) dan gambar AI (Gambar ulang dengan catatan, Ubah nama & nama lain,
+  Hapus); cari + filter Semua/Bawaan/Dari AI.
   API: `GET /api/system/illustrations`, `PATCH /:id {name, keywords}`, `POST /:id/redraw {note?}`,
   `DELETE /:id`.
 - **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,

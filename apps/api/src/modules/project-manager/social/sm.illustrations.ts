@@ -15,6 +15,7 @@ import {
 } from '@ai-preneur/shared';
 import type { SmVideoRecipe } from '@ai-preneur/shared';
 import {
+  ILLUSTRATION_SVGS,
   ILLUSTRATIONS,
   missingPictures,
   normalizeName,
@@ -252,7 +253,11 @@ export function createIllustrationService(deps: {
       if (rows.some((row) => row.status === 'queued')) kick();
       return {
         items: rows.map(toDto),
-        builtIn: Object.entries(ILLUSTRATIONS).map(([key, names]) => ({ key, names })),
+        builtIn: Object.entries(ILLUSTRATIONS).map(([key, names]) => ({
+          key,
+          names,
+          svg: ILLUSTRATION_SVGS[key] ?? null,
+        })),
       };
     },
 

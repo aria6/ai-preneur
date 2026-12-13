@@ -7,6 +7,7 @@ export {
   type LibraryPicture,
 } from './assets/catalog.js';
 export { ILLUSTRATIONS } from './assets/illustration-list.js';
+export { ILLUSTRATION_SVGS } from './assets/illustration-svgs.generated.js';
 export { listEdgeVoices, previewVoice, synthesize } from './tts.js';
 export type { EdgeVoice, TtsProvider, VoiceOptions } from './tts.js';
 export type { RenderJob, RenderResult } from './render.js';
