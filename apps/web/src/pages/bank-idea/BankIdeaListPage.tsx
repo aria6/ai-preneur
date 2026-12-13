@@ -7,7 +7,7 @@ import {
   type BankIdeaListFilter,
   type BankIdeaSummaryDto,
 } from '@ai-preneur/shared';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
@@ -104,17 +104,6 @@ function cardBorder(idea: BankIdeaSummaryDto): string {
 }
 
 // ---- Pieces ------------------------------------------------------------------------------
-
-function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={cn('mt-0.5 text-2xl font-semibold tabular-nums', tone ?? 'text-slate-900')}>
-        {value}
-      </p>
-    </div>
-  );
-}
 
 function IdeaAvatar({ idea }: { idea: BankIdeaSummaryDto }) {
   if (idea.activeRun?.status === 'running') {
@@ -319,17 +308,6 @@ export function BankIdeaListPage() {
     };
   }, [filter, hasActive, reloadKey]);
 
-  const stats = useMemo(() => {
-    const list = items ?? [];
-    return {
-      total: list.length,
-      execute: list.filter((idea) => idea.latestLabel === 'execute').length,
-      validate: list.filter((idea) => idea.latestLabel === 'validate').length,
-      running: list.filter((idea) => idea.activeRun?.status === 'running').length,
-      queued: list.filter((idea) => idea.activeRun?.status === 'queued').length,
-    };
-  }, [items]);
-
   const chipCounts = useMemo(() => {
     const counts = new Map<Chip, number>();
     for (const key of CHIPS)
@@ -375,21 +353,6 @@ export function BankIdeaListPage() {
         actions={addButton}
       />
 
-      {showTools && filter === 'active' && (
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Total ide" value={stats.total} />
-          <Stat label="Layak dieksekusi" value={stats.execute} tone="text-emerald-700" />
-          <Stat label="Perlu validasi" value={stats.validate} tone="text-amber-700" />
-          <Stat
-            label="Sedang diriset"
-            value={
-              <>
-                {stats.running}
-                {stats.queued > 0 && (
-                  <span className="ml-1.5 text-sm font-normal text-slate-500">
-                    · {stats.queued} antre
-                  </span>
-                )}
               </>
             }
             tone="text-sky-700"
