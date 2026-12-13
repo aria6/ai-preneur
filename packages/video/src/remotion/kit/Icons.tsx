@@ -4,7 +4,7 @@ import { C } from './colors';
 type P = { size?: number };
 
 export const FishIcon: React.FC<P> = ({ size = 160 }) => (
-  <svg width={size} height={size} viewBox="-80 -80 160 160">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-80 -80 160 160">
     <circle r={78} fill="#DDF5FF" />
     <path d="M-28 0 L-60 -24 Q-52 0 -60 24 Z" fill={C.fishOrangeDark} />
     <ellipse rx={40} ry={24} fill={C.fishOrange} />
@@ -15,7 +15,7 @@ export const FishIcon: React.FC<P> = ({ size = 160 }) => (
 );
 
 export const PlantIcon: React.FC<P> = ({ size = 160 }) => (
-  <svg width={size} height={size} viewBox="-80 -80 160 160">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-80 -80 160 160">
     <circle r={78} fill="#E2F8E6" />
     <rect x={-50} y={18} width={100} height={36} rx={10} fill={C.water} />
     <path
@@ -37,7 +37,7 @@ export const PlantIcon: React.FC<P> = ({ size = 160 }) => (
 );
 
 export const DropIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#DDF5FF" />
     <path d="M0 -38 C18 -12 30 2 30 16 A30 30 0 0 1 -30 16 C-30 2 -18 -12 0 -38 Z" fill={C.water} />
     <ellipse cx={-10} cy={12} rx={6} ry={10} fill="rgba(255,255,255,0.6)" />
@@ -45,7 +45,7 @@ export const DropIcon: React.FC<P> = ({ size = 130 }) => (
 );
 
 export const LeafIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#E2F8E6" />
     <path d="M-30 30 C-34 -20 10 -36 36 -34 C34 -6 20 34 -30 30 Z" fill={C.leaf} />
     <path d="M-30 30 L20 -18" stroke="#fff" strokeWidth={4} strokeLinecap="round" />
@@ -53,7 +53,7 @@ export const LeafIcon: React.FC<P> = ({ size = 130 }) => (
 );
 
 export const HomeIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#FFF2D6" />
     <path
       d="M-34 -2 L0 -32 L34 -2"
@@ -69,7 +69,7 @@ export const HomeIcon: React.FC<P> = ({ size = 130 }) => (
 );
 
 export const BacteriaIcon: React.FC<P> = ({ size = 160 }) => (
-  <svg width={size} height={size} viewBox="-80 -80 160 160">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-80 -80 160 160">
     <circle r={78} fill="#EFE5FF" />
     <rect x={-46} y={-22} width={92} height={44} rx={22} fill={C.bacteria} />
     <circle cx={-11} cy={0} r={6} fill="#fff" />
@@ -81,7 +81,7 @@ export const BacteriaIcon: React.FC<P> = ({ size = 160 }) => (
 );
 
 export const WarningIcon: React.FC<P> = ({ size = 70 }) => (
-  <svg width={size} height={size} viewBox="0 0 100 100">
+  <svg data-benda="ikon" width={size} height={size} viewBox="0 0 100 100">
     <path
       d="M50 8 L94 88 L6 88 Z"
       fill={C.yellow}
@@ -95,7 +95,7 @@ export const WarningIcon: React.FC<P> = ({ size = 70 }) => (
 );
 
 export const FilterIcon: React.FC<P> = ({ size = 160 }) => (
-  <svg width={size} height={size} viewBox="-80 -80 160 160">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-80 -80 160 160">
     <circle r={78} fill="#FFF6D6" />
     <rect
       x={-34}
@@ -115,7 +115,7 @@ export const FilterIcon: React.FC<P> = ({ size = 160 }) => (
 );
 
 export const FlokIcon: React.FC<P> = ({ size = 160 }) => (
-  <svg width={size} height={size} viewBox="-80 -80 160 160">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-80 -80 160 160">
     <circle r={78} fill="#F3E9DC" />
     {[
       [0, 0, 22],
@@ -133,7 +133,7 @@ export const FlokIcon: React.FC<P> = ({ size = 160 }) => (
 );
 
 export const RecycleIcon: React.FC<P> = ({ size = 160 }) => (
-  <svg width={size} height={size} viewBox="-80 -80 160 160">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-80 -80 160 160">
     <circle r={78} fill="#DDF5FF" />
     <path
       d="M-36 8 A38 38 0 0 1 30 -22"
@@ -155,7 +155,7 @@ export const RecycleIcon: React.FC<P> = ({ size = 160 }) => (
 );
 
 export const FeedIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#FFF2D6" />
     <path d="M-26 -30 L26 -30 L32 34 L-32 34 Z" fill="#D9B38C" />
     <rect x={-28} y={-38} width={56} height={12} rx={4} fill="#B48A62" />
@@ -172,7 +172,7 @@ export const FeedIcon: React.FC<P> = ({ size = 130 }) => (
 );
 
 export const HarvestIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#E2F8E6" />
     <g transform="translate(-14 10) scale(0.55)">
       <path d="M-28 0 L-60 -24 Q-52 0 -60 24 Z" fill={C.fishOrangeDark} />
@@ -186,7 +186,7 @@ export const HarvestIcon: React.FC<P> = ({ size = 130 }) => (
 );
 
 export const PondIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#DDF5FF" />
     <ellipse cx={0} cy={-14} rx={40} ry={12} fill={C.waterLight} stroke="#2C3E50" strokeWidth={4} />
     <path
@@ -199,7 +199,7 @@ export const PondIcon: React.FC<P> = ({ size = 130 }) => (
 );
 
 export const AeratorIcon: React.FC<P> = ({ size = 130 }) => (
-  <svg width={size} height={size} viewBox="-60 -60 120 120">
+  <svg data-benda="ikon" width={size} height={size} viewBox="-60 -60 120 120">
     <circle r={58} fill="#EEF2F3" />
     <rect x={-22} y={26} width={44} height={14} rx={6} fill="#95A5A6" />
     {[

@@ -119,6 +119,7 @@ export default function Adegan() {
         }}
       >
         <Card
+          tempel
           style={{
             display: 'flex',
             alignItems: 'center',

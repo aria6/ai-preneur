@@ -1,8 +1,15 @@
 import { useContext, type CSSProperties, type ReactNode } from 'react';
-import { useCurrentFrame, useVideoConfig } from 'remotion';
+import { cancelRender, useCurrentFrame, useVideoConfig } from 'remotion';
 
 import { Picture } from '../Picture';
-import { FONT, fitSize, pictureName, PictureNamesContext, usePalette } from '../theme';
+import {
+  CheckContext,
+  FONT,
+  fitSize,
+  pictureName,
+  PictureNamesContext,
+  usePalette,
+} from '../theme';
 import { pop } from './anim';
 import { C } from './colors';
 
@@ -17,6 +24,7 @@ export function Heading({ step, title, at = 4 }: { step?: string; title: string;
   const s = pop(frame, at, fps);
   return (
     <div
+      data-benda="judul"
       style={{
         position: 'absolute',
         top: 250,
@@ -61,10 +69,22 @@ export function Heading({ step, title, at = 4 }: { step?: string; title: string;
   );
 }
 
-/** Rounded white card (HTML), dark text. */
-export function Card({ style, children }: { style?: CSSProperties; children: ReactNode }) {
+/**
+ * Rounded white card (HTML), dark text. `tempel`: a sticker meant to sit on another object
+ * (e.g. a warning on a pond) — the overlap check lets it.
+ */
+export function Card({
+  style,
+  children,
+  tempel = false,
+}: {
+  style?: CSSProperties;
+  children: ReactNode;
+  tempel?: boolean;
+}) {
   return (
     <div
+      {...(tempel ? { 'data-tempel': 'kartu' } : { 'data-benda': 'kartu' })}
       style={{
         background: C.white,
         color: C.ink,
@@ -237,9 +257,17 @@ export function Gambar({
   s?: number;
 }) {
   const names = useContext(PictureNamesContext);
-  const key = names[pictureName(nama)] ?? nama;
+  const checking = useContext(CheckContext);
+  const key = names[pictureName(nama)];
+  if (checking && !key)
+    cancelRender(
+      new Error(
+        `Gambar "${nama}" tidak ada di Pustaka Ilustrasi — pakai nama dari daftar pustaka, atau gambar sendiri dengan SVG.`,
+      ),
+    );
   return (
     <div
+      data-benda={`gambar ${nama}`}
       style={{
         position: 'absolute',
         left: x - size / 2,
@@ -249,7 +277,7 @@ export function Gambar({
         transform: `scale(${Math.max(0.001, s)})`,
       }}
     >
-      <Picture name={key} size={size} fallback={nama} />
+      <Picture name={key ?? nama} size={size} fallback={nama} />
     </div>
   );
 }

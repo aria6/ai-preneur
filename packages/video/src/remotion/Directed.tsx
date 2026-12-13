@@ -1,7 +1,7 @@
 import * as React from 'react';
 import * as jsxRuntime from 'react/jsx-runtime';
 import * as Remotion from 'remotion';
-import { AbsoluteFill } from 'remotion';
+import { AbsoluteFill, cancelRender, continueRender, delayRender, useCurrentFrame } from 'remotion';
 
 import * as Kit from './kit';
 import { SceneContext, type SceneInfo } from './kit/anim';
@@ -86,8 +86,115 @@ export function DirectedScene({
   }
   const body = (
     <SceneContext.Provider value={info}>
-      <AbsoluteFill>{React.createElement(Scene)}</AbsoluteFill>
+      <AbsoluteFill>
+        {React.createElement(Scene)}
+        {strict && <Inspector />}
+      </AbsoluteFill>
     </SceneContext.Provider>
   );
   return strict ? body : <Boundary fallback={fallback}>{body}</Boundary>;
+}
+
+/** Caption zone starts here; the account label and progress bar sit above LABEL_BOTTOM. */
+const CAPTION_TOP = 1440;
+const LABEL_BOTTOM = 200;
+/** Two objects collide when they share more than this part of the smaller one. */
+const MAX_OVERLAP = 0.15;
+
+function visibleOpacity(element: Element, root: Element): number {
+  let opacity = 1;
+  for (let node: Element | null = element; node && node !== root; node = node.parentElement)
+    opacity *= Number.parseFloat(getComputedStyle(node).opacity || '1');
+  return opacity;
+}
+
+/** What is wrong with the layout of the frame (empty = fine). */
+function layoutProblems(root: Element, origin: DOMRect): string[] {
+  // Page pixels → video pixels (the page may draw the frame scaled).
+  const k = 1080 / origin.width;
+  const items = Array.from(root.querySelectorAll('[data-benda], [data-tempel]'))
+    .map((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        element,
+        name: element.getAttribute('data-benda') ?? element.getAttribute('data-tempel') ?? 'benda',
+        // A sticker (and everything on it) may sit on other objects.
+        sticker: element.closest('[data-tempel]') !== null,
+        left: (rect.left - origin.left) * k,
+        top: (rect.top - origin.top) * k,
+        right: (rect.right - origin.left) * k,
+        bottom: (rect.bottom - origin.top) * k,
+        area: rect.width * rect.height * k * k,
+        visible: rect.width > 8 && rect.height > 8 && visibleOpacity(element, root) > 0.15,
+      };
+    })
+    .filter((item) => item.visible);
+  const problems: string[] = [];
+  for (const item of items) {
+    if (item.name === 'judul') continue;
+    if (item.bottom > CAPTION_TOP + 8)
+      problems.push(
+        `"${item.name}" masuk area caption (bawahnya y ${Math.round(item.bottom)}, maks ${CAPTION_TOP})`,
+      );
+    if (item.top < LABEL_BOTTOM - 8)
+      problems.push(
+        `"${item.name}" naik ke area label atas (atasnya y ${Math.round(item.top)}, min ${LABEL_BOTTOM})`,
+      );
+    if (item.left < -20 || item.right > 1100)
+      problems.push(
+        `"${item.name}" keluar layar (x ${Math.round(item.left)}–${Math.round(item.right)})`,
+      );
+  }
+  for (let i = 0; i < items.length; i++)
+    for (let j = i + 1; j < items.length; j++) {
+      const a = items[i]!;
+      const b = items[j]!;
+      if (a.sticker || b.sticker) continue;
+      // One inside the other (a fish in its pond, an icon on its card) is by design.
+      if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w <= 0 || h <= 0) continue;
+      const share = (w * h) / Math.max(1, Math.min(a.area, b.area));
+      if (share > MAX_OVERLAP)
+        problems.push(`"${a.name}" menimpa "${b.name}" (${Math.round(share * 100)}% tertutup)`);
+    }
+  return problems;
+}
+
+/**
+ * The check's eyes: measures the marked objects (`data-benda`, `data-tempel`) of the frame
+ * and fails the render when main objects run into each other, into the captions, above
+ * the title area or off the screen — so the Sutradara fixes the layout.
+ */
+function Inspector() {
+  const frame = useCurrentFrame();
+  const anchor = React.useRef<HTMLDivElement>(null);
+  const [handle] = React.useState(() => delayRender('Cek tata letak adegan'));
+  React.useEffect(() => {
+    let tries = 0;
+    let raf = 0;
+    // Measured once the page has laid the frame out (the stage can still be 0 wide at
+    // first), a few animation frames later.
+    const run = () => {
+      const root = anchor.current?.parentElement;
+      const origin = root?.getBoundingClientRect();
+      if (!root || !origin || origin.width < 100) {
+        if (tries++ < 30) raf = requestAnimationFrame(run);
+        else continueRender(handle);
+        return;
+      }
+      const problems = layoutProblems(root, origin);
+      if (problems.length > 0)
+        cancelRender(
+          new Error(
+            `Tata letak bertabrakan di frame ${frame}: ${[...new Set(problems)].slice(0, 5).join('; ')}.`,
+          ),
+        );
+      else continueRender(handle);
+    };
+    raf = requestAnimationFrame(() => (raf = requestAnimationFrame(run)));
+    return () => cancelAnimationFrame(raf);
+  }, [frame, handle]);
+  return <div ref={anchor} style={{ display: 'none' }} />;
 }

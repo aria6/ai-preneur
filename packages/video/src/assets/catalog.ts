@@ -155,11 +155,16 @@ export function resolveVisual(
 /** Picture names a scene asks for with `<Gambar nama="…">` (literal names only). */
 export function scenePictureNames(code: string): string[] {
   const names = new Set<string>();
-  const pattern = /<Gambar\b[^>]*?\bnama=(?:"([^"]+)"|'([^']+)'|\{\s*["'`]([^"'`$]+)["'`]\s*\})/g;
-  for (const match of code.matchAll(pattern)) {
-    const name = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-    if (name) names.add(name);
-  }
+  const patterns = [
+    /<Gambar\b[^>]*?\bnama=(?:"([^"]+)"|'([^']+)'|\{\s*["'`]([^"'`$]+)["'`]\s*\})/g,
+    // Names in data the scene maps over: { nama: 'buku', … }.
+    /\bnama\s*:\s*(?:"([^"]+)"|'([^']+)'|`([^`$]+)`)/g,
+  ];
+  for (const pattern of patterns)
+    for (const match of code.matchAll(pattern)) {
+      const name = (match[1] ?? match[2] ?? match[3] ?? '').trim();
+      if (name) names.add(name);
+    }
   return [...names];
 }
 

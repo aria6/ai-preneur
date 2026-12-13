@@ -27,7 +27,7 @@ export function MiniSystem({
   const f2 = prog(frame, flowAt + 12, flowAt + 32);
   const f3 = prog(frame, flowAt + 24, flowAt + 44);
   return (
-    <g>
+    <g data-benda="sistem">
       <FlowArrow d="M610 1110 H660" length={50} progress={f1} color={C.brown} width={18} dashed />
       <FlowArrow
         d="M850 960 H900 V740 H830"

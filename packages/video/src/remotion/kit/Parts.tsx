@@ -90,7 +90,7 @@ export const Filter: React.FC<{
   const water = interpolateColors(dirty, [0, 1], [C.waterLight, '#A9B87A']);
   const sedH = 70 * sediment;
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g data-benda="filter" transform={`translate(${x} ${y})`}>
       <rect x={0} y={0} width={w} height={h} rx={28} fill={water} opacity={0.85} />
       {/* busa */}
       <rect x={18} y={60} width={w - 36} height={h * 0.22} rx={14} fill="#FFD966" />

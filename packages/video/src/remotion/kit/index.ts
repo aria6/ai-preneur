@@ -30,5 +30,7 @@ export { MiniSystem } from './MiniSystem';
 export { Aerator, Filter, Flok } from './Parts';
 export { Plant } from './Plant';
 export { Suasana } from './Suasana';
+export { Gelembung, Panggung, SUSUNAN, useSlot } from './Stage';
+export type { Susunan } from './Stage';
 export { Tank } from './Tank';
 export { FONT, isLight, usePalette } from '../theme';

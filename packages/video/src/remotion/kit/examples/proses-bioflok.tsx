@@ -22,7 +22,7 @@ import {
 } from '@aip/kit';
 
 const TW = 900;
-const TH = 760;
+const TH = 690;
 const MICROBES = [
   { x: 150, y: 220 },
   { x: 700, y: 180 },
@@ -100,7 +100,7 @@ export default function Adegan() {
       <div
         style={{
           position: 'absolute',
-          top: 1330,
+          top: 1290,
           width: '100%',
           display: 'flex',
           justifyContent: 'center',

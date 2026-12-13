@@ -53,3 +53,6 @@ export function isLight(palette: SmPaletteColors): boolean {
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.6;
 }
+
+/** The scene check is running: layout problems and unknown pictures fail the render. */
+export const CheckContext = createContext(false);

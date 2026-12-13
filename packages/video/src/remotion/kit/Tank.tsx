@@ -40,7 +40,16 @@ export const Tank: React.FC<Props> = ({ id, x, y, w, h, murky = 0, children }) =
           <rect x={0} y={0} width={w} height={h} rx={36} />
         </clipPath>
       </defs>
-      <rect x={0} y={0} width={w} height={h} rx={36} fill="rgba(255,255,255,0.45)" />
+      {/* Measured by the scene check (the group also holds fish swimming in from outside). */}
+      <rect
+        data-benda="kolam"
+        x={0}
+        y={0}
+        width={w}
+        height={h}
+        rx={36}
+        fill="rgba(255,255,255,0.45)"
+      />
       <g clipPath={`url(#${id}-clip)`}>
         <path d={wave} fill={`url(#${id}-g)`} />
         {/* kerikil */}
