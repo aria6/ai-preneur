@@ -208,6 +208,27 @@ export const smSceneVisualSchema = z.object({
 });
 export type SmSceneVisual = z.infer<typeof smSceneVisualSchema>;
 
+/**
+ * Camera moves of an `animasi-2d` beat: `dekat` = slow push in, `jauh` = slow pull out,
+ * `kiri`/`kanan` = pan, `hentak` = quick punch-in on a key moment, `diam` = barely moves.
+ */
+export const SM_CAMERA_MOVES = ['dekat', 'jauh', 'kiri', 'kanan', 'hentak', 'diam'] as const;
+export type SmCameraMove = (typeof SM_CAMERA_MOVES)[number];
+
+/**
+ * One beat of a screen = one sentence of its narration (in order): what changes on screen
+ * while that sentence is spoken, so the picture never stands still for long. Written by
+ * the Creator; missing beats are filled in by the renderer.
+ */
+export const smBeatSchema = z.object({
+  camera: z.enum(SM_CAMERA_MOVES).optional(),
+  /** Key word(s) stamped big on screen while the sentence is spoken. */
+  keyword: z.string().trim().max(24, 'Kata kunci maksimal 24 karakter').optional(),
+  /** 1-based item of the scene to highlight (others dim); 0/missing = no highlight. */
+  focus: z.number().int().min(0).max(7).optional(),
+});
+export type SmBeat = z.infer<typeof smBeatSchema>;
+
 export const smVideoSegmentSchema = z.object({
   /** Short label above the text (a point's title); optional. */
   heading: z.string().trim().max(60, 'Judul poin maksimal 60 karakter').default(''),
@@ -217,6 +238,8 @@ export const smVideoSegmentSchema = z.object({
   narration: onScreen(600, 'Narasi'),
   /** `animasi-2d` only; missing → a picture is chosen from the text. */
   visual: smSceneVisualSchema.optional(),
+  /** `animasi-2d`: one beat per narration sentence (camera, key word, highlight). */
+  beats: z.array(smBeatSchema).max(8).optional(),
 });
 export type SmVideoSegment = z.infer<typeof smVideoSegmentSchema>;
 
