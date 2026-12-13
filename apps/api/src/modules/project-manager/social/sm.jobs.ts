@@ -35,6 +35,7 @@ import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
 import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
 import { listThemes, themeRef } from './sm.themes.js';
+import { splitDistinctThemes } from '../ai/sm-designer.js';
 import {
   campaignHolderRef,
   isResolvedTask,
@@ -268,7 +269,8 @@ export function createSmJobs(deps: {
         (await pm.latestDocument(project.id, 'sm_strategy'))
       )?.content as SmStrategyContent | undefined;
       // Candidates: the built-in palettes and the latest AI themes (this campaign's first).
-      const aiThemes = (await listThemes(db))
+      const allAiThemes = await listThemes(db);
+      const aiThemes = allAiThemes
         .toSorted(
           (a, b) => Number(b.campaignId === campaign.id) - Number(a.campaignId === campaign.id),
         )
@@ -285,19 +287,65 @@ export function createSmJobs(deps: {
         name: candidate.colors.label,
         colors: candidate.colors,
       }));
+      // Every theme a new one is compared with (all AI themes, not only the prompt's 15).
+      const pool = [
+        ...SM_PALETTES.map((key) => ({ code: key as string, colors: SM_PALETTE_COLORS[key] })),
+        ...allAiThemes.map((theme) => ({
+          code: themeRef(theme.id),
+          colors: theme.colors as SmPaletteColors,
+        })),
+      ];
+      const input = {
+        projectTitle: project.title,
+        language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
+        summary: strategy?.summary ?? project.title,
+        audience: strategy?.audience ?? '-',
+        pillars: strategy?.pillars.map((pillar) => pillar.name) ?? [],
+        direction: job.revisionNote,
+        existing,
+      };
       const started = Date.now();
-      const { themes, pick, meta } = await ai.smThemes(
-        {
-          projectTitle: project.title,
-          language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
-          summary: strategy?.summary ?? project.title,
-          audience: strategy?.audience ?? '-',
-          pillars: strategy?.pillars.map((pillar) => pillar.name) ?? [],
-          direction: job.revisionNote,
-          existing,
-        },
-        signal,
-      );
+      const first = await ai.smThemes(input, signal);
+      const { pick } = first;
+      const split = splitDistinctThemes(first.themes, pool);
+      const themes = split.kept.map((item) => item.theme);
+      let meta: Record<string, unknown> = first.meta;
+      // Look-alikes are dropped; ask once more for replacements that really differ.
+      if (split.rejected.length > 0) {
+        const rejectedNote = `Tema ini DITOLAK karena warnanya mirip tema yang sudah ada: ${split.rejected
+          .map(
+            (item) =>
+              `${item.theme.name} (latar ${item.theme.colors.from}→${item.theme.colors.to})`,
+          )
+          .join(
+            '; ',
+          )}. Buat tema dengan warna latar yang benar-benar berbeda dari semua <tema_yang_ada>.`;
+        const retry = await ai.smThemes(
+          {
+            ...input,
+            direction: [job.revisionNote, rejectedNote].filter(Boolean).join('\n'),
+            existing: [
+              ...existing,
+              ...themes.map((theme, index) => ({
+                code: `B${index + 1}`,
+                name: theme.name,
+                colors: theme.colors,
+              })),
+            ],
+          },
+          signal,
+        );
+        meta = { ...first.meta, retry: retry.meta, rejected: split.rejected.length };
+        const again = splitDistinctThemes(retry.themes, [
+          ...pool,
+          ...themes.map((theme, index) => ({ code: `B${index + 1}`, colors: theme.colors })),
+        ]);
+        themes.push(...again.kept.slice(0, 3 - themes.length).map((item) => item.theme));
+      }
+      // The AI's pick as a ref; a rejected new pick becomes the existing theme it resembles.
+      const pickedNew = pick?.kind === 'new' ? pick.index : 0;
+      const keptPosition = split.kept.findIndex((item) => item.index === pickedNew);
+      const rejectedPick = split.rejected.find((item) => item.index === pickedNew);
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
         await txPm.findProjectForUpdate(project.id);
@@ -306,21 +354,28 @@ export function createSmJobs(deps: {
           meta,
         });
         if (!finished) return;
-        const inserted = await tx
-          .insert(pmSmThemes)
-          .values(
-            themes.map((theme) => ({
-              campaignId: campaign.id,
-              name: theme.name,
-              description: theme.description,
-              colors: theme.colors,
-            })),
-          )
-          .returning({ id: pmSmThemes.id });
+        const inserted =
+          themes.length === 0
+            ? []
+            : await tx
+                .insert(pmSmThemes)
+                .values(
+                  themes.map((theme) => ({
+                    campaignId: campaign.id,
+                    name: theme.name,
+                    description: theme.description,
+                    colors: theme.colors,
+                  })),
+                )
+                .returning({ id: pmSmThemes.id });
+        const newRef = (position: number) =>
+          inserted[position] ? themeRef(inserted[position]!.id) : undefined;
         const chosen =
           pick?.kind === 'existing'
             ? candidates[Number(pick.code.slice(1)) - 1]?.ref
-            : inserted[pick?.index ?? 0]?.id && themeRef(inserted[pick?.index ?? 0]!.id);
+            : keptPosition >= 0
+              ? newRef(keptPosition)
+              : (rejectedPick?.like ?? newRef(0));
         if (!chosen) return;
         const current = await createSmRepository(tx).findCampaign(campaign.id);
         // The pick is always shown; applied when the strategy approval asked for it and the
