@@ -106,6 +106,12 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
     `Math.random`, state/efek), typecheck strict terhadap kit, render uji 3 frame per layar (error dilempar,
     bukan disembunyikan) → yang gagal diperbaiki AI dari pesan error (maks 2 putaran) → masih gagal =
     `fallback` (adegan template + alasannya). Gambar `<Gambar nama>` yang belum ada digambar Ilustrator. Lalu render.
+  - **Tata letak terkontrol**: benda utama ditata dengan `<Panggung susunan>` (slot tetap di y 560–1400:
+    `1`, `2`, `3`, `atas-bawah`, `1+2`, `2+1`, `2x2`; `useSlot()` = ukuran slot) dan `<Gelembung>` untuk
+    bicara/pikir. Komponen kit menandai bentuk utamanya `data-benda` (stiker: `data-tempel`). Saat cek, `Inspector`
+    (`remotion/Directed.tsx`) mengukur benda bertanda di 3 frame (setelah layout selesai) dan menolak adegan bila
+    dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar;
+    `<Gambar nama>` yang tidak ada di pustaka juga ditolak (nama baru dicoba digambar Ilustrator sebelum cek).
   - **Kit animasi** (`packages/video/src/remotion/kit`, diimpor `@aip/kit`): Fish, Tank, Plant, Bacterium,
     Molecule, Bubble, FlowArrow, Flok, Aerator, Filter, MiniSystem, ikon, Heading, Card, Tag, ItemList,
     CheckBadge/CrossBadge, Gambar (Pustaka Ilustrasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.

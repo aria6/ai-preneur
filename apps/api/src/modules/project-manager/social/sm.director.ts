@@ -16,6 +16,7 @@ import {
 } from '@ai-preneur/shared';
 import {
   kitPromptMaterial,
+  missingPictures,
   PictureLibrary,
   RENDER_CLI_PATH,
   type RenderJob,
@@ -156,7 +157,7 @@ export async function directContent(deps: {
 
   const started = Date.now();
   const palette = await campaignPalette(db, campaign);
-  const library = await loadLibrary(db);
+  let library = await loadLibrary(db);
   const pictures = new PictureLibrary(library).names();
   const kit = await kitPromptMaterial();
 
@@ -228,9 +229,24 @@ export async function directContent(deps: {
       checkRecipe = withScreen(
         checkRecipe,
         index,
-        draft ? { ...rest, scene: { status: 'pending', version: 0, ...draft } } : rest,
+        draft ? { ...rest, scene: { status: 'ok', version: 0, ...draft } } : rest,
       );
     });
+    // Pictures the drafts name that the library lacks: drawn first, so the check (and
+    // the video) show them instead of a word badge.
+    const missing = missingPictures(checkRecipe, new PictureLibrary(library));
+    if (missing.length > 0) {
+      report(`Menggambar ${missing.length} ilustrasi yang belum ada…`);
+      await drawMissingPictures({
+        db,
+        ai,
+        logger,
+        library: new PictureLibrary(library),
+        recipes: [{ recipe: checkRecipe, context: content.title }],
+        signal,
+      });
+      library = await loadLibrary(db);
+    }
     report(`Mengecek adegan ${checkable.length} layar…`);
     let results: Map<number, string[]>;
     try {
