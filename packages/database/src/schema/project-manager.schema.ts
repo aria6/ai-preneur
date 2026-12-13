@@ -365,6 +365,11 @@ export const pmSmCampaigns = pgTable(
     voicePitch: integer().notNull().default(0),
     /** Theme of the videos: a built-in palette key (SmPalette) or `tema:<id>`. */
     videoPalette: varchar({ length: 60 }).notNull().default('ungu'),
+    /** The owner saved a theme: the Desainer Tema no longer applies its pick. */
+    videoThemeByOwner: boolean().notNull().default(false),
+    /** The Desainer Tema's latest pick (`videoPalette` value) and why. */
+    videoThemeSuggestion: varchar({ length: 60 }),
+    videoThemeReason: varchar({ length: 300 }),
     /** Backsound + sound effects on the videos. */
     videoMusic: boolean().notNull().default(true),
     /** Last campaign week whose evaluation was written (0 = none yet). */

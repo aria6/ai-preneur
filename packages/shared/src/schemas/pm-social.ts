@@ -234,6 +234,10 @@ export const smCampaignSchema = z.object({
   voicePitch: z.number().int(),
   /** Theme of the videos: a built-in palette key or `tema:<id>`. */
   theme: z.string(),
+  /** The owner saved the theme (the AI no longer changes it). */
+  themeByOwner: z.boolean(),
+  /** The Desainer Tema's latest pick and why (applied automatically unless themeByOwner). */
+  themeSuggestion: z.object({ theme: z.string(), reason: z.string() }).nullable(),
   /** Backsound + sound effects on. */
   music: z.boolean(),
   createdAt: isoDate,

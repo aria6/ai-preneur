@@ -3,8 +3,9 @@ import type { SmPaletteColors } from '@ai-preneur/shared';
 import { extractJson, OutputError } from '../../../core/ai/json-output.js';
 
 /**
- * Desainer Tema: 3 video themes (dark gradient palette + accents) for a campaign. Colors
- * are checked for contrast here (text stays readable), never trusted as given.
+ * Desainer Tema: 3 new video themes (dark gradient palette + accents) for a campaign, and
+ * the best theme for it among the new and the existing ones, with a reason. Colors are
+ * checked for contrast here (text stays readable), never trusted as given.
  */
 
 export interface SmDesignerInput {
@@ -16,9 +17,21 @@ export interface SmDesignerInput {
   pillars: string[];
   /** The owner's direction ("segar, alami"), or null. */
   direction: string | null;
-  /** Names of themes made before (avoid repeating them). */
-  existing: string[];
+  /** Themes that exist already (built-in + earlier AI themes), as candidates. */
+  existing: SmDesignerOption[];
 }
+
+/** An existing theme the Designer may pick (`code` is how the AI refers to it). */
+export interface SmDesignerOption {
+  code: string;
+  name: string;
+  colors: Pick<SmPaletteColors, 'from' | 'to' | 'accent' | 'accent2'>;
+}
+
+/** The pick: a new theme (index 0–2) or an existing one (its code). */
+export type SmDesignerPick = { reason: string } & (
+  { kind: 'new'; index: number } | { kind: 'existing'; code: string }
+);
 
 export interface SmDesignedTheme {
   name: string;
@@ -27,7 +40,7 @@ export interface SmDesignedTheme {
 }
 
 export const SM_DESIGNER_SHAPE =
-  '{ "themes": [{ "name": "", "description": "", "from": "#rrggbb", "to": "#rrggbb", "accent": "#rrggbb", "accent2": "#rrggbb" }] }';
+  '{ "themes": [{ "name": "", "description": "", "from": "#rrggbb", "to": "#rrggbb", "accent": "#rrggbb", "accent2": "#rrggbb" }], "pick": { "theme": "BARU-1", "reason": "" } }';
 
 export function smDesignerPrompt(input: SmDesignerInput): string {
   return `Kamu adalah Desainer Tema di platform AI Preneur. Rancang TEPAT 3 tema warna berbeda untuk video Instagram Reels (motion graphic 9:16, ilustrasi flat, teks putih besar) sebuah campaign.
@@ -39,13 +52,18 @@ Ringkasan strategi: ${input.summary}
 Audiens: ${input.audience}
 Pilar konten: ${input.pillars.join('; ') || '-'}
 </campaign>
-${input.direction ? `\nArahan owner (WAJIB diikuti): ${input.direction}\n` : ''}${input.existing.length ? `\nTema yang sudah ada (jangan diulang): ${input.existing.join(', ')}\n` : ''}
+${input.direction ? `\nArahan owner (WAJIB diikuti): ${input.direction}\n` : ''}
+<tema_yang_ada>
+${input.existing.map((option) => `${option.code}: ${option.name} (latar ${option.colors.from}→${option.colors.to}, aksen ${option.colors.accent} & ${option.colors.accent2})`).join('\n') || '(belum ada)'}
+</tema_yang_ada>
 Aturan tiap tema:
 - name: 1–3 kata bahasa Indonesia yang menggambarkan suasananya (mis. "Kebun Pagi", "Laut Dalam").
 - description: 1 kalimat singkat kenapa cocok untuk campaign ini.
 - from & to: dua warna latar gradasi yang GELAP (teks putih harus jelas terbaca), senada dengan topik; jangan hitam polos.
 - accent: warna sorotan terang dan kontras di atas latar (angka, kata yang sedang diucapkan, tombol); accent2: warna pendamping yang berbeda jelas dari accent (grafik, sisi B perbandingan).
-- Ketiga tema harus jelas berbeda suasananya (mis. satu segar, satu hangat, satu tegas).
+- Ketiga tema harus jelas berbeda suasananya (mis. satu segar, satu hangat, satu tegas) dan tidak mengulang tema yang ada.
+
+Lalu PILIH satu tema yang paling cocok untuk campaign ini (topik, audiens, suasana konten) dari 3 tema barumu ("BARU-1", "BARU-2", "BARU-3") ATAU dari <tema_yang_ada> (tulis kodenya, mis. "T2") bila memang lebih pas. Satu tema dipakai untuk semua video campaign supaya feed konsisten. pick.reason: 1 kalimat bahasa Indonesia, mudah dipahami owner, kenapa tema itu dipilih.
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
 ${SM_DESIGNER_SHAPE}`;
@@ -142,26 +160,39 @@ export function fixPalette(
 const text = (value: unknown, max: number) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 
-export function parseSmDesigner(raw: string): SmDesignedTheme[] {
-  const value = extractJson(raw) as { themes?: unknown };
+export function parseSmDesigner(
+  raw: string,
+  existing: SmDesignerOption[],
+): { themes: SmDesignedTheme[]; pick: SmDesignerPick | null } {
+  const value = extractJson(raw) as { themes?: unknown; pick?: unknown };
   if (!Array.isArray(value.themes)) throw new OutputError('themes tidak ada.');
   const themes: SmDesignedTheme[] = [];
-  for (const item of value.themes as Record<string, unknown>[]) {
+  /** BARU-n of the AI → index in `themes` (unusable themes are skipped). */
+  const newIndex = new Map<number, number>();
+  (value.themes as Record<string, unknown>[]).forEach((item, position) => {
     const name = text(item?.name, 60);
-    if (!name) continue;
+    if (!name || themes.length >= 3) return;
     const colors = fixPalette(name, {
       from: item.from,
       to: item.to,
       accent: item.accent,
       accent2: item.accent2,
     });
-    if (!colors) continue;
-    themes.push({
-      name,
-      description: text(item.description, 300),
-      colors,
-    });
-  }
+    if (!colors) return;
+    newIndex.set(position + 1, themes.length);
+    themes.push({ name, description: text(item.description, 300), colors });
+  });
   if (themes.length === 0) throw new OutputError('Tidak ada tema yang bisa dipakai.');
-  return themes.slice(0, 3);
+
+  const pickRaw = (value.pick ?? {}) as { theme?: unknown; reason?: unknown };
+  const code = text(pickRaw.theme, 20).toUpperCase();
+  const reason = text(pickRaw.reason, 300);
+  let pick: SmDesignerPick | null = null;
+  const fresh = /^BARU-?(\d)$/.exec(code);
+  if (fresh && newIndex.has(Number(fresh[1])))
+    pick = { kind: 'new', index: newIndex.get(Number(fresh[1]))!, reason };
+  else if (existing.some((option) => option.code === code))
+    pick = { kind: 'existing', code, reason };
+  // No usable pick: the first new theme.
+  return { themes, pick: pick ?? { kind: 'new', index: 0, reason } };
 }

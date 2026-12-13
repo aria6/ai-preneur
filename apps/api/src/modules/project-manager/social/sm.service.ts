@@ -99,6 +99,13 @@ function toCampaignDto(campaign: PmSmCampaignRow): SmCampaignDto {
     voiceRate: campaign.voiceRate,
     voicePitch: campaign.voicePitch,
     theme: normalizeThemeRef(campaign.videoPalette),
+    themeByOwner: campaign.videoThemeByOwner,
+    themeSuggestion: campaign.videoThemeSuggestion
+      ? {
+          theme: normalizeThemeRef(campaign.videoThemeSuggestion),
+          reason: campaign.videoThemeReason ?? '',
+        }
+      : null,
     music: campaign.videoMusic,
     createdAt: campaign.createdAt.toISOString(),
     completedAt: iso(campaign.completedAt),
@@ -821,6 +828,10 @@ export function createSmService(deps: {
         await createSmRepository(tx).updateCampaign(campaign.id, {
           videoPalette: settings.theme,
           videoMusic: settings.music,
+          // Saving another theme makes it the owner's: the Desainer Tema stops changing it.
+          ...(settings.theme !== normalizeThemeRef(campaign.videoPalette)
+            ? { videoThemeByOwner: true }
+            : {}),
         });
       });
       logger.info('Social campaign video look set', {

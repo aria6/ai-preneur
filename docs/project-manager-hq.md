@@ -112,11 +112,14 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
 - **Tema video** (palet warna): tema bawaan = 5 palet `SM_PALETTE_COLORS`; tema AI di tabel `pm_sm_themes`,
   dipakai ulang lintas campaign. Kampanye menyimpan tema di `video_palette` (kunci palet bawaan atau
   `tema:<id>`); render menyalin nilainya dan memuat tema saat jalan (tema terhapus → `ungu`).
-- **Desainer Tema** (`ai/sm-designer.ts`, job `sm_theme`): 3 tema per panggilan dari strategi campaign + arahan
-  owner (opsional, di `revisionNote`). Otomatis saat strategi pertama kali disetujui — tema pertama langsung
-  dipakai bila owner belum memilih tema; lewat tombol "Buat tema dengan AI" (`POST /projects/:id/themes
-{direction?}`) tidak diterapkan otomatis. Warna diperiksa: latar digelapkan sampai teks putih ≥ 4,5:1,
-  aksen dicerahkan sampai ≥ 3:1 terhadap latar. Hapus tema:
+- **Desainer Tema** (`ai/sm-designer.ts`, job `sm_theme`): membuat 3 tema baru dari strategi campaign + arahan
+  owner (opsional, di `revisionNote`) **dan memilih satu tema terbaik** — dari 3 tema baru atau tema yang ada
+  (5 bawaan + ±15 tema AI terbaru) — beserta alasannya (`pm_sm_campaigns.video_theme_suggestion` /
+  `video_theme_reason`, tampil di Pengaturan Video). Satu tema per campaign supaya feed konsisten. Otomatis saat
+  strategi pertama kali disetujui: pilihan langsung dipasang kecuali owner sudah menyimpan tema sendiri
+  (`video_theme_by_owner`, diset saat owner menyimpan tema yang berbeda). Lewat tombol "Buat tema dengan AI"
+  (`POST /projects/:id/themes {direction?}`) pilihan hanya ditampilkan sebagai rekomendasi. Warna diperiksa:
+  latar digelapkan sampai teks putih ≥ 4,5:1, aksen dicerahkan sampai ≥ 3:1 terhadap latar. Hapus tema:
   `DELETE /projects/:id/themes/:themeId` (ditolak bila dipakai campaign aktif).
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
   sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);

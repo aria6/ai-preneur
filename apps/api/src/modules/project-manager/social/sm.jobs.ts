@@ -10,6 +10,9 @@ import {
 import {
   SM_CONTENT_STATUS_LABELS,
   SM_LANGUAGE_LABELS,
+  SM_PALETTE_COLORS,
+  SM_PALETTES,
+  type SmPaletteColors,
   type PmCharterContent,
   type SmEvaluationContent,
   type SmLanguage,
@@ -264,11 +267,26 @@ export function createSmJobs(deps: {
         (await pm.findApprovedDocument(project.id, 'sm_strategy')) ??
         (await pm.latestDocument(project.id, 'sm_strategy'))
       )?.content as SmStrategyContent | undefined;
-      const existing = (await listThemes(db))
-        .filter((theme) => theme.campaignId === campaign.id)
-        .map((theme) => theme.name);
+      // Candidates: the built-in palettes and the latest AI themes (this campaign's first).
+      const aiThemes = (await listThemes(db))
+        .toSorted(
+          (a, b) => Number(b.campaignId === campaign.id) - Number(a.campaignId === campaign.id),
+        )
+        .slice(0, 15);
+      const candidates = [
+        ...SM_PALETTES.map((key) => ({ ref: key as string, colors: SM_PALETTE_COLORS[key] })),
+        ...aiThemes.map((theme) => ({
+          ref: themeRef(theme.id),
+          colors: { ...(theme.colors as SmPaletteColors), label: theme.name },
+        })),
+      ];
+      const existing = candidates.map((candidate, index) => ({
+        code: `T${index + 1}`,
+        name: candidate.colors.label,
+        colors: candidate.colors,
+      }));
       const started = Date.now();
-      const { themes, meta } = await ai.smThemes(
+      const { themes, pick, meta } = await ai.smThemes(
         {
           projectTitle: project.title,
           language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
@@ -299,12 +317,21 @@ export function createSmJobs(deps: {
             })),
           )
           .returning({ id: pmSmThemes.id });
-        const first = inserted[0];
-        // Automatic run: apply the first theme unless the owner picked a look already.
-        if (first && job.requestedById === null && campaign.videoPalette === 'ungu')
-          await createSmRepository(tx).updateCampaign(campaign.id, {
-            videoPalette: themeRef(first.id),
-          });
+        const chosen =
+          pick?.kind === 'existing'
+            ? candidates[Number(pick.code.slice(1)) - 1]?.ref
+            : inserted[pick?.index ?? 0]?.id && themeRef(inserted[pick?.index ?? 0]!.id);
+        if (!chosen) return;
+        const current = await createSmRepository(tx).findCampaign(campaign.id);
+        // The pick is always shown; applied when the strategy approval asked for it and the
+        // owner has not saved a theme of their own.
+        await createSmRepository(tx).updateCampaign(campaign.id, {
+          videoThemeSuggestion: chosen,
+          videoThemeReason: pick?.reason || null,
+          ...(job.requestedById === null && !current?.videoThemeByOwner
+            ? { videoPalette: chosen }
+            : {}),
+        });
       });
     },
 

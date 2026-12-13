@@ -64,6 +64,7 @@ import {
   smDesignerPrompt,
   type SmDesignedTheme,
   type SmDesignerInput,
+  type SmDesignerPick,
 } from './sm-designer.js';
 
 const REPAIR_TIMEOUT_MS = 3 * 60_000;
@@ -116,7 +117,7 @@ export interface PmAi {
   smThemes(
     input: SmDesignerInput,
     signal: AbortSignal,
-  ): Promise<{ themes: SmDesignedTheme[]; meta: Meta }>;
+  ): Promise<{ themes: SmDesignedTheme[]; pick: SmDesignerPick | null; meta: Meta }>;
   /** Ilustrator: SVG pictures in the house style (no tools). name → drawing. */
   smIllustrator(
     requests: SmIllustratorRequest[],
@@ -283,9 +284,9 @@ export function createPmAi(deps: {
         'sm_designer',
         smDesignerPrompt(input),
         { tools: 'none', timeoutMs: Math.min(taskTimeoutMs, 8 * 60_000), maxTurns: 3, signal },
-        parseSmDesigner,
+        (text) => parseSmDesigner(text, input.existing),
       );
-      return { themes: value, meta };
+      return { ...value, meta };
     },
 
     async smIllustrator(requests, signal) {

@@ -270,9 +270,35 @@ function ThemeSettings({
       ai: null,
     })),
   ];
+  const suggestion = campaign.themeSuggestion;
+  const suggested = suggestion
+    ? options.find((option) => option.ref === suggestion.theme)
+    : undefined;
   return (
     <div className="mt-5 space-y-3">
       <h3 className="text-sm font-semibold text-slate-800">Tema & suara latar</h3>
+      {suggestion && suggested && (
+        <div className="flex flex-wrap items-start gap-3 rounded-lg border border-primary-100 bg-primary-50 p-3 text-sm">
+          <ThemeSwatch colors={suggested.colors} />
+          <div className="min-w-48 flex-1">
+            <p className="font-medium text-slate-800">
+              {campaign.theme === suggestion.theme ? 'Dipilih AI' : 'Rekomendasi AI'}:{' '}
+              {suggested.name}
+            </p>
+            {suggestion.reason && <p className="text-slate-600">{suggestion.reason}</p>}
+            {campaign.themeByOwner && campaign.theme !== suggestion.theme && (
+              <p className="mt-1 text-xs text-slate-500">
+                Anda sudah memilih tema sendiri, jadi rekomendasi ini tidak dipasang otomatis.
+              </p>
+            )}
+          </div>
+          {canManage && theme !== suggestion.theme && (
+            <Button variant="secondary" size="sm" onClick={() => setTheme(suggestion.theme)}>
+              Pilih rekomendasi
+            </Button>
+          )}
+        </div>
+      )}
       <div>
         <p className="mb-1.5 text-sm text-slate-700">Tema video</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Tema video">
@@ -295,8 +321,12 @@ function ThemeSettings({
                 >
                   <ThemeSwatch colors={option.colors} />
                   <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
-                  {option.ai?.forThisCampaign && (
-                    <span className="text-[10px] text-primary-600">AI · campaign ini</span>
+                  {option.ref === suggestion?.theme ? (
+                    <span className="text-[10px] font-medium text-primary-600">Pilihan AI</span>
+                  ) : (
+                    option.ai?.forThisCampaign && (
+                      <span className="text-[10px] text-primary-600">AI · campaign ini</span>
+                    )
                   )}
                 </button>
                 {option.ai && canManage && option.ref !== campaign.theme && (
