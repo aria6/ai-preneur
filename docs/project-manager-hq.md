@@ -122,6 +122,12 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   (`POST /projects/:id/themes {direction?}`) pilihan hanya ditampilkan sebagai rekomendasi. Warna diperiksa:
   latar digelapkan sampai teks putih ≥ 4,5:1, aksen dicerahkan sampai ≥ 3:1 terhadap latar. Hapus tema:
   `DELETE /projects/:id/themes/:themeId` (ditolak bila dipakai campaign aktif).
+- **Perancang Adegan** (adegan `rakit`, `src/remotion/Compose.tsx`): bila 8 adegan siap pakai tidak pas, Creator
+  merakit adegan sendiri — `layout` (`baris`, `kolom`, `grid`, `siklus`, `alur`, `pusat`, `rumus`,
+  `sebelum-sesudah`, `timeline`) + `items` (label, gambar, `note`, `value`) + opsional `connector`
+  (`panah`/`garis`/`tanpa`) dan `operators` (rumus). Posisi dihitung dari pola (AI tidak menulis koordinat), jumlah
+  item dibatasi per pola (`SM_COMPOSE_LAYOUT_INFO`); pola tak dikenal / item kurang → adegan ikon. Elemen muncul
+  pada kata yang menyebutnya, penghubung menggambar diri saat elemen tujuannya muncul.
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
   sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);
   efek pop saat gambar muncul, whoosh saat ganti layar, ding saat angka selesai naik.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { AbsoluteFill, continueRender, delayRender } from 'remotion';
 
 import type { CoverProps } from '../types';
-import { Picture } from './Animated';
+import { Picture } from './Picture';
 import { FONT, fitSize, PaletteContext, PicturesContext } from './theme';
 
 /**

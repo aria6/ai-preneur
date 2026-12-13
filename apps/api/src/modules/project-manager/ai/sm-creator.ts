@@ -1,5 +1,8 @@
 import {
   SM_LANGUAGE_LABELS,
+  SM_COMPOSE_CONNECTORS,
+  SM_COMPOSE_LAYOUTS,
+  SM_COMPOSE_OPERATORS,
   SM_MUSIC_MOODS,
   SM_SCENES,
   SM_TEMPLATE_INFO,
@@ -52,7 +55,7 @@ export interface SmCreatorInput {
 }
 
 export const SM_CREATOR_SHAPE =
-  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "lampu ide", "number": "", "items": [{ "label": "", "icon": "", "value": 0 }] } }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] } }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "bookmark", "items": [] } }, "caption": "", "hashtags": [""] }] }';
+  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "lampu ide", "number": "", "items": [{ "label": "", "icon": "", "note": "", "value": 0 }], "layout": "", "connector": "", "operators": [] } }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] } }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "hati", "items": [] } }, "caption": "", "hashtags": [""] }] }';
 
 /** How the Creator chooses the look, the scenes and the pictures (animasi-2d). */
 const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
@@ -68,6 +71,13 @@ const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
   - daftar-ikon: 2–4 "items" setara tanpa urutan (hal yang dibutuhkan/dihindari, ciri-ciri). Label ≤ 5 kata + "icon".
   - grafik: 2–4 "items" dengan "value" angka (perbandingan jumlah), label ≤ 2 kata; hanya bila angkanya masuk akal, sebut "perkiraan" di teks bila bukan data pasti.
   - kutipan: satu kalimat kuat di "text", "heading" = konteks singkat, "icon" kecil.
+  - rakit: RAKIT SENDIRI adegan bila tidak ada adegan di atas yang pas dengan makna kalimat. Isi "layout" dan "items" (tiap item: "label" ≤ 4 kata, "icon", opsional "note" ≤ 3 kata mis. "Minggu 1", opsional "value" angka penting). Posisi diatur sistem, kamu cukup pilih pola:
+    · baris (2–4): beberapa hal berdampingan. · kolom (2–5): daftar bertumpuk dengan label panjang. · grid (3–6): banyak hal setara.
+    · siklus (3–6): proses yang berputar kembali ke awal (mis. ikan → kotoran → bakteri → nutrisi → sayur).
+    · alur (2–6): urutan/proses bercabang panah dari awal ke akhir. · pusat (3–7): item pertama = pusat, sisanya cabang/manfaat/bagian.
+    · rumus (2–4): gabungan yang menghasilkan sesuatu, item terakhir = hasil; "operators" opsional (default "+" … "=").
+    · sebelum-sesudah (tepat 2): keadaan sebelum lalu sesudah. · timeline (2–5): kejadian berdasarkan waktu, isi "note" dengan waktunya.
+    "connector" opsional: "panah" | "garis" | "tanpa". Contoh: { "scene": "rakit", "layout": "rumus", "items": [{ "label": "Ikan", "icon": "ikan" }, { "label": "Sayur", "icon": "sayur" }, { "label": "Panen ganda", "icon": "uang" }] }.
   Contoh: "Ikan di kolam ikut menyuburkan sayur di atasnya" → sebab-akibat (ikan → sayur subur) atau langkah (kotoran ikan → diurai bakteri → nutrisi sayur), BUKAN banding. "Pakan pabrik vs pakan alami, mana lebih hemat?" → banding.
   Variasikan adegan antar layar (jangan semua "ikon"). Label item sebaiknya kata yang diucapkan di narasi layar itu, karena gambar muncul tepat saat kata itu diucapkan. Di "animasi-2d", "text" layar ≤ 60 karakter (jadi judul), detail diucapkan di narasi.
 - "icon" = nama BENDA/HEWAN/ORANG yang digambar, 1–3 kata bahasa Indonesia, huruf kecil (mis. "aerator", "kolam terpal", "pelet ikan", "petani"). Kalau ada di <pustaka>, tulis PERSIS nama dari pustaka; kalau tidak ada, tulis nama benda baru yang konkret dan spesifik — Ilustrator akan menggambarnya. Untuk konsep abstrak pilih benda yang mewakilinya (mis. biaya listrik → "tagihan listrik", aerasi → "aerator"). Jangan pakai nama yang terlalu umum ("alat", "benda", "hal"). Untuk "teks", "visual" boleh dikosongkan.`;
@@ -173,20 +183,49 @@ function visual(value: unknown): SmSceneVisual | undefined {
       const label = cut(row.label, 40);
       if (!label) return null;
       const icon = asset(row.icon);
-      const number = typeof row.value === 'number' ? row.value : Number(row.value);
+      const note = cut(row.note, 30);
+      const number =
+        typeof row.value === 'number'
+          ? row.value
+          : typeof row.value === 'string' && row.value.trim()
+            ? Number(row.value)
+            : Number.NaN;
+      // 0 is the shape's placeholder: a number only where it means something.
+      const valid =
+        Number.isFinite(number) &&
+        number >= 0 &&
+        number <= 1_000_000_000 &&
+        (number > 0 || scene === 'grafik');
       return {
         label,
         ...(icon ? { icon } : {}),
-        ...(Number.isFinite(number) && number >= 0 && number <= 1_000_000_000
-          ? { value: number }
-          : {}),
+        ...(note ? { note } : {}),
+        ...(valid ? { value: number } : {}),
       };
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
-    .slice(0, 4);
+    .slice(0, scene === 'rakit' ? 7 : 4);
   const icon = asset(entry.icon);
   const number = cut(entry.number, 16);
-  return { scene, ...(icon ? { icon } : {}), ...(number ? { number } : {}), items };
+  const layout = SM_COMPOSE_LAYOUTS.find((name) => name === entry.layout);
+  const connector = SM_COMPOSE_CONNECTORS.find((name) => name === entry.connector);
+  const operators = list(entry.operators)
+    .map((sign) => SM_COMPOSE_OPERATORS.find((name) => name === sign))
+    .filter((sign) => sign !== undefined)
+    .slice(0, 6);
+  return {
+    scene,
+    ...(icon ? { icon } : {}),
+    ...(number ? { number } : {}),
+    items,
+    ...(scene === 'rakit' && layout
+      ? {
+          layout,
+          ...(connector ? { connector } : {}),
+          ...(operators.length ? { operators } : {}),
+        }
+      : {}),
+  };
 }
 
 function segment(value: unknown, textMax: number): SmVideoRecipe['hook'] | null {

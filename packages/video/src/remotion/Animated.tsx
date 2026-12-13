@@ -1,10 +1,11 @@
 import type { SmPaletteColors, SmSceneVisual } from '@ai-preneur/shared';
 import type { CSSProperties, ReactNode } from 'react';
-import { AbsoluteFill, Img, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
 
 import type { ReelSegment, ReelWord } from '../types';
-import { hasIllustration, Illustration } from './Illustration';
-import { fitSize, usePalette, usePictures } from './theme';
+import { ComposeScene } from './Compose';
+import { Picture } from './Picture';
+import { fitSize, usePalette } from './theme';
 
 /**
  * The `animasi-2d` style: one animated scene per screen (pictures appear on the word that
@@ -31,75 +32,6 @@ function usePop(at: number, bouncy = true): number {
 function useFloat(speed = 1, amount = 10): number {
   const frame = useCurrentFrame();
   return Math.sin((frame / 30) * speed * Math.PI) * amount;
-}
-
-/**
- * A picture of the library: a built-in illustration or an AI-drawn one (same flat style,
- * gently floating). Without a picture: the word itself on a round badge — never a wrong
- * picture.
- */
-export function Picture({
-  name,
-  size,
-  fallback = '',
-}: {
-  name: string | null | undefined;
-  size: number;
-  /** Shown when there is no picture. */
-  fallback?: string;
-}) {
-  const frame = useCurrentFrame();
-  const pictures = usePictures();
-  const t = (frame % 90) / 90;
-  if (name && hasIllustration(name)) return <Illustration name={name} size={size} t={t} />;
-  const uri = name ? pictures[name] : undefined;
-  if (uri) {
-    const bob = Math.sin(t * Math.PI * 2) * size * 0.015;
-    return (
-      <div style={{ width: size, height: size, position: 'relative' }}>
-        <Img
-          src={uri}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            transform: `translateY(${bob}px)`,
-          }}
-        />
-      </div>
-    );
-  }
-  return <WordBadge text={fallback} size={size} />;
-}
-
-/** The screen's key word in a big circle (used when no picture fits). */
-function WordBadge({ text, size }: { text: string; size: number }) {
-  const palette = usePalette();
-  const word = text.trim().split(/\s+/).slice(0, 2).join(' ');
-  const font = Math.min(size * 0.28, (size * 1.5) / Math.max(4, word.length));
-  return (
-    <div
-      style={{
-        width: size,
-        height: size,
-        borderRadius: '50%',
-        background: `radial-gradient(circle at 35% 30%, ${palette.accent}, ${palette.accent}cc)`,
-        boxShadow: `0 ${size * 0.04}px 0 rgba(0,0,0,0.18)`,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        textAlign: 'center',
-        padding: size * 0.12,
-        color: palette.from,
-        fontSize: font,
-        fontWeight: 800,
-        lineHeight: 1.05,
-      }}
-    >
-      {word}
-    </div>
-  );
 }
 
 function Pop({ at, children, style }: { at: number; children: ReactNode; style?: CSSProperties }) {
@@ -748,6 +680,7 @@ export function Scene2D({ segment, visual }: { segment: ReelSegment; visual: SmS
         {visual.scene === 'daftar-ikon' && <ListScene {...props} />}
         {visual.scene === 'sebab-akibat' && <CauseScene {...props} />}
         {visual.scene === 'kutipan' && <QuoteScene {...props} text={segment.text} />}
+        {visual.scene === 'rakit' && <ComposeScene {...props} />}
       </div>
       {isCta && <CtaButton text={segment.heading || 'Ikuti untuk konten berikutnya'} />}
     </AbsoluteFill>

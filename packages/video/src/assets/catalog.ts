@@ -1,4 +1,9 @@
-import type { SmSceneVisual, SmVideoRecipe, SmVideoSegment } from '@ai-preneur/shared';
+import {
+  SM_COMPOSE_LAYOUT_INFO,
+  type SmSceneVisual,
+  type SmVideoRecipe,
+  type SmVideoSegment,
+} from '@ai-preneur/shared';
 
 import { ILLUSTRATIONS } from './illustration-list.js';
 
@@ -90,6 +95,7 @@ const MAX_ITEMS: Record<SmSceneVisual['scene'], number> = {
   'daftar-ikon': 4,
   'sebab-akibat': 2,
   kutipan: 0,
+  rakit: 7,
 };
 const MIN_ITEMS: Partial<Record<SmSceneVisual['scene'], number>> = {
   banding: 2,
@@ -114,14 +120,20 @@ export function resolveVisual(
     library.find(source?.icon) ??
     (cta ? ctaPicture(`${segment.heading} ${segment.text} ${segment.narration}`) : null);
   let scene = source?.scene ?? 'ikon';
-  const items = (source?.items ?? []).slice(0, MAX_ITEMS[scene]).map((item) => {
+  // A `rakit` scene needs a known layout and as many elements as the layout takes.
+  const layout = scene === 'rakit' && source?.layout ? SM_COMPOSE_LAYOUT_INFO[source.layout] : null;
+  if (scene === 'rakit' && !layout) scene = 'ikon';
+  const limit = layout ? layout.max : MAX_ITEMS[scene];
+  const items = (source?.items ?? []).slice(0, limit).map((item) => {
     const picture = library.find(item.icon) ?? library.find(item.label);
     return {
       label: item.label,
       ...(item.value === undefined ? {} : { value: item.value }),
+      ...(item.note ? { note: item.note } : {}),
       ...(picture ? { icon: picture } : {}),
     };
   });
+  if (layout && items.length < layout.min) scene = 'ikon';
   if (items.length < (MIN_ITEMS[scene] ?? 0)) scene = 'ikon';
   if (scene === 'grafik' && items.some((item) => item.value === undefined)) scene = 'daftar-ikon';
   if (scene === 'angka' && !source?.number?.trim()) scene = 'ikon';
@@ -130,6 +142,13 @@ export function resolveVisual(
     ...(icon ? { icon } : {}),
     ...(source?.number ? { number: source.number } : {}),
     items: scene === 'ikon' || scene === 'angka' || scene === 'kutipan' ? [] : items,
+    ...(scene === 'rakit' && source?.layout
+      ? {
+          layout: source.layout,
+          ...(source.connector ? { connector: source.connector } : {}),
+          ...(source.operators?.length ? { operators: source.operators } : {}),
+        }
+      : {}),
   };
 }
 

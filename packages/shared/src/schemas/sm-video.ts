@@ -59,6 +59,8 @@ export const SM_SCENES = [
   'daftar-ikon',
   'sebab-akibat',
   'kutipan',
+  /** Assembled by the Creator from a layout and elements (Perancang Adegan). */
+  'rakit',
 ] as const;
 export type SmScene = (typeof SM_SCENES)[number];
 export const SM_SCENE_INFO: Record<SmScene, string> = {
@@ -70,7 +72,41 @@ export const SM_SCENE_INFO: Record<SmScene, string> = {
   'daftar-ikon': 'Daftar berikon',
   'sebab-akibat': 'Sebab → akibat',
   kutipan: 'Kutipan',
+  rakit: 'Rakitan AI',
 };
+
+/**
+ * Layouts of a `rakit` scene. The renderer places the elements (the AI never gives
+ * coordinates), so they never overlap or leave the safe area.
+ */
+export const SM_COMPOSE_LAYOUTS = [
+  'baris',
+  'kolom',
+  'grid',
+  'siklus',
+  'alur',
+  'pusat',
+  'rumus',
+  'sebelum-sesudah',
+  'timeline',
+] as const;
+export type SmComposeLayout = (typeof SM_COMPOSE_LAYOUTS)[number];
+export const SM_COMPOSE_LAYOUT_INFO: Record<
+  SmComposeLayout,
+  { label: string; min: number; max: number }
+> = {
+  baris: { label: 'Baris', min: 2, max: 4 },
+  kolom: { label: 'Kolom', min: 2, max: 5 },
+  grid: { label: 'Grid', min: 3, max: 6 },
+  siklus: { label: 'Siklus', min: 3, max: 6 },
+  alur: { label: 'Alur', min: 2, max: 6 },
+  pusat: { label: 'Pusat + cabang', min: 3, max: 7 },
+  rumus: { label: 'Rumus', min: 2, max: 4 },
+  'sebelum-sesudah': { label: 'Sebelum → sesudah', min: 2, max: 2 },
+  timeline: { label: 'Timeline', min: 2, max: 5 },
+};
+export const SM_COMPOSE_CONNECTORS = ['panah', 'garis', 'tanpa'] as const;
+export const SM_COMPOSE_OPERATORS = ['+', '-', '×', '=', '→'] as const;
 
 /** Color palettes of a campaign's videos. */
 export const SM_PALETTES = ['ungu', 'laut', 'hutan', 'senja', 'arang'] as const;
@@ -166,18 +202,29 @@ export const smSceneVisualSchema = z.object({
   icon: smAssetKeySchema.optional(),
   /** The figure of an `angka` scene, e.g. "70%", "3x", "Rp50 rb". */
   number: z.string().trim().max(16, 'Angka maksimal 16 karakter').optional(),
-  /** Sides / steps / list rows / bars (2 for banding and sebab-akibat, up to 4 otherwise). */
+  /**
+   * Sides / steps / list rows / bars (2 for banding and sebab-akibat, up to 4 otherwise;
+   * a `rakit` scene takes up to 7, as its layout allows).
+   */
   items: z
     .array(
       z.object({
         label: z.string().trim().min(1).max(40, 'Label maksimal 40 karakter'),
         icon: smAssetKeySchema.optional(),
-        /** Bar height of a `grafik` scene (any unit). */
+        /** Bar height of a `grafik` scene; a big number on a `rakit` element. */
         value: z.number().min(0).max(1_000_000_000).optional(),
+        /** Small note on a `rakit` element ("Minggu 1", "Sebelum"). */
+        note: z.string().trim().max(30, 'Catatan maksimal 30 karakter').optional(),
       }),
     )
-    .max(4, 'Maksimal 4 item')
+    .max(7, 'Maksimal 7 item')
     .default([]),
+  /** `rakit`: how the elements are placed. */
+  layout: z.enum(SM_COMPOSE_LAYOUTS).optional(),
+  /** `rakit`: how elements are joined (default from the layout). */
+  connector: z.enum(SM_COMPOSE_CONNECTORS).optional(),
+  /** `rakit` + `rumus`: the signs between the elements (default "+" … "="). */
+  operators: z.array(z.enum(SM_COMPOSE_OPERATORS)).max(6).optional(),
 });
 export type SmSceneVisual = z.infer<typeof smSceneVisualSchema>;
 

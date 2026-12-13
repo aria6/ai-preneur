@@ -3,6 +3,7 @@
  * do now (approve, edit the script, ask for a revision, reschedule, cancel).
  */
 import {
+  SM_COMPOSE_LAYOUT_INFO,
   SM_CONTENT_STATUS_LABELS,
   SM_MUSIC_MOOD_LABELS,
   SM_MUSIC_MOODS,
@@ -350,6 +351,8 @@ function ScriptView({ recipe }: { recipe: SmVideoRecipe }) {
                 <span className="font-normal">
                   {' '}
                   · Adegan: {SM_SCENE_INFO[segment.visual.scene]}
+                  {segment.visual.layout &&
+                    ` (${SM_COMPOSE_LAYOUT_INFO[segment.visual.layout].label.toLowerCase()})`}
                 </span>
               )}
             </p>
