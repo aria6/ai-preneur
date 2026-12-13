@@ -90,6 +90,12 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
   dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
   cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
+- **Latar hidup** (`packages/video/src/remotion/Backdrop.tsx`): di belakang setiap video ada gradasi tema yang
+  bergeser tiap layar, lingkaran lembut di sudut, dan **motif bergerak** dua kedalaman: `gelembung`, `daun`,
+  `cahaya`, `titik`, `awan`, atau `polos`. Tema menyarankan motif (`colors.backdrop`); owner bisa memilih lain
+  per campaign (`video_backdrop`, null = ikut tema). Tema bisa **terang** (`colors.light`: latar pastel, teks
+  gelap; caption kotak putih) — bawaan `pagi`, `kebun`, `krem`; Desainer Tema membuat minimal 1 terang dan 1 gelap.
+  Adegan yang butuh suasana tempat memakai `<Suasana jenis="bawah-air|langit|kebun|malam">` dari kit.
 - **Sutradara Adegan** (`ai/sm-director.ts`, `social/sm.director.ts`): animasi-2d dibuat seperti video
   `list-of-video-ai` — tiap layar punya **rencana adegan** (`plan`, ditulis Creator dalam bahasa biasa: proses
   yang terjadi, terikat ke kata narasi) dan **kode adegan** (`scene`: React/Remotion, ditulis AI dari rencana).
