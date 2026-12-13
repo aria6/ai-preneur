@@ -75,6 +75,7 @@ export const editStrategy = (projectId: string, content: SmStrategyContent) =>
 export const reviseStrategy = (projectId: string, note: string) =>
   post(`${projectUrl(projectId)}/strategy/revise`, { note });
 export const retryStrategy = (projectId: string) => post(`${projectUrl(projectId)}/strategy/retry`);
+export const retryProduce = (projectId: string) => post(`${projectUrl(projectId)}/produce/retry`);
 export const cancelCampaign = (projectId: string) => post(`${projectUrl(projectId)}/cancel`);
 
 // ---- Voice & samples ----

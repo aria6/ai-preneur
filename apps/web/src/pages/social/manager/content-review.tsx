@@ -2,6 +2,7 @@
  * One content piece of a running campaign: its video and script, and what the owner can
  * do now (approve, edit the script, ask for a revision, reschedule, cancel).
  */
+import type { ProductionStatus } from './production-status';
 import {
   SM_COMPOSE_LAYOUT_INFO,
   SM_CONTENT_STATUS_LABELS,
@@ -42,6 +43,57 @@ export const CONTENT_STATUS_COLORS: Record<SmContentStatus, BadgeColor> = {
   failed: 'red',
   cancelled: 'gray',
 };
+
+/** Where a content in production stands (spinner, waiting, failed with retry). */
+export function ProductionNote({
+  status,
+  canRetry,
+  busy,
+  onRetry,
+  compact = false,
+}: {
+  status: ProductionStatus;
+  canRetry: boolean;
+  busy: boolean;
+  onRetry: () => void;
+  /** One line for the content list. */
+  compact?: boolean;
+}) {
+  const failed = status.tone === 'failed';
+  const color = failed
+    ? 'text-red-700'
+    : status.tone === 'paused'
+      ? 'text-amber-700'
+      : 'text-slate-600';
+  if (compact)
+    return (
+      <p className={`flex items-center gap-1.5 text-xs ${color}`}>
+        {status.tone === 'busy' && <Spinner className="size-3.5 text-violet-600" />}
+        <span>
+          {status.text}
+          {status.detail && status.tone === 'busy' && (
+            <span className="text-slate-400"> · {status.detail}</span>
+          )}
+        </span>
+      </p>
+    );
+  return (
+    <div className={`flex flex-col items-center gap-2 px-4 text-center text-xs ${color}`}>
+      {status.tone === 'busy' || status.tone === 'waiting' ? (
+        <Spinner className="size-6 text-violet-600" />
+      ) : (
+        <Icon name={failed ? 'alert' : 'pause'} className="size-6" />
+      )}
+      <p className="font-medium">{status.text}</p>
+      {status.detail && <p className="text-slate-500">{status.detail}</p>}
+      {failed && canRetry && (
+        <Button size="sm" variant="secondary" loading={busy} onClick={onRetry}>
+          <Icon name="refresh" className="size-3.5" /> Coba lagi sekarang
+        </Button>
+      )}
+    </div>
+  );
+}
 
 export function ContentStatusBadge({ status }: { status: SmContentStatus }) {
   return <Badge color={CONTENT_STATUS_COLORS[status]}>{SM_CONTENT_STATUS_LABELS[status]}</Badge>;
@@ -483,6 +535,7 @@ export function ContentPanel({
   busy,
   act,
   onDone,
+  production = null,
 }: {
   projectId: string;
   content: SmContentDto;
@@ -490,6 +543,8 @@ export function ContentPanel({
   busy: string | null;
   act: Act;
   onDone: () => void;
+  /** Script/animation in progress: where it stands. */
+  production?: ProductionStatus | null;
 }) {
   const [mode, setMode] = useState<Mode>('view');
   // When the panel opened: decides whether review actions are still allowed.
@@ -558,6 +613,13 @@ export function ContentPanel({
                 controls
                 preload="metadata"
                 className="size-full object-contain"
+              />
+            ) : status === 'scripting' && production ? (
+              <ProductionNote
+                status={production}
+                canRetry={canManage}
+                busy={busy === 'retry'}
+                onRetry={() => void act('retry', () => smService.retryProduce(projectId))}
               />
             ) : status === 'scripting' || status === 'rendering' ? (
               <div className="flex flex-col items-center gap-2 px-4 text-center text-xs text-slate-500">
