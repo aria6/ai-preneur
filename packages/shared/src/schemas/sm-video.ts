@@ -256,8 +256,54 @@ export type SmVoiceListResponse = z.infer<typeof smVoiceListResponseSchema>;
 
 // ---- Campaign video look (palette, backsound) ------------------------------------------
 
+/** A built-in palette key or an AI theme (`tema:<id>`). */
+export const SM_THEME_PREFIX = 'tema:';
+export const smThemeRefSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      (SM_PALETTES as readonly string[]).includes(value) ||
+      /^tema:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value),
+    'Tema tidak dikenal',
+  );
+
+/**
+ * A campaign theme made by the AI Designer: palette + background motif (flat SVG drawn
+ * in white, shown faintly behind videos and covers). Built-in themes are SM_PALETTE_COLORS.
+ */
+export const smThemeSchema = z.object({
+  id: z.string(),
+  /** `tema:<id>` — the value of a campaign's `theme`. */
+  ref: z.string(),
+  name: z.string(),
+  description: z.string(),
+  colors: z.object({
+    label: z.string(),
+    from: z.string(),
+    to: z.string(),
+    accent: z.string(),
+    accent2: z.string(),
+    text: z.string(),
+    soft: z.string(),
+    card: z.string(),
+  }),
+  /** Sanitized SVG (viewBox 0 0 200 200), or null. */
+  motif: z.string().nullable(),
+  /** Made for this campaign (listed first). */
+  forThisCampaign: z.boolean(),
+  createdAt: z.string(),
+});
+export type SmThemeDto = z.infer<typeof smThemeSchema>;
+
+export const smThemeRequestSchema = z.object({
+  /** The owner's direction ("segar, alami"); empty = from the campaign alone. */
+  direction: z.string().trim().max(300, 'Arahan maksimal 300 karakter').optional(),
+});
+export type SmThemeRequest = z.input<typeof smThemeRequestSchema>;
+
 export const smVideoSettingsSchema = z.object({
-  palette: z.enum(SM_PALETTES, { error: 'Palet tidak dikenal' }),
+  theme: smThemeRefSchema,
   /** Backsound + sound effects on the campaign's videos. */
   music: z.boolean(),
 });

@@ -104,6 +104,8 @@ export const pmJobKind = pgEnum('pm_job_kind', [
   'sm_produce',
   /** Weekly evaluation (and the final department report). */
   'sm_evaluation',
+  /** AI Designer: 3 video themes (palette + background motif) for the campaign. */
+  'sm_theme',
 ]);
 export const pmJobStatus = pgEnum('pm_job_status', [
   'queued',
@@ -361,8 +363,8 @@ export const pmSmCampaigns = pgTable(
     /** Speaking rate change in percent and pitch change in Hz. */
     voiceRate: integer().notNull().default(0),
     voicePitch: integer().notNull().default(0),
-    /** Color palette of the videos (SmPalette). */
-    videoPalette: varchar({ length: 20 }).notNull().default('ungu'),
+    /** Theme of the videos: a built-in palette key (SmPalette) or `tema:<id>`. */
+    videoPalette: varchar({ length: 60 }).notNull().default('ungu'),
     /** Backsound + sound effects on the videos. */
     videoMusic: boolean().notNull().default(true),
     /** Last campaign week whose evaluation was written (0 = none yet). */
@@ -534,3 +536,19 @@ export const pmSmIllustrations = pgTable(
 );
 
 export type PmSmIllustrationRow = typeof pmSmIllustrations.$inferSelect;
+
+/** Video themes made by the AI Designer (palette + background motif), reusable. */
+export const pmSmThemes = pgTable('pm_sm_themes', {
+  id: uuid().primaryKey().defaultRandom(),
+  /** Campaign it was made for (listed first there). */
+  campaignId: uuid().references(() => pmSmCampaigns.id, { onDelete: 'set null' }),
+  name: varchar({ length: 60 }).notNull(),
+  description: varchar({ length: 300 }).notNull().default(''),
+  /** SmPaletteColors (contrast already checked). */
+  colors: jsonb().notNull(),
+  /** Sanitized SVG drawn in white, or null. */
+  motif: text(),
+  createdAt: createdAt(),
+});
+
+export type PmSmThemeRow = typeof pmSmThemes.$inferSelect;
