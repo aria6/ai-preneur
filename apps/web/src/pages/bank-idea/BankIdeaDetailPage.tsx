@@ -9,6 +9,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
+import { ActionMenu } from '../../components/ui/ActionMenu';
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card, EmptyState } from '../../components/ui/feedback';
 import { Icon } from '../../components/ui/Icon';
@@ -316,32 +317,47 @@ export function BankIdeaDetailPage() {
               onClick={() => navigate(`/pm-hq/projects/baru?bankIdeaId=${idea.id}`)}
               disabled={busy !== null}
             >
-              <Icon name="briefcase" className="size-4" /> Tindak lanjuti ke PM HQ
+              <Icon name="briefcase" className="size-4" /> Tindak lanjuti
             </Button>
           )}
-          {canManage && (
+          {canManage && archived && (
             <Button
               variant="secondary"
-              onClick={() =>
-                void act('archive', () => bankIdeaService.setArchived(idea.id, !archived))
-              }
+              onClick={() => void act('archive', () => bankIdeaService.setArchived(idea.id, false))}
               loading={busy === 'archive'}
-              disabled={busy !== null || (!archived && activeRun !== null)}
+              disabled={busy !== null}
             >
-              <Icon name="folder" className="size-4" /> {archived ? 'Pulihkan' : 'Arsipkan'}
+              <Icon name="folder" className="size-4" /> Pulihkan
             </Button>
           )}
           {canManage && (
-            <Button
-              variant="dangerGhost"
-              onClick={() => {
-                setDeleteError(null);
-                setConfirmDelete(true);
-              }}
-              disabled={busy !== null || activeRun !== null}
-            >
-              <Icon name="trash" className="size-4" /> Hapus permanen
-            </Button>
+            <ActionMenu
+              items={[
+                ...(archived
+                  ? []
+                  : [
+                      {
+                        label: 'Arsipkan',
+                        icon: 'folder' as const,
+                        onSelect: () =>
+                          void act('archive', () => bankIdeaService.setArchived(idea.id, true)),
+                        disabled: busy !== null || activeRun !== null,
+                        disabledReason: 'Tunggu riset selesai dulu',
+                      },
+                    ]),
+                {
+                  label: 'Hapus permanen',
+                  icon: 'trash',
+                  danger: true,
+                  onSelect: () => {
+                    setDeleteError(null);
+                    setConfirmDelete(true);
+                  },
+                  disabled: busy !== null || activeRun !== null,
+                  disabledReason: 'Tunggu riset selesai dulu',
+                },
+              ]}
+            />
           )}
         </div>
       </div>
