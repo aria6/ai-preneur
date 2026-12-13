@@ -492,24 +492,30 @@ export function SmManagerDetailPage() {
           )}
         </div>
         <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-          <Button variant="secondary" onClick={() => setMandateOpen(true)}>
-            <Icon name="inbox" className="size-4" /> Mandat dari HQ
-          </Button>
-          <Button variant="secondary" onClick={() => navigate(`/pm-hq/projects/${project.id}`)}>
-            <Icon name="briefcase" className="size-4" /> Project di PM HQ
-          </Button>
-          {canManage && active && (
-            <ActionMenu
-              items={[
-                {
-                  label: 'Batalkan campaign',
-                  icon: 'close',
-                  danger: true,
-                  onSelect: () => setConfirmCancel(true),
-                },
-              ]}
-            />
-          )}
+          <ActionMenu
+            items={[
+              {
+                label: 'Mandat dari HQ',
+                icon: 'inbox',
+                onSelect: () => setMandateOpen(true),
+              },
+              {
+                label: 'Project di PM HQ',
+                icon: 'briefcase',
+                onSelect: () => navigate(`/pm-hq/projects/${project.id}`),
+              },
+              ...(canManage && active
+                ? [
+                    {
+                      label: 'Batalkan campaign',
+                      icon: 'close' as const,
+                      danger: true,
+                      onSelect: () => setConfirmCancel(true),
+                    },
+                  ]
+                : []),
+            ]}
+          />
         </div>
       </div>
 
