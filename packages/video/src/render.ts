@@ -64,6 +64,46 @@ const simplify = (text: string) =>
     .normalize('NFKD')
     .replace(/[^\p{L}\p{N}]/gu, '');
 
+const bare = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
+/**
+ * Caption words: the spoken words (Edge gives no punctuation) matched back to the
+ * narration text, so captions show its punctuation and never join two sentences. A
+ * break also comes after a clear pause in the voice.
+ */
+export function captionWords(spoken: SpokenWord[], narration: string): ReelWord[] {
+  const tokens = narration.split(/\s+/).filter((token) => bare(token));
+  let next = 0;
+  return spoken.map((word, index) => {
+    const key = bare(word.text);
+    let shown = word.text;
+    let punctuated = false;
+    // Look a few tokens ahead (numbers may be spoken as several words).
+    for (let ahead = next; ahead < Math.min(tokens.length, next + 4); ahead++) {
+      const token = tokens[ahead]!;
+      if (key && (bare(token) === key || bare(token).startsWith(key))) {
+        if (bare(token) === key) shown = token;
+        punctuated = /[.!?;:]["')]?$/.test(token) && bare(token).endsWith(key);
+        next = ahead + 1;
+        break;
+      }
+    }
+    const following = spoken[index + 1];
+    const pause = following ? following.start - word.end > 0.3 : false;
+    const from = Math.round(word.start * SM_VIDEO.fps);
+    return {
+      text: shown,
+      from,
+      to: Math.max(from + 1, Math.round(word.end * SM_VIDEO.fps)),
+      breakAfter: punctuated || pause,
+    };
+  });
+}
+
 /**
  * When each part of a scene appears: the main picture right away, then every item at the
  * word that names it (or spread over the screen when the narration never says it).
@@ -205,11 +245,7 @@ export async function renderReel(
     const durationInFrames = Math.ceil(
       Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC) * SM_VIDEO.fps,
     );
-    const words: ReelWord[] = clip.words.map((word) => ({
-      text: word.text,
-      from: Math.round(word.start * SM_VIDEO.fps),
-      to: Math.max(Math.round(word.start * SM_VIDEO.fps) + 1, Math.round(word.end * SM_VIDEO.fps)),
-    }));
+    const words = captionWords(clip.words, segment.narration);
     const visual = animated ? resolveVisual(segment, library, kind === 'cta') : null;
     const cues = visual ? cueFrames(visual, words, durationInFrames) : [];
     const startSec = startFrame / SM_VIDEO.fps;

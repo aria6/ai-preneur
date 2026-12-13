@@ -59,15 +59,16 @@ const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
 - visualStyle: "animasi-2d" (gambar bergerak sesuai narasi + teks per kata; utamakan untuk edukasi, tips, cara kerja, perbandingan, angka) atau "teks" (teks besar saja; cocok untuk kutipan/motivasi singkat).
 - musicMood: "santai" (edukasi ringan), "semangat" (tips cepat, ajakan), atau "serius" (masalah, peringatan, data).
 - coverTitle: judul cover/thumbnail Reels, ≤ 40 karakter, bikin penasaran dan jelas topiknya (boleh beda dari hook).
-- Untuk "animasi-2d", setiap layar (hook, tiap poin, cta) diberi "visual":
-  - ikon: satu gambar besar ("icon").
+- Untuk "animasi-2d", setiap layar (hook, tiap poin, cta) diberi "visual". Pilih adegan dari MAKNA kalimat layar itu, bukan dari jumlah bendanya:
+  - ikon: satu gambar besar ("icon") — satu hal/benda utama.
   - angka: satu angka/persen menonjol, isi "number" (mis. "90%", "3x", "Rp50 rb") + "icon"; hanya untuk angka yang umum dan aman.
-  - banding: tepat 2 "items" (A vs B), label ≤ 3 kata + "icon".
-  - sebab-akibat: tepat 2 "items" (sebab lalu akibat), label ≤ 5 kata + "icon".
-  - langkah: 2–4 "items" berurutan (alur/proses), label ≤ 4 kata + "icon".
-  - daftar-ikon: 2–4 "items" (hal yang dibutuhkan/dihindari), label ≤ 5 kata + "icon".
+  - banding: tepat 2 "items" yang DIPERTENTANGKAN — mana yang lebih baik/buruk, mitos vs fakta, cara salah vs benar, pilihan A atau B. Label ≤ 3 kata + "icon". JANGAN untuk dua hal yang saling membantu/terhubung.
+  - sebab-akibat: tepat 2 "items" — A menyebabkan/menghasilkan/membantu B (termasuk hubungan saling menguntungkan, mis. "kotoran ikan" → "pupuk sayur"). Label ≤ 5 kata + "icon".
+  - langkah: 2–4 "items" berurutan — proses, alur, atau siklus (tulis berurutan; siklus = langkah yang kembali ke awal). Label ≤ 4 kata + "icon".
+  - daftar-ikon: 2–4 "items" setara tanpa urutan (hal yang dibutuhkan/dihindari, ciri-ciri). Label ≤ 5 kata + "icon".
   - grafik: 2–4 "items" dengan "value" angka (perbandingan jumlah), label ≤ 2 kata; hanya bila angkanya masuk akal, sebut "perkiraan" di teks bila bukan data pasti.
   - kutipan: satu kalimat kuat di "text", "heading" = konteks singkat, "icon" kecil.
+  Contoh: "Ikan di kolam ikut menyuburkan sayur di atasnya" → sebab-akibat (ikan → sayur subur) atau langkah (kotoran ikan → diurai bakteri → nutrisi sayur), BUKAN banding. "Pakan pabrik vs pakan alami, mana lebih hemat?" → banding.
   Variasikan adegan antar layar (jangan semua "ikon"). Label item sebaiknya kata yang diucapkan di narasi layar itu, karena gambar muncul tepat saat kata itu diucapkan. Di "animasi-2d", "text" layar ≤ 60 karakter (jadi judul), detail diucapkan di narasi.
 - "icon" = nama BENDA/HEWAN/ORANG yang digambar, 1–3 kata bahasa Indonesia, huruf kecil (mis. "aerator", "kolam terpal", "pelet ikan", "petani"). Kalau ada di <pustaka>, tulis PERSIS nama dari pustaka; kalau tidak ada, tulis nama benda baru yang konkret dan spesifik — Ilustrator akan menggambarnya. Untuk konsep abstrak pilih benda yang mewakilinya (mis. biaya listrik → "tagihan listrik", aerasi → "aerator"). Jangan pakai nama yang terlalu umum ("alat", "benda", "hal"). Untuk "teks", "visual" boleh dikosongkan.`;
 

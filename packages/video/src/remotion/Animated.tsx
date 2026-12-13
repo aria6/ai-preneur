@@ -762,9 +762,16 @@ export function Captions({ words }: { words: ReelWord[] }) {
   let current = -1;
   for (let i = 0; i < words.length; i++) if (words[i]!.from <= frame) current = i;
   if (current < 0) return null;
-  const size = 4;
-  const start = Math.floor(current / size) * size;
-  const chunk = words.slice(start, start + size);
+  // A sentence is split into even groups of at most 4 words (9 words → 3+3+3, not
+  // 4+4+1), and a group never runs into the next sentence.
+  let sentenceStart = 0;
+  for (let i = 0; i < current; i++) if (words[i]!.breakAfter) sentenceStart = i + 1;
+  let sentenceEnd = current;
+  while (sentenceEnd < words.length - 1 && !words[sentenceEnd]!.breakAfter) sentenceEnd++;
+  const length = sentenceEnd - sentenceStart + 1;
+  const size = Math.ceil(length / Math.ceil(length / 4));
+  const start = sentenceStart + Math.floor((current - sentenceStart) / size) * size;
+  const chunk = words.slice(start, Math.min(sentenceEnd + 1, start + size));
   return (
     <div
       style={{

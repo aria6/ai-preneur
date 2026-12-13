@@ -5,6 +5,8 @@ export interface ReelWord {
   text: string;
   from: number;
   to: number;
+  /** A sentence ends (or the voice pauses) after this word: captions start a new group. */
+  breakAfter: boolean;
 }
 
 /** One screen of the reel as the Remotion composition receives it. */

@@ -82,7 +82,8 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   untuk `animasi-2d` adegan `visual`), CTA, caption, hashtag. Durasi tiap segmen = durasi narasinya (+jeda).
 - **Animasi 2D** (`src/remotion/Animated.tsx`): per layar satu adegan — `ikon`, `banding`, `langkah`,
   `angka` (angka naik + cincin persen), `grafik`, `daftar-ikon`, `sebab-akibat`, `kutipan` — judul dari
-  teks layar dan caption per kata di bawah (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
+  teks layar dan caption per kata di bawah — dikelompokkan per kalimat (maks 4 kata, tanda baca dari naskah) —
+  (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
   1450+). Gambar muncul tepat saat katanya diucapkan (waktu per kata dari Edge TTS; TTS `silent` = perkiraan).
   **Satu gaya ilustrasi flat**: gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
   `assets/illustration-list.ts`) + **Pustaka Ilustrasi** dari AI Ilustrator (tabel `pm_sm_illustrations`).
