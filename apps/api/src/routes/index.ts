@@ -58,6 +58,7 @@ export function createApiRouter(deps: AppDependencies): Router {
       logger: deps.logger,
       config: deps.config.social,
       publisher: deps.socialPublisher,
+      adminRunner: deps.socialAdmin,
     }),
   );
 

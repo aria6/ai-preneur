@@ -537,6 +537,40 @@ export function createCollectionService(deps: {
       return status(accountId);
     },
 
+    /**
+     * Admin Sosmed's automatic pull: the same collection as "Perbarui data", awaited.
+     * Null when one is already running; otherwise the error message of a failed run (or
+     * null when it succeeded).
+     */
+    async collectNow(accountId: string): Promise<{ errorMessage: string | null } | null> {
+      await failStaleRuns();
+      const instagram = await access.load(accountId);
+      const source = await repo.ensureSource({
+        accountId,
+        platform: 'instagram',
+        externalAccountId: instagram.account.externalAccountId,
+        username: instagram.account.username,
+      });
+      const run = await repo.startRun({
+        sourceId: source.id,
+        kind: source.initialCompletedAt ? 'update' : 'initial',
+        startedById: null,
+      });
+      if (!run) return null;
+      await execute(run, source, instagram);
+      const finished = await repo.findLastFinished(source.id);
+      return {
+        errorMessage:
+          finished?.id === run.id && finished.status === 'failed' ? finished.errorMessage : null,
+      };
+    },
+
+    /** Whether a collection of the account is running now. */
+    async isRunning(accountId: string): Promise<boolean> {
+      const source = await viewSource(accountId);
+      return source ? (await repo.runningSourceIds([source.id])).has(source.id) : false;
+    },
+
     async runs(accountId: string): Promise<CollectionRunDto[]> {
       await requireAccount(accountId);
       const source = await viewSource(accountId);

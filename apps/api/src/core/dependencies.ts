@@ -18,6 +18,12 @@ export interface AppDependencies {
    * the HTTP side); null when SOCIAL_PUBLISHER_ENABLED=false.
    */
   socialPublisher: { wake(): void } | null;
+  /** Admin Sosmed runner (pulls, AI drafts, sending); null when SOCIAL_ADMIN_ENABLED=false. */
+  socialAdmin: {
+    wake(): void;
+    pullNow(accountId: string): void;
+    isPulling(accountId: string): boolean;
+  } | null;
   /** Bank Idea research worker; null when BANK_IDEA_WORKER_ENABLED=false. */
   bankIdeaWorker: { wake(): void; cancel(runId: string): boolean } | null;
   /** The platform's single AI slot (shared by every AI worker and interactive AI request). */

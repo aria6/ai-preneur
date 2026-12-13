@@ -50,6 +50,8 @@ const envSchema = z.object({
   /** Runs the scheduled-upload worker (real uploads to Instagram at each row's schedule). */
   SOCIAL_PUBLISHER_ENABLED: booleanString.default(false),
   SOCIAL_PUBLISHER_INTERVAL_SECONDS: z.coerce.number().int().min(10).max(3600).default(30),
+  /** Admin Sosmed AIgent: automatic pulls, AI reply drafts, sending approved replies. */
+  SOCIAL_ADMIN_ENABLED: booleanString.default(true),
   /** Runs queued Bank Idea researches (one at a time). */
   BANK_IDEA_WORKER_ENABLED: booleanString.default(true),
   BANK_IDEA_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(2).max(600).default(10),
@@ -157,6 +159,7 @@ export interface SocialConfig {
   credentialsKey: string | null;
   publisherEnabled: boolean;
   publisherIntervalMs: number;
+  adminEnabled: boolean;
 }
 
 /**
@@ -224,6 +227,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       credentialsKey: env.SOCIAL_CREDENTIALS_KEY || null,
       publisherEnabled: env.SOCIAL_PUBLISHER_ENABLED,
       publisherIntervalMs: env.SOCIAL_PUBLISHER_INTERVAL_SECONDS * 1000,
+      adminEnabled: env.SOCIAL_ADMIN_ENABLED,
     },
     bankIdea: {
       workerEnabled: env.BANK_IDEA_WORKER_ENABLED,

@@ -327,3 +327,54 @@ export async function getConversationMessages(
     hasOlder: Boolean(parsed.data.messages?.paging?.next),
   };
 }
+
+// ---- Replies (Admin Sosmed AIgent) -------------------------------------------------
+// Need `instagram_manage_comments` / `instagram_business_manage_comments` (comments) and
+// `instagram_manage_messages` / `instagram_business_manage_messages` (DMs).
+
+const replyResponseSchema = z.object({ id });
+const messageResponseSchema = z.object({ message_id: z.string().optional(), id: id.optional() });
+
+/**
+ * Replies under a comment. Instagram threads are one level deep: a reply to a reply is
+ * posted under its top-level comment (`commentId` must be that one). Returns the new ID.
+ */
+export async function replyToComment(
+  accessToken: string,
+  commentId: string,
+  message: string,
+): Promise<string> {
+  const body = await graphRequest(
+    'POST',
+    `/${commentId}/replies`,
+    accessToken,
+    { message },
+    'membalas komentar',
+  );
+  const parsed = replyResponseSchema.safeParse(body);
+  if (!parsed.success) throw new InstagramApiError('Respons Instagram tidak dikenali (balasan).');
+  return parsed.data.id;
+}
+
+/**
+ * Sends a text DM to a conversation partner (Instagram-scoped ID). Only possible within
+ * 24 hours after the person's latest message. Returns the message ID.
+ */
+export async function sendDirectMessage(
+  accessToken: string,
+  igUserId: string,
+  recipientId: string,
+  text: string,
+): Promise<string> {
+  const body = await graphRequest(
+    'POST',
+    `/${igUserId}/messages`,
+    accessToken,
+    { recipient: JSON.stringify({ id: recipientId }), message: JSON.stringify({ text }) },
+    'mengirim DM',
+  );
+  const parsed = messageResponseSchema.safeParse(body);
+  const messageId = parsed.success ? (parsed.data.message_id ?? parsed.data.id) : undefined;
+  if (!messageId) throw new InstagramApiError('Respons Instagram tidak dikenali (kirim DM).');
+  return messageId;
+}
