@@ -9,6 +9,7 @@ import {
   SM_PALETTES,
   SM_VIDEO,
   type SmPalette,
+  type SmPaletteColors,
   type SmSceneVisual,
   type SmVideoRecipe,
   type SmVideoSegment,
@@ -34,6 +35,8 @@ export interface RenderJob {
   concurrency: number;
   /** Campaign look; missing in jobs queued before these settings existed. */
   palette?: SmPalette;
+  /** AI theme (wins over `palette`): colors + background motif SVG. */
+  theme?: { colors: SmPaletteColors; motif: string | null };
   /** Backsound + sound effects (default on). */
   music?: boolean;
   /** `cover`: only the cover image again (the video is kept). Default: video + cover. */
@@ -109,22 +112,26 @@ async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-const paletteOf = (job: RenderJob): SmPalette =>
-  job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
+function lookOf(job: RenderJob): { palette: SmPaletteColors; motif: string | null } {
+  if (job.theme)
+    return {
+      palette: job.theme.colors,
+      motif: job.theme.motif
+        ? `data:image/svg+xml;base64,${Buffer.from(job.theme.motif).toString('base64')}`
+        : null,
+    };
+  const key = job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
+  return { palette: SM_PALETTE_COLORS[key], motif: null };
+}
 
 /** Cover: the Creator's cover title (or the hook) and the hook's main picture. */
-function coverProps(
-  job: RenderJob,
-  recipe: SmVideoRecipe,
-  palette: SmPalette,
-  library: PictureLibrary,
-): CoverProps {
+function coverProps(job: RenderJob, recipe: SmVideoRecipe, library: PictureLibrary): CoverProps {
   const title = recipe.coverTitle?.trim() || recipe.hook.text;
   const picture = resolveVisual(recipe.hook, library).icon ?? null;
   return {
     title,
     picture,
-    palette: SM_PALETTE_COLORS[palette],
+    ...lookOf(job),
     label: job.label,
     pictures: picture ? library.dataUris([picture]) : {},
   };
@@ -164,10 +171,7 @@ export async function renderReel(
   await mkdir(job.workDir, { recursive: true });
   const library = new PictureLibrary(job.library ?? []);
   if (job.mode === 'cover') {
-    const thumbnailFile = await renderCover(
-      job,
-      coverProps(job, job.recipe, paletteOf(job), library),
-    );
+    const thumbnailFile = await renderCover(job, coverProps(job, job.recipe, library));
     onProgress(1);
     return { videoFile: '', thumbnailFile, durationSec: 0 };
   }
@@ -252,7 +256,6 @@ export async function renderReel(
       visual: entry.visual,
       cues: entry.cues,
     }));
-    const palette = paletteOf(job);
     const pictureKeys = timeline.flatMap((entry) =>
       entry.visual
         ? [entry.visual.icon ?? '', ...entry.visual.items.map((item) => item.icon ?? '')]
@@ -261,7 +264,7 @@ export async function renderReel(
     const inputProps: ReelProps = {
       template: recipe.template,
       visualStyle: recipe.visualStyle,
-      palette: SM_PALETTE_COLORS[palette],
+      ...lookOf(job),
       label: job.label,
       segments,
       soundSrc: soundFile ? `${url}/${soundFile}` : null,
@@ -290,7 +293,7 @@ export async function renderReel(
       onProgress: ({ progress }) => onProgress(0.15 + progress * 0.8),
     });
 
-    const thumbnailFile = await renderCover(job, coverProps(job, recipe, palette, library));
+    const thumbnailFile = await renderCover(job, coverProps(job, recipe, library));
     await stat(videoFile);
     onProgress(1);
     return {

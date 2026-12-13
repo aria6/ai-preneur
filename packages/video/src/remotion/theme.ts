@@ -32,3 +32,24 @@ export const PicturesContext = createContext<Record<string, string>>({});
 export function usePictures(): Record<string, string> {
   return useContext(PicturesContext);
 }
+
+/**
+ * The theme's motif scattered faintly over the background, drifting slowly upward
+ * (deterministic layout; 8 rows cover the screen plus a 60 s drift).
+ */
+export const MOTIF_TILES = Array.from({ length: 32 }, (_, index) => {
+  const seed = Math.sin(index * 12.9898) * 43_758.5453;
+  const rand = (n: number) => {
+    const value = Math.sin(seed + n * 78.233) * 10_000;
+    return value - Math.floor(value);
+  };
+  const col = index % 4;
+  const row = Math.floor(index / 4);
+  return {
+    x: col * 290 - 60 + rand(1) * 120,
+    y: row * 360 - 120 + rand(2) * 140,
+    size: 150 + rand(3) * 110,
+    rotate: (rand(4) - 0.5) * 50,
+    opacity: 0.07 + rand(5) * 0.05,
+  };
+});

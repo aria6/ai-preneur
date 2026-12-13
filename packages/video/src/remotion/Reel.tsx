@@ -13,6 +13,7 @@ import {
 
 import type { ReelProps, ReelSegment } from '../types';
 import { Captions, Scene2D } from './Animated';
+import { Motif } from './Motif';
 import { FONT, fitSize, PaletteContext, PicturesContext, usePalette } from './theme';
 
 function useEnter(delay = 0) {
@@ -25,7 +26,7 @@ function useEnter(delay = 0) {
   };
 }
 
-function Background() {
+function Background({ motif }: { motif: string | null }) {
   const PALETTE = usePalette();
   const frame = useCurrentFrame();
   const angle = 140 + Math.sin(frame / 90) * 20;
@@ -36,7 +37,9 @@ function Background() {
       style={{
         background: `radial-gradient(circle at ${x}% ${y}%, ${PALETTE.accent}2e, transparent 45%), linear-gradient(${angle}deg, ${PALETTE.from}, ${PALETTE.to})`,
       }}
-    />
+    >
+      <Motif src={motif} />
+    </AbsoluteFill>
   );
 }
 
@@ -235,6 +238,7 @@ export function Reel({
   label,
   soundSrc,
   pictures,
+  motif,
 }: ReelProps) {
   useFonts();
   const animated = visualStyle === 'animasi-2d';
@@ -242,7 +246,7 @@ export function Reel({
     <PaletteContext.Provider value={palette}>
       <PicturesContext.Provider value={pictures}>
         <AbsoluteFill style={{ fontFamily: FONT }}>
-          <Background />
+          <Background motif={motif} />
           {soundSrc && <Html5Audio src={soundSrc} />}
           <Series>
             {segments.map((segment, index) => (

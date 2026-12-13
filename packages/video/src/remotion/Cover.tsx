@@ -3,13 +3,14 @@ import { AbsoluteFill, continueRender, delayRender } from 'remotion';
 
 import type { CoverProps } from '../types';
 import { Picture } from './Animated';
+import { Motif } from './Motif';
 import { FONT, fitSize, PaletteContext, PicturesContext } from './theme';
 
 /**
  * The Reels cover: big title + main picture on the campaign palette. Everything sits in
  * y 300–1600 so Instagram's 4:5 profile grid (center 1080×1350) never cuts it.
  */
-export function Cover({ title, picture, palette, label, pictures }: CoverProps) {
+export function Cover({ title, picture, palette, motif, label, pictures }: CoverProps) {
   const [handle] = useState(() => delayRender('Memuat font'));
   useEffect(() => {
     void document.fonts.ready.then(() => continueRender(handle));
@@ -25,6 +26,7 @@ export function Cover({ title, picture, palette, label, pictures }: CoverProps) 
             background: `radial-gradient(circle at 50% 36%, ${palette.accent}40, transparent 42%), linear-gradient(160deg, ${palette.from}, ${palette.to})`,
           }}
         >
+          <Motif src={motif} still />
           <svg width="1080" height="1920" style={{ position: 'absolute' }}>
             <circle cx="140" cy="420" r="26" fill={palette.accent} opacity="0.8" />
             <circle cx="950" cy="560" r="18" fill={palette.accent2} opacity="0.8" />

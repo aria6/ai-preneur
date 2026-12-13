@@ -27,6 +27,7 @@ const defaultProps: ReelProps = {
   },
   soundSrc: null,
   pictures: {},
+  motif: null,
   label: '@akun',
   segments: [
     {
@@ -63,6 +64,7 @@ const coverProps: CoverProps = {
   title: 'Contoh judul cover',
   picture: 'gambar-ide',
   palette: defaultProps.palette,
+  motif: null,
   label: '@akun',
   pictures: {},
 };
