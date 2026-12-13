@@ -74,6 +74,15 @@ const envSchema = z.object({
   VIDEO_BROWSER_EXECUTABLE: z.string().trim().optional(),
   /** Frames rendered in parallel; 1 keeps RAM low on a small VPS. */
   VIDEO_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+  /** Sutradara Adegan: the AI writes an animation scene (code) per animasi-2d screen. */
+  VIDEO_DIRECTOR_ENABLED: booleanString.default(true),
+  /**
+   * Local clone of the scene-code repository (e.g. aria6/ai-preneur-videos): every directed
+   * video is written there as a folder and committed. Empty = no mirror.
+   */
+  VIDEO_REPO_DIR: z.string().trim().optional(),
+  /** Push the scene repository after each commit (needs a deploy key with write access). */
+  VIDEO_REPO_PUSH: booleanString.default(true),
   /** Where rendered videos/thumbnails are stored (default: <repo>/storage/media). */
   MEDIA_DIR: z.string().trim().optional(),
   /**
@@ -141,6 +150,11 @@ export interface VideoConfig {
   publicUrl: string | null;
   /** Signs cover links (derived from SOCIAL_CREDENTIALS_KEY), or null. */
   coverSecret: string | null;
+  /** Sutradara Adegan on (VIDEO_DIRECTOR_ENABLED). */
+  directorEnabled: boolean;
+  /** Local clone of the scene-code repository, or null (no mirror). */
+  repoDir: string | null;
+  repoPush: boolean;
 }
 
 export interface BankIdeaConfig {
@@ -248,6 +262,9 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
         ),
         publicUrl: env.VIDEO_PUBLIC_URL ? env.VIDEO_PUBLIC_URL.replace(/\/+$/, '') : null,
         coverSecret: env.SOCIAL_CREDENTIALS_KEY || null,
+        directorEnabled: env.VIDEO_DIRECTOR_ENABLED,
+        repoDir: env.VIDEO_REPO_DIR ? resolve(env.VIDEO_REPO_DIR) : null,
+        repoPush: env.VIDEO_REPO_PUSH,
       },
     },
   });

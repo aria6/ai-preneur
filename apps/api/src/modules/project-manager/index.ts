@@ -22,6 +22,7 @@ import { createPmDrafts } from './pm.drafts.js';
 import { createPmRouter } from './pm.routes.js';
 import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
+import { createVideoRepo } from './social/sm.video-repo.js';
 import { createSmJobs } from './social/sm.jobs.js';
 import { createRenderWorker, type RenderWorker } from './social/sm.render-worker.js';
 import {
@@ -116,6 +117,15 @@ export function createPmHqWorker(
       logger: deps.logger,
       ai,
       social: deps.social,
+      video: deps.config.video,
+      videoRepo:
+        deps.config.video.directorEnabled && deps.config.video.repoDir
+          ? createVideoRepo({
+              dir: deps.config.video.repoDir,
+              push: deps.config.video.repoPush,
+              logger: deps.logger,
+            })
+          : null,
       onRendersQueued: () => deps.renderWorker?.wake(),
     }),
     slot: deps.slot,

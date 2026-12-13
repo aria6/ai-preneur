@@ -52,6 +52,12 @@ import {
   type SmEvaluationInput,
 } from './sm-creator.js';
 import {
+  parseSmDirector,
+  smDirectorPrompt,
+  type SmDirectedDraft,
+  type SmDirectorInput,
+} from './sm-director.js';
+import {
   parseSmIllustrator,
   SM_ILLUSTRATOR_SHAPE,
   smIllustratorPrompt,
@@ -118,6 +124,14 @@ export interface PmAi {
     input: SmDesignerInput,
     signal: AbortSignal,
   ): Promise<{ themes: SmDesignedTheme[]; pick: SmDesignerPick | null; meta: Meta }>;
+  /**
+   * Sutradara Adegan: animation code for the asked screens (no tools). screen index →
+   * scene draft. Screens it skipped are missing from the map.
+   */
+  smDirector(
+    input: SmDirectorInput,
+    signal: AbortSignal,
+  ): Promise<{ scenes: Map<number, SmDirectedDraft>; meta: Meta }>;
   /** Ilustrator: SVG pictures in the house style (no tools). name → drawing. */
   smIllustrator(
     requests: SmIllustratorRequest[],
@@ -287,6 +301,23 @@ export function createPmAi(deps: {
         (text) => parseSmDesigner(text, input.existing),
       );
       return { ...value, meta };
+    },
+
+    async smDirector(input, signal) {
+      const result = await runner.run(smDirectorPrompt(input), {
+        tools: 'none',
+        timeoutMs: Math.max(taskTimeoutMs, 20 * 60_000),
+        maxTurns: 3,
+        signal,
+      });
+      try {
+        const wanted = input.screens.map((screen) => screen.index);
+        return { scenes: parseSmDirector(result.text, wanted), meta: result.meta };
+      } catch (error) {
+        if (error instanceof OutputError)
+          throw new AiError(`Jawaban Sutradara Adegan tidak bisa dibaca (${error.message}).`);
+        throw error;
+      }
     },
 
     async smIllustrator(requests, signal) {

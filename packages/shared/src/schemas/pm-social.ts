@@ -329,6 +329,14 @@ export const smReviseContentRequestSchema = z.object({
   note: requiredText(2_000, 'Catatan revisi'),
 });
 
+/** "Tulis ulang adegan": the Sutradara Adegan writes one screen's scene again. */
+export const smRewriteSceneRequestSchema = z.object({
+  /** Screen in video order (0 = hook, last = CTA). */
+  screen: z.number().int().min(0).max(8),
+  note: z.string().trim().max(600, 'Catatan maksimal 600 karakter').default(''),
+});
+export type SmRewriteSceneRequest = z.infer<typeof smRewriteSceneRequestSchema>;
+
 export const smRescheduleContentRequestSchema = z.object({
   scheduledAt: z.iso.datetime({ offset: true, error: 'Waktu tayang tidak valid' }),
 });

@@ -1,6 +1,5 @@
 import {
   SM_LANGUAGE_LABELS,
-  SM_CAMERA_MOVES,
   SM_COMPOSE_CONNECTORS,
   SM_COMPOSE_LAYOUTS,
   SM_COMPOSE_OPERATORS,
@@ -9,7 +8,6 @@ import {
   SM_TEMPLATE_INFO,
   SM_VISUAL_STYLES,
   type SmEvaluationContent,
-  type SmBeat,
   type SmLanguage,
   type SmMusicMood,
   type SmSceneVisual,
@@ -57,7 +55,7 @@ export interface SmCreatorInput {
 }
 
 export const SM_CREATOR_SHAPE =
-  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "lampu ide", "number": "", "items": [{ "label": "", "icon": "", "note": "", "value": 0 }], "layout": "", "connector": "", "operators": [] }, "beats": [{ "camera": "hentak", "keyword": "", "focus": 0 }] }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] }, "beats": [{ "camera": "dekat", "keyword": "", "focus": 1 }] }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "hati", "items": [] }, "beats": [{ "camera": "jauh", "keyword": "" }] }, "caption": "", "hashtags": [""] }] }';
+  '{ "items": [{ "ref": "K1", "visualStyle": "animasi-2d", "musicMood": "santai", "coverTitle": "", "hook": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "lampu ide", "number": "", "items": [{ "label": "", "icon": "", "note": "", "value": 0 }], "layout": "", "connector": "", "operators": [] }, "plan": "" }, "points": [{ "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "", "items": [] }, "plan": "" }], "cta": { "heading": "", "text": "", "narration": "", "visual": { "scene": "ikon", "icon": "hati", "items": [] }, "plan": "" }, "caption": "", "hashtags": [""] }] }';
 
 /**
  * How the script keeps people watching: Reels are ranked mostly on watch time (and sends),
@@ -70,6 +68,21 @@ const STORY_RULES = `- ALUR: video ini harus bikin orang menonton sampai habis. 
 - Antar poin: akhiri tiap poin dengan jembatan ke poin berikutnya ("Tapi masalahnya…", "Nah, ini yang sering dilupakan…") supaya penonton ingin tahu kelanjutannya.
 - Re-hook di tengah: di poin ke-2 atau ke-3 sisipkan satu kalimat pemancing ("Yang terakhir justru paling penting…", "Ini yang bikin hasilnya beda jauh…").
 - cta: tutup pertanyaan dari hook dalam satu kalimat, lalu ajakan yang jelas, utamakan "kirim/bagikan ke teman yang…" atau "simpan biar nggak lupa" (share dan simpan paling membantu jangkauan). text ≤ 80 karakter. Kalau pas, kalimat terakhir menyambung lagi ke hook supaya enak ditonton ulang.`;
+
+const stripScene = (screen: SmVideoRecipe['hook']) => {
+  const { scene: _scene, ...rest } = screen;
+  return rest;
+};
+
+/** A recipe without the scene code (the Creator writes scripts and plans, not code). */
+function withoutScenes(recipe: SmVideoRecipe): SmVideoRecipe {
+  return {
+    ...recipe,
+    hook: stripScene(recipe.hook),
+    points: recipe.points.map(stripScene),
+    cta: stripScene(recipe.cta),
+  };
+}
 
 /** How the Creator chooses the look, the scenes and the pictures (animasi-2d). */
 const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
@@ -94,11 +107,7 @@ const VISUAL_RULES = `Gaya visual, musik & cover (pilih per konten):
     "connector" opsional: "panah" | "garis" | "tanpa". Contoh: { "scene": "rakit", "layout": "rumus", "items": [{ "label": "Ikan", "icon": "ikan" }, { "label": "Sayur", "icon": "sayur" }, { "label": "Panen ganda", "icon": "uang" }] }.
   Contoh: "Ikan di kolam ikut menyuburkan sayur di atasnya" → sebab-akibat (ikan → sayur subur) atau langkah (kotoran ikan → diurai bakteri → nutrisi sayur), BUKAN banding. "Pakan pabrik vs pakan alami, mana lebih hemat?" → banding.
   Variasikan adegan antar layar (jangan semua "ikon"). Label item sebaiknya kata yang diucapkan di narasi layar itu, karena gambar muncul tepat saat kata itu diucapkan. Di "animasi-2d", "text" layar ≤ 60 karakter (jadi judul), detail diucapkan di narasi.
-- "beats" (animasi-2d): SATU beat per KALIMAT narasi layar itu, urut — yang berubah di layar selama kalimat itu diucapkan, supaya gambar tidak diam lama:
-  - "camera": "dekat" (pelan mendekat), "jauh" (pelan menjauh), "kiri"/"kanan" (geser), "hentak" (zoom cepat untuk momen penting/kejutan, mis. hook dan jawaban), "diam". Jangan dua beat berturut-turut dengan kamera sama.
-  - "keyword": opsional, 1–3 kata kunci dari kalimat itu yang dicap besar di layar (angka, istilah penting, kata kejutan). Isi kira-kira setengah dari beat, bukan semuanya; kosongkan bila tidak ada kata yang menonjol.
-  - "focus": opsional, nomor item adegan (1 = item pertama) yang sedang dibicarakan kalimat itu — item lain diredupkan. 0/kosong = tanpa sorotan.
-  Contoh narasi "Ikannya sehat. Tapi sayurnya malah kuning. Ternyata masalahnya di pH air." dengan adegan banding (ikan vs sayur) → beats: [{ "camera": "kiri", "focus": 1 }, { "camera": "kanan", "focus": 2, "keyword": "kuning" }, { "camera": "hentak", "keyword": "pH air" }].
+- "plan" (WAJIB untuk animasi-2d): RENCANA ADEGAN layar itu dalam bahasa biasa (≤ 500 karakter) — yang TERJADI di layar, terikat ke kata yang diucapkan. Adegan menunjukkan PROSES/perubahan, bukan sekadar menampilkan benda: sesuatu tumbuh, mengalir, bergerak, berubah warna, menggumpal, hilang, berputar. Selalu ada yang hidup (ikan berenang, air beriak, gelembung naik). Tulis berurutan dengan kata pemicunya dalam tanda kutip. Contoh: 'Kolam keruh berisi ikan berenang. Saat "mikroba", bakteri ungu muncul berenang. Saat "aerator", gelembung naik dari dasar. Saat "mengurai", butiran kotoran di dasar mengecil lalu hilang. Saat "menggumpal", bakteri berkumpul jadi 3 gumpalan flok. Saat "dimakan", flok habis satu per satu dan air jadi jernih.' Hook: frame pertama sudah berisi gambar (bukan layar kosong). Adegan ini akan digambar oleh Sutradara Adegan; "visual" tetap diisi sebagai cadangan bila adegan gagal dibuat.
 - "icon" = nama BENDA/HEWAN/ORANG yang digambar, 1–3 kata bahasa Indonesia, huruf kecil (mis. "aerator", "kolam terpal", "pelet ikan", "petani"). Kalau ada di <pustaka>, tulis PERSIS nama dari pustaka; kalau tidak ada, tulis nama benda baru yang konkret dan spesifik — Ilustrator akan menggambarnya. Untuk konsep abstrak pilih benda yang mewakilinya (mis. biaya listrik → "tagihan listrik", aerasi → "aerator"). Jangan pakai nama yang terlalu umum ("alat", "benda", "hal"). Untuk "teks", "visual" boleh dikosongkan.`;
 
 const TEMPLATE_RULES: Record<SmTemplate, string> = {
@@ -124,7 +133,7 @@ function itemBlock(item: SmCreatorItem): string {
     lines.push(`REVISI diminta owner: "${item.revision.note}"`);
     if (item.revision.previous)
       lines.push(
-        `Naskah sebelumnya (perbaiki sesuai catatan; pertahankan visualStyle dan musicMood-nya kecuali catatan meminta lain): ${JSON.stringify(item.revision.previous)}`,
+        `Naskah sebelumnya (perbaiki sesuai catatan; pertahankan visualStyle dan musicMood-nya kecuali catatan meminta lain): ${JSON.stringify(withoutScenes(item.revision.previous))}`,
       );
   }
   return lines.filter(Boolean).join('\n');
@@ -162,7 +171,7 @@ Aturan naskah (SEMUA teks naskah, caption, dan hashtag dalam bahasa ${language})
 ${STORY_RULES}
 - points sesuai gaya:
 ${templates}
-- narration: yang diucapkan suara AI di layar itu — kalimat lisan yang natural dan santai, ≤ 45 kata per layar. Kalimatnya PENDEK-PENDEK (5–12 kata, diakhiri titik/tanda tanya), karena tiap kalimat = satu beat visual (lihat "beats"). Tulis angka dan singkatan seperti diucapkan (mis. "seratus ribu rupiah", bukan "Rp100rb"). Tanpa emoji di narasi.
+- narration: yang diucapkan suara AI di layar itu — kalimat lisan yang natural dan santai, ≤ 45 kata per layar. Kalimatnya pendek-pendek (5–12 kata) supaya enak didengar dan tiap kalimat bisa memicu perubahan di adegan. Tulis angka dan singkatan seperti diucapkan (mis. "seratus ribu rupiah", bukan "Rp100rb"). Tanpa emoji di narasi.
 - Total durasi 30–50 detik (≈ 90–140 kata narasi seluruhnya): cukup untuk satu ide yang tuntas, tanpa bagian yang bertele-tele.
 - caption: 2–5 kalimat yang menambah nilai (bukan mengulang naskah), boleh emoji secukupnya, tanpa hashtag di dalamnya.
 - hashtags: 5–12, tanpa tanda #, relevan dengan niche dan bahasa konten.
@@ -246,36 +255,19 @@ function visual(value: unknown): SmSceneVisual | undefined {
   };
 }
 
-/** One beat per narration sentence; unknown values are dropped (the renderer fills in). */
-function beats(value: unknown): SmBeat[] {
-  return list(value)
-    .slice(0, 8)
-    .map((item) => {
-      const entry = record(item);
-      const camera = SM_CAMERA_MOVES.find((name) => name === entry.camera);
-      const keyword = cut(entry.keyword, 24);
-      const focus = typeof entry.focus === 'number' ? Math.round(entry.focus) : Number.NaN;
-      return {
-        ...(camera ? { camera } : {}),
-        ...(keyword ? { keyword } : {}),
-        ...(focus >= 1 && focus <= 7 ? { focus } : {}),
-      };
-    });
-}
-
 function segment(value: unknown, textMax: number): SmVideoRecipe['hook'] | null {
   const entry = record(value);
   const text = cut(entry.text, textMax);
   const narration = cut(entry.narration, 600) || text;
   if (!text) return null;
   const scene = visual(entry.visual);
-  const steps = beats(entry.beats);
+  const plan = cut(entry.plan, 700);
   return {
     heading: cut(entry.heading, 60),
     text,
     narration,
     ...(scene ? { visual: scene } : {}),
-    ...(steps.length ? { beats: steps } : {}),
+    ...(plan ? { plan } : {}),
   };
 }
 

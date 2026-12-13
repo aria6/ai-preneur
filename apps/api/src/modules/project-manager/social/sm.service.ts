@@ -22,6 +22,8 @@ import {
   type SmStrategyContent,
   type SmStrategyDto,
   ERROR_CODES,
+  needsDirection,
+  recipeScreens,
   SM_REVIEW_DEADLINE_MINUTES,
   type SmApproveContentRequest,
   type SmEvaluationContent,
@@ -70,6 +72,7 @@ import {
 } from './sm.themes.js';
 import type { RenderWorker } from './sm.render-worker.js';
 import type { CampaignRunner } from './sm.runner.js';
+import { withScreen } from './sm.director.js';
 import { createSmRepository, type MandateWithProject } from './sm.repository.js';
 import {
   campaignHolderRef,
@@ -174,6 +177,58 @@ function latestSamples(rows: PmSmRenderRow[]): PmSmRenderRow[] {
 const VOICE_CACHE_MS = 24 * 3_600_000;
 
 /** Review actions end 30 minutes before the time (the Publisher lock). */
+/**
+ * The owner's edited script with the screens whose scene plan changed marked for the
+ * Sutradara Adegan, or null when there is nothing to direct (render right away).
+ */
+function markChangedPlans(
+  current: SmVideoRecipe | null,
+  next: SmVideoRecipe,
+  enabled: boolean,
+): SmVideoRecipe | null {
+  if (!enabled || next.visualStyle !== 'animasi-2d') return null;
+  const before = current ? recipeScreens(current) : [];
+  let marked = next;
+  recipeScreens(next).forEach((segment, index) => {
+    const plan = segment.plan?.trim() ?? '';
+    if (!plan || plan === (before[index]?.plan?.trim() ?? '') || !segment.scene) return;
+    marked = withScreen(marked, index, {
+      ...segment,
+      scene: { ...segment.scene, status: 'pending', note: undefined },
+    });
+  });
+  return recipeScreens(marked).some(needsDirection) ? marked : null;
+}
+
+/** Back to the Sutradara Adegan (screens marked `pending`), then render and review. */
+async function directAgain(
+  tx: DatabaseExecutor,
+  campaign: PmSmCampaignRow,
+  content: PmSmContentRow,
+  recipe: SmVideoRecipe,
+  userId: string,
+): Promise<void> {
+  await createSmRepository(tx).updateContent(content.id, {
+    status: 'scripting',
+    recipe,
+    revisionNote: null,
+    errorMessage: null,
+    approvedAt: null,
+    approvedById: null,
+    // The owner is waiting: it goes first and renders right away.
+    rushRequestedAt: content.rushRequestedAt ?? new Date(),
+  });
+  const pm = createPmRepository(tx);
+  await pm.resolveDecision(content.id, 'revised', userId);
+  const last = await pm.lastJob(campaign.projectId, 'sm_produce');
+  if (last?.status !== 'queued' && last?.status !== 'running')
+    await queueJob(tx, {
+      projectId: campaign.projectId,
+      kind: 'sm_produce',
+      requestedById: userId,
+    });
+}
+
 function requireBeforeDeadline(content: PmSmContentRow): void {
   if (content.scheduledAt.getTime() - Date.now() < SM_REVIEW_DEADLINE_MINUTES * 60_000)
     throw conflict(
@@ -194,6 +249,32 @@ function toStrategyDto(doc: PmDocumentRow): SmStrategyDto {
   };
 }
 
+const withoutCode = (screen: SmVideoRecipe['hook']) =>
+  screen.scene ? { ...screen, scene: { ...screen.scene, code: '' } } : screen;
+
+/** Scene code stays on the server (it is large); the owner sees status, plan and notes. */
+function withoutSceneCode(recipe: SmVideoRecipe): SmVideoRecipe {
+  return {
+    ...recipe,
+    hook: withoutCode(recipe.hook),
+    points: recipe.points.map(withoutCode),
+    cta: withoutCode(recipe.cta),
+  };
+}
+
+/** An edited script comes back without scene code: the stored scenes are put back. */
+function restoreScenes(current: SmVideoRecipe | null, edited: SmVideoRecipe): SmVideoRecipe {
+  if (!current) return edited;
+  const stored = recipeScreens(current);
+  let restored = edited;
+  recipeScreens(edited).forEach((segment, index) => {
+    const scene = stored[index]?.scene;
+    if (segment.scene && !segment.scene.code && scene)
+      restored = withScreen(restored, index, { ...segment, scene });
+  });
+  return restored;
+}
+
 function toContentDto(
   content: PmSmContentRow,
   renders: Map<string, PmSmRenderRow>,
@@ -211,7 +292,7 @@ function toContentDto(
     template: content.template as SmTemplate,
     ownerEdited: content.ownerEdited,
     status: content.status,
-    recipe: (content.recipe as SmVideoRecipe | null) ?? null,
+    recipe: content.recipe ? withoutSceneCode(content.recipe as SmVideoRecipe) : null,
     revisionNote: content.revisionNote,
     rushRequested: content.rushRequestedAt !== null,
     render: render ? toRenderDto(render, queue) : null,
@@ -983,13 +1064,17 @@ export function createSmService(deps: {
       if (!video.renderEnabled)
         throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
       let coverOnly: string | null = null;
+      let redirect = false;
       await withContent(projectId, contentId, async (tx, campaign, content) => {
         if (!['review', 'approved', 'postponed', 'failed'].includes(content.status))
           throw conflict('Naskah konten ini belum bisa diubah sekarang.');
         requireBeforeDeadline(content);
-        const normalized = { ...recipe, hashtags: recipe.hashtags.map((t) => t.replace(/^#/, '')) };
         const txSm = createSmRepository(tx);
         const current = content.recipe as SmVideoRecipe | null;
+        const normalized = restoreScenes(current, {
+          ...recipe,
+          hashtags: recipe.hashtags.map((t) => t.replace(/^#/, '')),
+        });
         const render = content.renderId ? await txSm.findRender(content.renderId) : undefined;
         // Only the cover title / caption / hashtags changed: the video stays as it is.
         if (
@@ -1008,8 +1093,19 @@ export function createSmService(deps: {
         }
         if (normalized.template !== content.template)
           await txSm.updateContent(content.id, { template: normalized.template });
+        // A changed scene plan: its scene is written again before the render.
+        const directed = markChangedPlans(current, normalized, video.directorEnabled);
+        if (directed) {
+          await directAgain(tx, campaign, content, directed, auth.user.id);
+          redirect = true;
+          return;
+        }
         await queueContentRender(tx, campaign, content, normalized, auth.user.id);
       });
+      if (redirect) {
+        runner?.wake();
+        return detail(projectId);
+      }
       if (coverOnly) {
         if (!renders) throw conflict('Render video dimatikan di server (VIDEO_RENDER_ENABLED).');
         try {
@@ -1074,6 +1170,51 @@ export function createSmService(deps: {
         await createPmRepository(tx).resolveDecision(content.id, 'revised', auth.user.id);
       });
       runner?.wake();
+      return detail(projectId);
+    },
+
+    /**
+     * "Tulis ulang adegan": the Sutradara Adegan writes one screen's scene again (with the
+     * owner's note), then the video is rendered and reviewed again. If the new scene fails
+     * its checks, the one that worked stays.
+     */
+    async rewriteScene(
+      auth: AuthContext,
+      projectId: string,
+      contentId: string,
+      screen: number,
+      note: string,
+    ): Promise<SmMandateDetailResponse> {
+      if (!video.renderEnabled || !video.directorEnabled)
+        throw conflict('Sutradara Adegan dimatikan di server (VIDEO_DIRECTOR_ENABLED).');
+      await withContent(projectId, contentId, async (tx, campaign, content) => {
+        if (!['review', 'approved', 'postponed', 'failed'].includes(content.status))
+          throw conflict('Adegan konten ini belum bisa ditulis ulang sekarang.');
+        requireBeforeDeadline(content);
+        const recipe = content.recipe as SmVideoRecipe | null;
+        if (!recipe || recipe.visualStyle !== 'animasi-2d')
+          throw conflict('Hanya video animasi 2D yang punya adegan.');
+        const segment = recipeScreens(recipe)[screen];
+        if (!segment) throw conflict('Layar tidak ditemukan.');
+        if (!segment.plan?.trim()) throw conflict('Layar ini belum punya rencana adegan.');
+        const previous = segment.scene;
+        const updated = withScreen(recipe, screen, {
+          ...segment,
+          scene: {
+            status: 'pending',
+            code: previous?.code ?? '',
+            sounds: previous?.sounds ?? [],
+            hold: previous?.hold ?? 0,
+            version: previous?.version ?? 0,
+            ...(note ? { note } : {}),
+            // Kept so a failed rewrite knows whether the old scene worked.
+            ...(previous?.error ? { error: previous.error } : {}),
+          },
+        });
+        await directAgain(tx, campaign, content, updated, auth.user.id);
+      });
+      runner?.wake();
+      logger.info('Scene rewrite requested', { contentId, screen, userId: auth.user.id });
       return detail(projectId);
     },
 

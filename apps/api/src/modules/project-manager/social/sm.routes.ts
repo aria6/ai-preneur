@@ -7,6 +7,7 @@ import {
   smEditRecipeRequestSchema,
   smRescheduleContentRequestSchema,
   smReviseContentRequestSchema,
+  smRewriteSceneRequestSchema,
   smSampleRequestSchema,
   smThemeRequestSchema,
   smVideoSettingsSchema,
@@ -58,7 +59,7 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * DELETE /projects/:projectId/themes/:themeId    remove an AI theme no active campaign uses
  * POST /projects/:projectId/samples              { template, visualStyle } render a sample video (replaces the old one)
  * GET  /renders/:renderId/video|thumbnail        rendered files (Range supported)
- * POST /projects/:projectId/contents/:contentId/produce|approve|revise|reschedule|cancel, PUT …/recipe
+ * POST /projects/:projectId/contents/:contentId/produce|approve|revise|rewrite-scene|reschedule|cancel, PUT …/recipe
  *                                                content review by the owner
  * POST /projects/:projectId/cancel               stop the campaign, release the account
  */
@@ -115,6 +116,15 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const { projectId, contentId } = parseInput(contentParams, req.params);
     const { note } = parseInput(smReviseContentRequestSchema, req.body);
     await detail(res, service.reviseContent(requireAuthContext(req), projectId, contentId, note));
+  });
+
+  router.post(`${contentUrl}/rewrite-scene`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    const { screen, note } = parseInput(smRewriteSceneRequestSchema, req.body);
+    await detail(
+      res,
+      service.rewriteScene(requireAuthContext(req), projectId, contentId, screen, note),
+    );
   });
 
   router.post(`${contentUrl}/reschedule`, canManage, async (req, res) => {
