@@ -14,6 +14,7 @@ import {
   pmDocuments,
   pmMandates,
   pmProjects,
+  pmSmContents,
   pmTasks,
   sql,
   type DatabaseExecutor,
@@ -50,6 +51,9 @@ export interface ActiveJob {
 
 export interface DecisionWithProject extends PmDecisionRow {
   projectTitle: string;
+  projectStatus: PmProjectRow['status'];
+  /** Scheduled publish time of the content a social content decision is about. */
+  dueAt: Date | null;
 }
 
 export function createPmRepository(db: DatabaseExecutor) {
@@ -350,9 +354,21 @@ export function createPmRepository(db: DatabaseExecutor) {
       limit?: number;
     }): Promise<DecisionWithProject[]> {
       const rows = await db
-        .select({ decision: pmDecisions, projectTitle: pmProjects.title })
+        .select({
+          decision: pmDecisions,
+          projectTitle: pmProjects.title,
+          projectStatus: pmProjects.status,
+          dueAt: pmSmContents.scheduledAt,
+        })
         .from(pmDecisions)
         .innerJoin(pmProjects, eq(pmProjects.id, pmDecisions.projectId))
+        .leftJoin(
+          pmSmContents,
+          and(
+            eq(pmSmContents.id, pmDecisions.refId),
+            inArray(pmDecisions.kind, ['sm_content_review', 'sm_content_issue']),
+          ),
+        )
         .where(
           and(
             filter.status ? eq(pmDecisions.status, filter.status) : undefined,
@@ -364,7 +380,12 @@ export function createPmRepository(db: DatabaseExecutor) {
           asc(pmDecisions.id),
         )
         .limit(filter.limit ?? 200);
-      return rows.map((row) => ({ ...row.decision, projectTitle: row.projectTitle }));
+      return rows.map((row) => ({
+        ...row.decision,
+        projectTitle: row.projectTitle,
+        projectStatus: row.projectStatus,
+        dueAt: row.dueAt,
+      }));
     },
 
     async countOpenDecisions(): Promise<number> {

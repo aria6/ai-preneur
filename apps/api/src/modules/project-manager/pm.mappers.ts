@@ -144,6 +144,7 @@ export function toDecisionDto(decision: DecisionWithProject): PmDecisionDto {
     id: decision.id,
     projectId: decision.projectId,
     projectTitle: decision.projectTitle,
+    projectStatus: decision.projectStatus,
     kind: decision.kind,
     refId: decision.refId,
     title: decision.title,
@@ -151,6 +152,7 @@ export function toDecisionDto(decision: DecisionWithProject): PmDecisionDto {
     resolution: decision.resolution,
     createdAt: decision.createdAt.toISOString(),
     resolvedAt: iso(decision.resolvedAt),
+    dueAt: iso(decision.dueAt),
   };
 }
 
