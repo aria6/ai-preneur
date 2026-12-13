@@ -156,9 +156,18 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
   {
     key: PERMISSIONS.SOCIAL_SETTINGS_MANAGE,
     category: 'Social Media AIgency',
-    section: 'Pengaturan',
+    section: 'Peralatan',
     label: 'Kelola pengaturan Social Media AIgency',
     description: 'Mengubah batas waktu kunci edit dan jeda minimal konfirmasi jadwal.',
+    sensitive: true,
+  },
+  {
+    key: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
+    category: 'Social Media AIgency',
+    section: 'Peralatan',
+    label: 'Kelola penyimpanan aset',
+    description:
+      'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, menghapus berkas lama, dan mengelola Pustaka Ilustrasi (gambar ulang, ubah nama, hapus).',
     sensitive: true,
   },
   {
@@ -209,15 +218,6 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     label: 'Kelola role',
     description: 'Membuat, mengubah, dan menghapus role serta hak aksesnya.',
     requires: PERMISSIONS.ROLES_VIEW,
-    sensitive: true,
-  },
-  {
-    key: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
-    category: 'Sistem',
-    section: 'Penyimpanan Aset',
-    label: 'Kelola penyimpanan aset',
-    description:
-      'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, menghapus berkas lama, dan mengelola Pustaka Ilustrasi (gambar ulang, ubah nama, hapus).',
     sensitive: true,
   },
 ];
