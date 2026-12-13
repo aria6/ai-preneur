@@ -10,7 +10,7 @@ import { Reel } from './Reel';
 
 const FPS = 30;
 
-const extra = { words: [], visual: null, cues: [] };
+const extra = { words: [], visual: null, cues: [], sceneJs: null };
 
 const defaultProps: ReelProps = {
   template: 'poin',
@@ -27,6 +27,7 @@ const defaultProps: ReelProps = {
   },
   soundSrc: null,
   pictures: {},
+  pictureNames: {},
   label: '@akun',
   segments: [
     {

@@ -32,3 +32,15 @@ export const PicturesContext = createContext<Record<string, string>>({});
 export function usePictures(): Record<string, string> {
   return useContext(PicturesContext);
 }
+
+/** Picture names a directed scene asks for (normalized name → library key). */
+export const PictureNamesContext = createContext<Record<string, string>>({});
+
+/** Same as `normalizeName` on the server (catalog.ts). */
+export const pictureName = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();

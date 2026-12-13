@@ -1,0 +1,33 @@
+/**
+ * Kit animasi: the building blocks the Sutradara Adegan writes scenes with (import from
+ * '@aip/kit'). Everything moves on its own (fish swim, water waves, bubbles rise) so a
+ * scene is never still; timing comes from the spoken words (`useWords`).
+ */
+export { clamp, pop, prog, SceneContext, useScene, useTime, useWords } from './anim';
+export type { SceneInfo, SceneWord } from './anim';
+export { C } from './colors';
+export { Bacterium, Bubble, FlowArrow, Molecule } from './Bits';
+export { Fish } from './Fish';
+export {
+  AeratorIcon,
+  BacteriaIcon,
+  DropIcon,
+  FeedIcon,
+  FilterIcon,
+  FishIcon,
+  FlokIcon,
+  HarvestIcon,
+  HomeIcon,
+  LeafIcon,
+  PlantIcon,
+  PondIcon,
+  RecycleIcon,
+  WarningIcon,
+} from './Icons';
+export { Card, CheckBadge, CrossBadge, Gambar, Heading, ItemList, Tag } from './Layout';
+export type { ListItem } from './Layout';
+export { MiniSystem } from './MiniSystem';
+export { Aerator, Filter, Flok } from './Parts';
+export { Plant } from './Plant';
+export { Tank } from './Tank';
+export { FONT, usePalette } from '../theme';

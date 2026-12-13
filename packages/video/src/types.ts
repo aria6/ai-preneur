@@ -28,6 +28,11 @@ export interface ReelSegment {
    * picture first, then every item, timed to the word that names it.
    */
   cues: number[];
+  /**
+   * `animasi-2d`: the Sutradara Adegan's scene for this screen, compiled (CommonJS), or
+   * null (the template scene).
+   */
+  sceneJs: string | null;
 }
 
 export interface ReelProps {
@@ -41,6 +46,10 @@ export interface ReelProps {
   soundSrc: string | null;
   /** SVG data URIs of the `emoji:*` pictures used. */
   pictures: Record<string, string>;
+  /** Picture names used by directed scenes (normalized name → library key). */
+  pictureNames: Record<string, string>;
+  /** Scene check: a failing directed scene throws instead of showing the template. */
+  strict?: boolean;
   [key: string]: unknown;
 }
 

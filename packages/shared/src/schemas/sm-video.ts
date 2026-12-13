@@ -208,6 +208,41 @@ export const smSceneVisualSchema = z.object({
 });
 export type SmSceneVisual = z.infer<typeof smSceneVisualSchema>;
 
+/** Sound effects a directed scene can trigger (mixed into the sound bed). */
+export const SM_SCENE_SOUNDS = ['pop', 'whoosh', 'ding', 'bubble'] as const;
+export type SmSceneSound = (typeof SM_SCENE_SOUNDS)[number];
+
+/**
+ * An `animasi-2d` screen drawn by the Sutradara Adegan: React/Remotion code written for this
+ * screen (from its scene plan), checked before it is rendered. `pending` = (re)write asked
+ * (owner's note in `note`); `fallback` = the code failed its checks, the template scene is
+ * shown instead (`error` says why).
+ */
+export const smDirectedSceneSchema = z.object({
+  status: z.enum(['pending', 'ok', 'fallback']),
+  code: z.string().max(40_000).default(''),
+  /** Sounds tied to spoken words: `word` (start of the word), its `occurrence` (0 = first). */
+  sounds: z
+    .array(
+      z.object({
+        word: z.string().trim().max(40),
+        sound: z.enum(SM_SCENE_SOUNDS),
+        occurrence: z.number().int().min(0).max(9).default(0),
+        /** Seconds after the word starts (may be negative). */
+        offset: z.number().min(-2).max(10).default(0),
+      }),
+    )
+    .max(12)
+    .default([]),
+  /** Extra seconds the screen stays after the narration (room for the scene's payoff). */
+  hold: z.number().min(0).max(3).default(0),
+  /** Counts the writes of this screen (1 = first). */
+  version: z.number().int().min(0).default(0),
+  note: z.string().trim().max(600).optional(),
+  error: z.string().max(2000).optional(),
+});
+export type SmDirectedScene = z.infer<typeof smDirectedSceneSchema>;
+
 export const smVideoSegmentSchema = z.object({
   /** Short label above the text (a point's title); optional. */
   heading: z.string().trim().max(60, 'Judul poin maksimal 60 karakter').default(''),
@@ -217,6 +252,12 @@ export const smVideoSegmentSchema = z.object({
   narration: onScreen(600, 'Narasi'),
   /** `animasi-2d` only; missing → a picture is chosen from the text. */
   visual: smSceneVisualSchema.optional(),
+  /**
+   * `animasi-2d`: what happens on screen, in plain language, tied to the spoken words —
+   * the brief the Sutradara Adegan draws from (the owner reviews and edits this, not code).
+   */
+  plan: z.string().trim().max(700, 'Rencana adegan maksimal 700 karakter').optional(),
+  scene: smDirectedSceneSchema.optional(),
 });
 export type SmVideoSegment = z.infer<typeof smVideoSegmentSchema>;
 
@@ -333,3 +374,13 @@ export const smVideoSettingsSchema = z.object({
   music: z.boolean(),
 });
 export type SmVideoSettings = z.infer<typeof smVideoSettingsSchema>;
+
+/** A screen whose scene still has to be written by the Sutradara Adegan. */
+export function needsDirection(segment: SmVideoSegment): boolean {
+  return Boolean(segment.plan?.trim()) && (!segment.scene || segment.scene.status === 'pending');
+}
+
+/** The screens of a recipe in video order (hook, points, CTA). */
+export function recipeScreens(recipe: SmVideoRecipe): SmVideoSegment[] {
+  return [recipe.hook, ...recipe.points, recipe.cta];
+}

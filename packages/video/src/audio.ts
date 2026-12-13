@@ -12,7 +12,7 @@ import type { SmMusicMood } from '@ai-preneur/shared';
 export interface SoundCue {
   /** Seconds from the start of the video. */
   at: number;
-  kind: 'pop' | 'whoosh' | 'ding';
+  kind: 'pop' | 'whoosh' | 'ding' | 'bubble';
 }
 
 export interface BedOptions {
@@ -198,6 +198,16 @@ function addEffect(out: Float32Array, cue: SoundCue, rand: () => number) {
       const cutoff = 0.02 + 0.25 * Math.sin(Math.PI * p);
       low += cutoff * (rand() - low);
       put(s - Math.floor(length * 0.6), low * 0.55 * Math.sin(Math.PI * p));
+    }
+  } else if (cue.kind === 'bubble') {
+    // A few quick rising blips, like bubbles reaching the surface.
+    for (let b = 0; b < 4; b++) {
+      const start = Math.floor(RATE * (b * 0.07 + rand() * 0.03));
+      const base = 500 + rand() * 400;
+      for (let s = 0; s < RATE * 0.06; s++) {
+        const t = s / RATE;
+        put(start + s, Math.sin(TAU * (base + 9_000 * t) * t) * 0.16 * Math.exp(-t * 60));
+      }
     }
   } else {
     for (let s = 0; s < RATE * 0.6; s++) {

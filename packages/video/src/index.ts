@@ -4,8 +4,20 @@ export {
   missingPictures,
   normalizeName,
   PictureLibrary,
+  scenePictureNames,
   type LibraryPicture,
 } from './assets/catalog.js';
+/**
+ * The kit reference and example scenes for the Sutradara Adegan's prompt. Loaded on demand
+ * (it pulls in the TypeScript compiler).
+ */
+export async function kitPromptMaterial(): Promise<{
+  reference: string;
+  examples: { name: string; code: string }[];
+}> {
+  const { kitExamples, kitReference } = await import('./directed.js');
+  return { reference: kitReference(), examples: kitExamples() };
+}
 export { ILLUSTRATIONS } from './assets/illustration-list.js';
 export { ILLUSTRATION_SVGS } from './assets/illustration-svgs.generated.js';
 export { listEdgeVoices, previewVoice, synthesize } from './tts.js';
