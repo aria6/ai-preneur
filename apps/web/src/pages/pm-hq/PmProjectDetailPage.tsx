@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 
+import { ActionMenu } from '../../components/ui/ActionMenu';
 import { Button } from '../../components/ui/Button';
 import { Alert, Badge, Card } from '../../components/ui/feedback';
 import { Icon } from '../../components/ui/Icon';
@@ -458,37 +459,51 @@ export function PmProjectDetailPage() {
           </p>
         </div>
         {canManage && (
-          <div className="flex flex-wrap gap-2 xl:shrink-0 xl:justify-end">
-            {!closed && (
+          <div className="flex flex-wrap items-start gap-2 xl:shrink-0 xl:justify-end">
+            {archived && (
               <Button
                 variant="secondary"
-                onClick={() => setConfirm('cancel')}
-                disabled={busy !== null}
-              >
-                Batalkan project
-              </Button>
-            )}
-            {closed && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  void act('archive', () => pmService.setArchived(project.id, !archived))
-                }
+                onClick={() => void act('archive', () => pmService.setArchived(project.id, false))}
                 loading={busy === 'archive'}
                 disabled={busy !== null}
               >
-                <Icon name="folder" className="size-4" /> {archived ? 'Pulihkan' : 'Arsipkan'}
+                <Icon name="folder" className="size-4" /> Pulihkan
               </Button>
             )}
-            {closed && (
-              <Button
-                variant="dangerGhost"
-                onClick={() => setConfirm('delete')}
-                disabled={busy !== null}
-              >
-                <Icon name="trash" className="size-4" /> Hapus permanen
-              </Button>
-            )}
+            <ActionMenu
+              items={
+                closed
+                  ? [
+                      ...(archived
+                        ? []
+                        : [
+                            {
+                              label: 'Arsipkan',
+                              icon: 'folder' as const,
+                              onSelect: () =>
+                                void act('archive', () => pmService.setArchived(project.id, true)),
+                              disabled: busy !== null,
+                            },
+                          ]),
+                      {
+                        label: 'Hapus permanen',
+                        icon: 'trash',
+                        danger: true,
+                        onSelect: () => setConfirm('delete'),
+                        disabled: busy !== null,
+                      },
+                    ]
+                  : [
+                      {
+                        label: 'Batalkan project',
+                        icon: 'close',
+                        danger: true,
+                        onSelect: () => setConfirm('cancel'),
+                        disabled: busy !== null,
+                      },
+                    ]
+              }
+            />
           </div>
         )}
       </div>
