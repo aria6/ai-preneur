@@ -201,7 +201,7 @@ export function IllustrationsPage() {
           <p className="mb-2 text-sm text-slate-600">
             {data.builtIn.length} gambar bawaan · {data.items.length} gambar dari AI Ilustrator
           </p>
-          <div className="flex rounded-lg border border-slate-200 p-0.5" role="tablist">
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5" role="tablist">
             {FILTERS.map((option) => (
               <button
                 key={option.key}
