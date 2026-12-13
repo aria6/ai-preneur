@@ -4,6 +4,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 
 import type { ReelSegment, ReelWord } from '../types';
 import { ComposeScene } from './Compose';
+import { Camera, FocusProvider, KeywordStamp, useFocus, useKeyword } from './Motion';
 import { Picture } from './Picture';
 import { fitSize, usePalette } from './theme';
 
@@ -34,14 +35,27 @@ function useFloat(speed = 1, amount = 10): number {
   return Math.sin((frame / 30) * speed * Math.PI) * amount;
 }
 
-function Pop({ at, children, style }: { at: number; children: ReactNode; style?: CSSProperties }) {
+function Pop({
+  at,
+  children,
+  style,
+  item = 0,
+}: {
+  at: number;
+  children: ReactNode;
+  style?: CSSProperties;
+  /** 1-based scene item (dims/lifts with the beat's highlight); 0 = not an item. */
+  item?: number;
+}) {
   const progress = usePop(at);
+  const focus = useFocus(item);
+  const lit = item > 0 ? focus : { opacity: 1, scale: 1 };
   return (
     <div
       style={{
         ...style,
-        opacity: Math.min(1, progress * 1.5),
-        transform: `${style?.transform ?? ''} scale(${progress})`,
+        opacity: Math.min(1, progress * 1.5) * lit.opacity,
+        transform: `${style?.transform ?? ''} scale(${progress * lit.scale})`,
       }}
     >
       {children}
@@ -180,7 +194,7 @@ function CompareScene({ visual, cues, height }: SceneProps) {
       style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 70 }}
     >
       {sides.map((item, index) => (
-        <Pop key={index} at={cues[index + 1] ?? 0}>
+        <Pop key={index} at={cues[index + 1] ?? 0} item={index + 1}>
           <div
             style={{
               width: 420,
@@ -233,7 +247,7 @@ function StepsScene({ visual, cues, height }: SceneProps) {
       {steps.map((item, index) => (
         <div key={index} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
           {index > 0 && <Arrow at={cues[index + 1] ?? 0} length={50} />}
-          <Pop at={cues[index + 1] ?? 0}>
+          <Pop at={cues[index + 1] ?? 0} item={index + 1}>
             <div
               style={{
                 width: 860,
@@ -393,6 +407,7 @@ function ChartScene({ visual, cues, height }: SceneProps) {
       {bars.map((bar, index) => (
         <ChartBar
           key={index}
+          item={index + 1}
           at={cues[index + 1] ?? 0}
           label={bar.label}
           value={bar.value ?? 0}
@@ -407,6 +422,7 @@ function ChartScene({ visual, cues, height }: SceneProps) {
 }
 
 function ChartBar(props: {
+  item: number;
   at: number;
   label: string;
   value: number;
@@ -417,6 +433,7 @@ function ChartBar(props: {
 }) {
   const palette = usePalette();
   const grow = usePop(props.at, false);
+  const focus = useFocus(props.item);
   return (
     <div
       style={{
@@ -425,6 +442,9 @@ function ChartBar(props: {
         alignItems: 'center',
         gap: 14,
         width: props.width + 40,
+        opacity: focus.opacity,
+        transform: `scale(${focus.scale})`,
+        transformOrigin: '50% 100%',
       }}
     >
       <div style={{ opacity: grow, fontSize: 44, fontWeight: 800, color: palette.text }}>
@@ -462,38 +482,47 @@ function ListScene({ visual, cues, height }: SceneProps) {
           extrapolateRight: 'clamp',
         });
         return (
-          <div
-            key={index}
-            style={{
-              width: 880,
-              height: row,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 34,
-              padding: '0 36px',
-              borderRadius: 32,
-              background: palette.card,
-              opacity,
-              transform: `translateX(${slide}px)`,
-              borderLeft: `12px solid ${palette.accent}`,
-            }}
-          >
-            {item.icon && <Picture name={item.icon} size={Math.min(130, row - 36)} />}
+          <Lit key={index} item={index + 1}>
             <div
               style={{
-                flex: 1,
-                fontSize: fitSize(item.label, 54, 38),
-                fontWeight: 700,
-                color: palette.text,
-                lineHeight: 1.2,
+                width: 880,
+                height: row,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 34,
+                padding: '0 36px',
+                borderRadius: 32,
+                background: palette.card,
+                opacity,
+                transform: `translateX(${slide}px)`,
+                borderLeft: `12px solid ${palette.accent}`,
               }}
             >
-              {item.label}
+              {item.icon && <Picture name={item.icon} size={Math.min(130, row - 36)} />}
+              <div
+                style={{
+                  flex: 1,
+                  fontSize: fitSize(item.label, 54, 38),
+                  fontWeight: 700,
+                  color: palette.text,
+                  lineHeight: 1.2,
+                }}
+              >
+                {item.label}
+              </div>
             </div>
-          </div>
+          </Lit>
         );
       })}
     </AbsoluteFill>
+  );
+}
+
+/** Applies the beat's highlight to one scene item. */
+function Lit({ item, children }: { item: number; children: ReactNode }) {
+  const focus = useFocus(item);
+  return (
+    <div style={{ opacity: focus.opacity, transform: `scale(${focus.scale})` }}>{children}</div>
   );
 }
 
@@ -502,14 +531,14 @@ function CauseScene({ visual, cues, height }: SceneProps) {
   const size = Math.min(250, (height - 260) / 2);
   return (
     <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', gap: 10 }}>
-      <Pop at={cues[1] ?? 0} style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+      <Pop at={cues[1] ?? 0} item={1} style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
         <Picture name={cause?.icon} size={size} fallback={cause?.label} />
         <div style={{ width: 420 }}>
           <Label size={fitSize(cause?.label ?? '', 52, 38)}>{cause?.label}</Label>
         </div>
       </Pop>
       <Arrow at={(cues[2] ?? 0) - 8} length={130} />
-      <Pop at={cues[2] ?? 0} style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
+      <Pop at={cues[2] ?? 0} item={2} style={{ display: 'flex', alignItems: 'center', gap: 36 }}>
         <Picture name={effect?.icon} size={size} fallback={effect?.label} />
         <div style={{ width: 420 }}>
           <Label size={fitSize(effect?.label ?? '', 52, 38)}>{effect?.label}</Label>
@@ -603,94 +632,147 @@ function CtaButton({ text }: { text: string }) {
 
 // ---- Screen ------------------------------------------------------------------------------
 
-export function Scene2D({ segment, visual }: { segment: ReelSegment; visual: SmSceneVisual }) {
+export function Scene2D({
+  segment,
+  visual,
+  index,
+}: {
+  segment: ReelSegment;
+  visual: SmSceneVisual;
+  /** Position of the screen in the video (varies the title look). */
+  index: number;
+}) {
   const palette = usePalette();
-  const title = usePop(0, false);
+  const hook = segment.kind === 'hook';
+  // The hook is already moving on its first frame: the feed shows frame 0.
+  const title = usePop(hook ? -9 : -4, false);
   const isCta = segment.kind === 'cta';
   const quote = visual.scene === 'kutipan';
   const height = AREA.bottom - AREA.top - (isCta ? 190 : 0);
   // "5. Waktu dan tenaga" under a "Poin 5" chip: the number once is enough.
   const titleText = (quote ? segment.heading : segment.text).replace(/^\s*\d+\s*[.)]\s*/, '');
+  // A counter only on numbered lists ("2/5" keeps people waiting for the rest); elsewhere
+  // a point is part of the story, not "Poin 2".
   const chip =
     segment.kind === 'point'
       ? quote
         ? ''
-        : segment.heading || `Poin ${segment.number}`
-      : segment.kind === 'hook'
+        : segment.heading || (segment.total > 1 ? `${segment.number}/${segment.total}` : '')
+      : hook
         ? segment.heading
         : '';
+  // The hook's first pictures are already there on frame 0 (what the feed shows).
+  const cues = hook ? segment.cues.map((cue, i) => (cue < 24 ? -10 + i * 2 : cue)) : segment.cues;
   const props = {
     visual,
-    cues: segment.cues,
+    cues,
     height,
     word: segment.heading || segment.text,
   };
+  const keyword = useKeyword(segment.beats, segment.durationInFrames);
+  // Title looks take turns so screens don't all look alike.
+  const look = hook ? 'besar' : (['tengah', 'blok', 'garis'] as const)[index % 3]!;
+  const titleSize = fitSize(titleText, hook ? 92 : 72, 44);
   return (
     <AbsoluteFill>
-      <div
-        style={{
-          position: 'absolute',
-          top: 220,
-          left: 80,
-          right: 80,
-          height: 320,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          gap: 22,
-          opacity: title,
-          transform: `translateY(${(1 - title) * 40}px)`,
-        }}
-      >
-        {chip && (
+      <Camera beats={segment.beats} duration={segment.durationInFrames}>
+        <FocusProvider beats={segment.beats}>
           <div
             style={{
-              padding: '10px 30px',
-              borderRadius: 999,
-              background: palette.accent,
-              color: palette.from,
-              fontSize: 38,
-              fontWeight: 800,
+              position: 'absolute',
+              top: 220,
+              left: 80,
+              right: 80,
+              height: 320,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: look === 'garis' ? 'flex-start' : 'center',
+              justifyContent: 'center',
+              gap: 22,
+              opacity: title * (1 - keyword.visible),
+              transform: `translateY(${(1 - title) * 40 - keyword.visible * 30}px) scale(${1 - keyword.visible * 0.1})`,
             }}
           >
-            {chip}
+            {chip && (
+              <div
+                style={{
+                  padding: '10px 30px',
+                  borderRadius: 999,
+                  background: palette.accent,
+                  color: palette.from,
+                  fontSize: 38,
+                  fontWeight: 800,
+                }}
+              >
+                {chip}
+              </div>
+            )}
+            {titleText && (
+              <div
+                style={{
+                  fontSize: titleSize,
+                  fontWeight: 800,
+                  lineHeight: 1.15,
+                  color: look === 'blok' ? palette.from : palette.text,
+                  textAlign: look === 'garis' ? 'left' : 'center',
+                  ...(look === 'blok'
+                    ? {
+                        background: palette.accent,
+                        padding: '14px 34px 18px',
+                        borderRadius: 24,
+                        transform: 'rotate(-1.5deg)',
+                      }
+                    : {}),
+                  ...(look === 'garis'
+                    ? { borderLeft: `14px solid ${palette.accent}`, paddingLeft: 34 }
+                    : {}),
+                  ...(hook ? { textShadow: '0 8px 0 rgba(0,0,0,0.25)' } : {}),
+                }}
+              >
+                {titleText}
+              </div>
+            )}
           </div>
-        )}
-        {titleText && (
-          <div
-            style={{
-              fontSize: fitSize(titleText, segment.kind === 'hook' ? 84 : 72, 44),
-              fontWeight: 800,
-              lineHeight: 1.15,
-              color: palette.text,
-              textAlign: 'center',
-            }}
-          >
-            {titleText}
+          <div style={{ position: 'absolute', top: AREA.top, left: 0, width: 1080, height }}>
+            {visual.scene === 'ikon' && <IconScene {...props} />}
+            {visual.scene === 'banding' && <CompareScene {...props} />}
+            {visual.scene === 'langkah' && <StepsScene {...props} />}
+            {visual.scene === 'angka' && <NumberScene {...props} />}
+            {visual.scene === 'grafik' && <ChartScene {...props} />}
+            {visual.scene === 'daftar-ikon' && <ListScene {...props} />}
+            {visual.scene === 'sebab-akibat' && <CauseScene {...props} />}
+            {visual.scene === 'kutipan' && <QuoteScene {...props} text={segment.text} />}
+            {visual.scene === 'rakit' && <ComposeScene {...props} />}
           </div>
-        )}
-      </div>
-      <div style={{ position: 'absolute', top: AREA.top, left: 0, width: 1080, height }}>
-        {visual.scene === 'ikon' && <IconScene {...props} />}
-        {visual.scene === 'banding' && <CompareScene {...props} />}
-        {visual.scene === 'langkah' && <StepsScene {...props} />}
-        {visual.scene === 'angka' && <NumberScene {...props} />}
-        {visual.scene === 'grafik' && <ChartScene {...props} />}
-        {visual.scene === 'daftar-ikon' && <ListScene {...props} />}
-        {visual.scene === 'sebab-akibat' && <CauseScene {...props} />}
-        {visual.scene === 'kutipan' && <QuoteScene {...props} text={segment.text} />}
-        {visual.scene === 'rakit' && <ComposeScene {...props} />}
-      </div>
+        </FocusProvider>
+      </Camera>
+      {keyword.word && (
+        <KeywordStamp
+          word={keyword.word}
+          enter={keyword.enter}
+          visible={keyword.visible}
+          tilt={index % 2 ? 2.5 : -2.5}
+        />
+      )}
       {isCta && <CtaButton text={segment.heading || 'Ikuti untuk konten berikutnya'} />}
     </AbsoluteFill>
   );
 }
 
+const simple = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[^\p{L}\p{N}]/gu, '');
+
 /** Per-word captions: a few words at a time, the spoken one highlighted. */
-export function Captions({ words }: { words: ReelWord[] }) {
+export function Captions({ words, keywords = [] }: { words: ReelWord[]; keywords?: string[] }) {
   const palette: SmPaletteColors = usePalette();
   const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const marked = new Set(
+    keywords.flatMap((keyword) => keyword.split(/\s+/).map(simple)).filter((key) => key.length > 1),
+  );
   if (words.length === 0) return null;
   let current = -1;
   for (let i = 0; i < words.length; i++) if (words[i]!.from <= frame) current = i;
@@ -705,6 +787,17 @@ export function Captions({ words }: { words: ReelWord[] }) {
   const size = Math.ceil(length / Math.ceil(length / 4));
   const start = sentenceStart + Math.floor((current - sentenceStart) / size) * size;
   const chunk = words.slice(start, Math.min(sentenceEnd + 1, start + size));
+  // Each new group pops in; the spoken word bounces up.
+  const groupIn = spring({
+    frame: frame - words[start]!.from,
+    fps,
+    config: { damping: 14, stiffness: 200 },
+  });
+  const wordIn = spring({
+    frame: frame - words[current]!.from,
+    fps,
+    config: { damping: 10, stiffness: 260 },
+  });
   return (
     <div
       style={{
@@ -721,22 +814,29 @@ export function Captions({ words }: { words: ReelWord[] }) {
           display: 'flex',
           flexWrap: 'wrap',
           justifyContent: 'center',
-          gap: '4px 24px',
+          gap: '4px 30px',
           padding: '22px 34px',
           borderRadius: 30,
           background: 'rgba(0,0,0,0.42)',
+          transform: `scale(${0.9 + 0.1 * groupIn})`,
+          opacity: Math.min(1, groupIn * 2),
         }}
       >
         {chunk.map((word, index) => {
           const active = start + index === current;
+          const key = marked.has(simple(word.text));
           return (
             <span
               key={start + index}
               style={{
                 fontSize: 64,
                 fontWeight: 800,
-                color: active ? palette.accent : palette.text,
+                color: key ? palette.from : active ? palette.accent : palette.text,
                 display: 'inline-block',
+                transform: active
+                  ? `scale(${1 + 0.07 * wordIn}) translateY(${-6 * wordIn}px)`
+                  : undefined,
+                ...(key ? { background: palette.accent, borderRadius: 14, padding: '0 12px' } : {}),
               }}
             >
               {word.text}

@@ -12,7 +12,7 @@ import type { SmMusicMood } from '@ai-preneur/shared';
 export interface SoundCue {
   /** Seconds from the start of the video. */
   at: number;
-  kind: 'pop' | 'whoosh' | 'ding';
+  kind: 'pop' | 'whoosh' | 'ding' | 'stamp';
 }
 
 export interface BedOptions {
@@ -198,6 +198,13 @@ function addEffect(out: Float32Array, cue: SoundCue, rand: () => number) {
       const cutoff = 0.02 + 0.25 * Math.sin(Math.PI * p);
       low += cutoff * (rand() - low);
       put(s - Math.floor(length * 0.6), low * 0.55 * Math.sin(Math.PI * p));
+    }
+  } else if (cue.kind === 'stamp') {
+    // A soft low thump under a key word.
+    for (let s = 0; s < RATE * 0.16; s++) {
+      const t = s / RATE;
+      const env = Math.min(1, t / 0.003) * Math.exp(-t * 28);
+      put(s, Math.sin(TAU * (170 - 260 * t) * t) * 0.42 * env + rand() * 0.04 * Math.exp(-t * 90));
     }
   } else {
     for (let s = 0; s < RATE * 0.6; s++) {

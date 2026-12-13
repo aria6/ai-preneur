@@ -1,4 +1,10 @@
-import type { SmPaletteColors, SmSceneVisual, SmTemplate, SmVisualStyle } from '@ai-preneur/shared';
+import type {
+  SmCameraMove,
+  SmPaletteColors,
+  SmSceneVisual,
+  SmTemplate,
+  SmVisualStyle,
+} from '@ai-preneur/shared';
 
 /** A narrated word, in frames from the start of its screen. */
 export interface ReelWord {
@@ -7,6 +13,21 @@ export interface ReelWord {
   to: number;
   /** A sentence ends (or the voice pauses) after this word: captions start a new group. */
   breakAfter: boolean;
+  /** A sentence ends after this word (. ! ?): the next word starts a new beat. */
+  stop: boolean;
+}
+
+/** One beat of an `animasi-2d` screen (about one narration sentence). */
+export interface ReelBeat {
+  /** Frame (from the screen's start) where the beat begins. */
+  from: number;
+  camera: SmCameraMove;
+  /** Stamped big in the title area while the beat lasts. */
+  keyword: string | null;
+  /** 1-based scene item to highlight. */
+  focus: number | null;
+  /** Frame the highlighted item appears (the highlight waits for it). */
+  focusAt: number;
 }
 
 /** One screen of the reel as the Remotion composition receives it. */
@@ -14,6 +35,8 @@ export interface ReelSegment {
   kind: 'hook' | 'point' | 'cta';
   /** 1-based number of a point (list numbering); 0 for hook/cta. */
   number: number;
+  /** How many points the video has. */
+  total: number;
   heading: string;
   text: string;
   /** URL of the narration audio (served to the renderer), or null for silence. */
@@ -28,6 +51,8 @@ export interface ReelSegment {
    * picture first, then every item, timed to the word that names it.
    */
   cues: number[];
+  /** `animasi-2d`: what changes during each sentence (camera, key word, highlight). */
+  beats: ReelBeat[];
 }
 
 export interface ReelProps {

@@ -1,6 +1,7 @@
 import type { SmComposeLayout, SmSceneVisual } from '@ai-preneur/shared';
 import { spring, useCurrentFrame, useVideoConfig } from 'remotion';
 
+import { useFocus } from './Motion';
 import { Picture } from './Picture';
 import { fitSize, usePalette } from './theme';
 
@@ -264,6 +265,7 @@ function useAppear(at: number): number {
 function Element({ item, box, at, index }: { item: Item; box: Box; at: number; index: number }) {
   const palette = usePalette();
   const progress = useAppear(at);
+  const focus = useFocus(index + 1);
   const note = item.note ?? '';
   const number =
     item.value === undefined ? null : new Intl.NumberFormat('id-ID').format(item.value);
@@ -349,8 +351,8 @@ function Element({ item, box, at, index }: { item: Item; box: Box; at: number; i
         flexDirection: side ? 'row' : 'column',
         alignItems: 'center',
         gap: side ? 36 : 14,
-        opacity: Math.min(1, progress * 1.5),
-        transform: `scale(${0.6 + 0.4 * Math.min(progress, 1.2)})`,
+        opacity: Math.min(1, progress * 1.5) * focus.opacity,
+        transform: `scale(${(0.6 + 0.4 * Math.min(progress, 1.2)) * focus.scale})`,
         transformOrigin: side ? `${box.size / 2}px 50%` : '50% 30%',
       }}
     >

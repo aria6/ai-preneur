@@ -13,6 +13,7 @@ import {
 
 import type { ReelProps, ReelSegment } from '../types';
 import { Captions, Scene2D } from './Animated';
+import { Drift, ScreenTransition, TRANSITIONS } from './Motion';
 import { FONT, fitSize, PaletteContext, PicturesContext, usePalette } from './theme';
 
 function useEnter(delay = 0) {
@@ -243,16 +244,28 @@ export function Reel({
       <PicturesContext.Provider value={pictures}>
         <AbsoluteFill style={{ fontFamily: FONT }}>
           <Background />
+          {animated && <Drift />}
           {soundSrc && <Html5Audio src={soundSrc} />}
           <Series>
             {segments.map((segment, index) => (
               <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
                 {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
                 {animated && segment.visual ? (
-                  <>
-                    <Scene2D segment={segment} visual={segment.visual} />
-                    <Captions words={segment.words} />
-                  </>
+                  <ScreenTransition
+                    kind={TRANSITIONS[index % TRANSITIONS.length]!}
+                    nextKind={TRANSITIONS[(index + 1) % TRANSITIONS.length]!}
+                    first={index === 0}
+                    last={index === segments.length - 1}
+                    duration={segment.durationInFrames}
+                  >
+                    <Scene2D segment={segment} visual={segment.visual} index={index} />
+                    <Captions
+                      words={segment.words}
+                      keywords={segment.beats.flatMap((beat) =>
+                        beat.keyword ? [beat.keyword] : [],
+                      )}
+                    />
+                  </ScreenTransition>
                 ) : (
                   <>
                     {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
