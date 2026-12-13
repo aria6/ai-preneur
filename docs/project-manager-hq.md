@@ -90,6 +90,30 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
   dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
   cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
+- **Sutradara Adegan** (`ai/sm-director.ts`, `social/sm.director.ts`): animasi-2d dibuat seperti video
+  `list-of-video-ai` — tiap layar punya **rencana adegan** (`plan`, ditulis Creator dalam bahasa biasa: proses
+  yang terjadi, terikat ke kata narasi) dan **kode adegan** (`scene`: React/Remotion, ditulis AI dari rencana).
+  Naskah juga mengikuti alur open loop (hook 1–3 detik, jembatan antar poin, re-hook, CTA kirim/simpan).
+  - Alur `sm_produce`: Creator menulis naskah → konten tetap `scripting` → run berikutnya mengarahkan **satu
+    video**: AI menulis semua layar → **penjaga** (render CLI mode `check`, proses `nice 19`, TTS `silent`):
+    cek statis (import hanya `react`/`remotion`/`@aip/kit`; dilarang jaringan, `window`/`document`, timer,
+    `Math.random`, state/efek), typecheck strict terhadap kit, render uji 3 frame per layar (error dilempar,
+    bukan disembunyikan) → yang gagal diperbaiki AI dari pesan error (maks 2 putaran) → masih gagal =
+    `fallback` (adegan template + alasannya). Gambar `<Gambar nama>` yang belum ada digambar Ilustrator. Lalu render.
+  - **Kit animasi** (`packages/video/src/remotion/kit`, diimpor `@aip/kit`): Fish, Tank, Plant, Bacterium,
+    Molecule, Bubble, FlowArrow, Flok, Aerator, Filter, MiniSystem, ikon, Heading, Card, Tag, ItemList,
+    CheckBadge/CrossBadge, Gambar (Pustaka Ilustrasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.
+    Contoh adegan (`kit/examples`, ikut typecheck) dan referensi kit dimasukkan ke prompt. Tambah komponen
+    untuk niche baru di sini.
+  - Kode berjalan **hanya di browser render** (`remotion/Directed.tsx`: `new Function` dengan modul
+    terbatas, error → adegan template). DTO konten tidak membawa kode; edit naskah mengembalikan kode
+    tersimpan. Efek suara adegan (`sounds`: pop/bubble/ding/whoosh pada kata) dicampur ke suara latar;
+    `hold` menahan layar 0–3 dtk setelah narasi untuk puncak adegan.
+  - Owner: "Tulis ulang adegan" per layar (catatan opsional) atau ubah rencana adegan di form naskah →
+    layar itu dibuat ulang lalu dirender; tulis ulang yang gagal mempertahankan adegan lama.
+  - **Repo kode adegan** (`social/sm.video-repo.ts`, `VIDEO_REPO_DIR` = clone lokal `aria6/ai-preneur-videos`,
+    `VIDEO_REPO_PUSH`): tiap video jadi folder `<proyek>-<campaign>/<ref>-<judul>/` berisi `naskah.json` dan
+    `adegan/*.tsx`, di-commit (dan di-push) setiap kali ditulis — riwayatnya = git log. Push butuh deploy key.
 - **AI Ilustrator** (`ai/sm-illustrator.ts`, `social/sm.illustrations.ts`): di job `sm_produce`, setelah naskah
   ditulis, benda yang belum ada di pustaka digambar (Claude CLI, maks 8 per panggilan, contoh SVG bawaan
   sebagai acuan gaya) dan **langsung dipakai** sebelum render diantrekan. SVG dibangun ulang dari daftar
