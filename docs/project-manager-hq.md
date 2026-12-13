@@ -68,7 +68,7 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
 5. **Pengaturan video** (kartu di halaman campaign, selama strategi ditinjau / menunggu akun / berjalan):
    suara narasi per campaign (Edge TTS, daftar disaring sesuai bahasa campaign + multibahasa, atau kode suara
    manual), kecepatan (−50..+50%) dan nada (−20..+20 Hz), tombol **Coba dengar**, **palet warna**
-   (`ungu`/`laut`/`hutan`/`senja`/`arang`) dan **musik latar & efek suara** (on/off) per campaign, serta
+   (`ungu`/`laut`/`hutan`) dan **musik latar & efek suara** (on/off) per campaign, serta
    **contoh video** per gaya visual (`teks`/`animasi-2d`) × susunan (`poin`/`daftar`/`kutipan`) dengan
    naskah contoh tetap. Default suara: `id-ID-ArdiNeural` / `en-US-AndrewNeural`. Contoh baru
    menggantikan contoh lama dengan susunan + gaya visual yang sama (berkasnya ikut dihapus).
@@ -110,12 +110,12 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
   `SOCIAL_CREDENTIALS_KEY`, tanpa sesi) bila `VIDEO_PUBLIC_URL` diisi; gagal diambil Instagram → diunggah
   ulang tanpa cover (sama seperti Publisher).
-- **Tema video** (palet warna): tema bawaan = 5 palet `SM_PALETTE_COLORS`; tema AI di tabel `pm_sm_themes`,
+- **Tema video** (palet warna): tema bawaan = 3 palet `SM_PALETTE_COLORS` (`ungu`, `laut`, `hutan`; nilai lama `senja`/`arang` dibaca sebagai `ungu`); tema AI di tabel `pm_sm_themes`,
   dipakai ulang lintas campaign. Kampanye menyimpan tema di `video_palette` (kunci palet bawaan atau
   `tema:<id>`); render menyalin nilainya dan memuat tema saat jalan (tema terhapus → `ungu`).
 - **Desainer Tema** (`ai/sm-designer.ts`, job `sm_theme`): membuat 3 tema baru dari strategi campaign + arahan
   owner (opsional, di `revisionNote`) **dan memilih satu tema terbaik** — dari 3 tema baru atau tema yang ada
-  (5 bawaan + ±15 tema AI terbaru) — beserta alasannya (`pm_sm_campaigns.video_theme_suggestion` /
+  (3 bawaan + ±15 tema AI terbaru) — beserta alasannya (`pm_sm_campaigns.video_theme_suggestion` /
   `video_theme_reason`, tampil di Pengaturan Video). Satu tema per campaign supaya feed konsisten. Otomatis saat
   strategi pertama kali disetujui: pilihan langsung dipasang kecuali owner sudah menyimpan tema sendiri
   (`video_theme_by_owner`, diset saat owner menyimpan tema yang berbeda). Lewat tombol "Buat tema dengan AI"

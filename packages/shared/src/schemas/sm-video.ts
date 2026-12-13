@@ -109,7 +109,7 @@ export const SM_COMPOSE_CONNECTORS = ['panah', 'garis', 'tanpa'] as const;
 export const SM_COMPOSE_OPERATORS = ['+', '-', '×', '=', '→'] as const;
 
 /** Color palettes of a campaign's videos. */
-export const SM_PALETTES = ['ungu', 'laut', 'hutan', 'senja', 'arang'] as const;
+export const SM_PALETTES = ['ungu', 'laut', 'hutan'] as const;
 export type SmPalette = (typeof SM_PALETTES)[number];
 export interface SmPaletteColors {
   label: string;
@@ -154,26 +154,6 @@ export const SM_PALETTE_COLORS: Record<SmPalette, SmPaletteColors> = {
     text: '#ffffff',
     soft: 'rgba(255,255,255,0.8)',
     card: 'rgba(255,255,255,0.11)',
-  },
-  senja: {
-    label: 'Senja',
-    from: '#431407',
-    to: '#be123c',
-    accent: '#fde68a',
-    accent2: '#5eead4',
-    text: '#ffffff',
-    soft: 'rgba(255,255,255,0.82)',
-    card: 'rgba(255,255,255,0.12)',
-  },
-  arang: {
-    label: 'Arang',
-    from: '#0a0a0a',
-    to: '#27272a',
-    accent: '#a3e635',
-    accent2: '#f472b6',
-    text: '#ffffff',
-    soft: 'rgba(255,255,255,0.75)',
-    card: 'rgba(255,255,255,0.09)',
   },
 };
 
