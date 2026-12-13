@@ -6,7 +6,7 @@ import {
   type PmProjectStatus,
   type PmProjectSummaryDto,
 } from '@ai-preneur/shared';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
@@ -130,17 +130,6 @@ function cardBorder(project: PmProjectSummaryDto): string {
 }
 
 // ---- Pieces ------------------------------------------------------------------------------
-
-function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={cn('mt-0.5 text-2xl font-semibold tabular-nums', tone ?? 'text-slate-900')}>
-        {value}
-      </p>
-    </div>
-  );
-}
 
 /** Share of tasks done as a ring; AI drafting shows a spinner instead. */
 function ProgressRing({ project }: { project: PmProjectSummaryDto }) {
@@ -376,16 +365,6 @@ export function PmProjectListPage() {
     };
   }, [filter, hasActive]);
 
-  const stats = useMemo(() => {
-    const list = items ?? [];
-    return {
-      total: list.length,
-      decision: list.filter((p) => inTab(p, 'decision')).length,
-      running: list.filter((p) => inTab(p, 'running')).length,
-      closed: list.filter((p) => inTab(p, 'closed')).length,
-    };
-  }, [items]);
-
   const visible = useMemo(() => {
     if (!items) return null;
     const q = debouncedQuery.trim().toLowerCase();
@@ -416,15 +395,6 @@ export function PmProjectListPage() {
         description="Tindak lanjuti ide atau sasaran: AI menyusun charter dan rencana delegasi, anda mengkonfirmasi setiap langkah."
         actions={addButton}
       />
-
-      {showTools && filter === 'active' && (
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Total project" value={stats.total} />
-          <Stat label="Butuh keputusan" value={stats.decision} tone="text-amber-700" />
-          <Stat label="Berjalan" value={stats.running} tone="text-sky-700" />
-          <Stat label="Selesai" value={stats.closed} tone="text-emerald-700" />
-        </div>
-      )}
 
       <div className="mb-5 flex flex-wrap items-center gap-2">
         {showTools && (

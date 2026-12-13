@@ -122,17 +122,6 @@ function byUrgency(now: number) {
 
 // ---- Pieces ------------------------------------------------------------------------------
 
-function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className={cn('mt-0.5 text-2xl font-semibold tabular-nums', tone ?? 'text-slate-900')}>
-        {value}
-      </p>
-    </div>
-  );
-}
-
 function SubText({ decision, now }: { decision: PmDecisionDto; now: number }) {
   const agent = isSocial(decision.kind) ? 'Social Media Manager' : 'PM HQ';
   const days = daysLeft(decision, now);
@@ -283,20 +272,6 @@ export function PmInboxPage() {
   // "Now" as of the last load, so ages stay stable between polls.
   const now = current?.at ?? 0;
 
-  const stats = useMemo(() => {
-    const list = items ?? [];
-    const oldest = list.reduce<string | null>(
-      (min, d) => (min === null || d.createdAt < min ? d.createdAt : min),
-      null,
-    );
-    return {
-      total: list.length,
-      project: list.filter((d) => !isSocial(d.kind)).length,
-      social: list.filter((d) => isSocial(d.kind)).length,
-      oldest: oldest ? ageText(oldest, now) : '—',
-    };
-  }, [items, now]);
-
   const chipCounts = useMemo(() => {
     const counts = new Map<Chip, number>([['all', items?.length ?? 0]]);
     for (const d of items ?? [])
@@ -337,15 +312,6 @@ export function PmInboxPage() {
         title="Inbox Keputusan"
         description="Semua yang menunggu konfirmasi anda dari seluruh project: charter, rencana delegasi, hasil tugas, laporan akhir, dan konten sosial media."
       />
-
-      {showTools && status === 'open' && (
-        <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <Stat label="Menunggu" value={stats.total} />
-          <Stat label="Project dan rencana" value={stats.project} tone="text-violet-700" />
-          <Stat label="Konten sosial" value={stats.social} tone="text-pink-700" />
-          <Stat label="Terlama menunggu" value={stats.oldest} tone="text-amber-700" />
-        </div>
-      )}
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {showTools && (
