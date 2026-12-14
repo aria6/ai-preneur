@@ -123,6 +123,26 @@ export function createRenderWorker(deps: {
     else await openContentReview(tx, campaign, content);
   }
 
+  /**
+   * The content's earlier rendered versions, once this render is the one it shows: their
+   * file keys are cleared here, the files removed after the commit.
+   */
+  async function olderVersions(
+    tx: DatabaseExecutor,
+    render: PmSmRenderRow,
+  ): Promise<PmSmRenderRow[]> {
+    if (render.kind !== 'content' || !render.contentId) return [];
+    const txSm = createSmRepository(tx);
+    const content = await txSm.findContentForUpdate(render.contentId);
+    if (content?.renderId !== render.id) return [];
+    const older = (await txSm.renderFilesOfContent(render.contentId)).filter(
+      (row) => row.id !== render.id,
+    );
+    for (const row of older)
+      await txSm.updateRender(row.id, { videoKey: null, thumbnailKey: null });
+    return older;
+  }
+
   /** Outside the off-peak hours only content due within 48 h is rendered. */
   function contentDueBefore(now = new Date()): Date | null {
     const hours = config.renderHours;
@@ -225,7 +245,7 @@ export function createRenderWorker(deps: {
       const thumbnailKey = join(prefix, 'thumbnail.jpg');
       const sizeBytes = await media.put(videoKey, result.videoFile);
       await media.put(thumbnailKey, result.thumbnailFile);
-      await db.transaction(async (tx) => {
+      const replaced = await db.transaction(async (tx) => {
         const txSm = createSmRepository(tx);
         await txSm.updateRender(render.id, {
           status: 'succeeded',
@@ -237,7 +257,15 @@ export function createRenderWorker(deps: {
           finishedAt: new Date(),
         });
         await contentRendered(tx, render, null);
+        return olderVersions(tx, render);
       });
+      // Earlier versions of this content's video can no longer be watched: their files go.
+      for (const old of replaced)
+        await media
+          .remove(join(campaignMediaPrefix(old.campaignId), old.id))
+          .catch((error: unknown) =>
+            logger.warn('Old video version not removed', { renderId: old.id, error }),
+          );
       logger.info('Video rendered', {
         renderId: render.id,
         seconds: Math.round((Date.now() - started) / 1000),
