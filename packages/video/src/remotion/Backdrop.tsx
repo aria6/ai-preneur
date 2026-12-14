@@ -98,21 +98,28 @@ function Corners({ ink, light, frame }: { ink: string; light: boolean; frame: nu
 
 const wrap = (value: number, size: number) => ((value % size) + size) % size;
 
-/** Bubbles rising, wobbling side to side. */
+/** Soft bubbles rising, wobbling side to side (blurred rims, no hard outlines). */
 function Bubbles({ ink, light, frame }: { ink: string; light: boolean; frame: number }) {
   return (
     <svg width={1080} height={1920} style={{ position: 'absolute' }}>
-      {Array.from({ length: 22 }).map((_, i) => {
+      <defs>
+        <radialGradient id="bd-bubble">
+          <stop offset="0.55" stopColor={ink} stopOpacity={0.04} />
+          <stop offset="0.82" stopColor={ink} stopOpacity={0.5} />
+          <stop offset="1" stopColor={ink} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {Array.from({ length: 18 }).map((_, i) => {
         const near = i % 3 === 0;
-        const r = (near ? 16 : 7) + random(`b-r-${i}`) * (near ? 18 : 9);
-        const speed = (near ? 2.4 : 1.1) + random(`b-s-${i}`) * 0.8;
+        const r = (near ? 22 : 10) + random(`b-r-${i}`) * (near ? 20 : 10);
+        const speed = (near ? 1.6 : 0.7) + random(`b-s-${i}`) * 0.5;
         const y = 1980 - wrap(frame * speed + random(`b-y-${i}`) * 2100, 2100);
-        const x = random(`b-x-${i}`) * 1080 + Math.sin((frame + i * 40) / 30) * (near ? 22 : 10);
-        const alpha = (near ? 0.35 : 0.18) * (light ? 1.4 : 1);
+        const x = random(`b-x-${i}`) * 1080 + Math.sin((frame + i * 40) / 40) * (near ? 18 : 8);
+        const alpha = (near ? 0.4 : 0.22) * (light ? 1.25 : 1);
         return (
           <g key={i} opacity={alpha}>
-            <circle cx={x} cy={y} r={r} fill="none" stroke={ink} strokeWidth={near ? 4 : 3} />
-            <circle cx={x - r * 0.35} cy={y - r * 0.35} r={r * 0.25} fill={ink} />
+            <circle cx={x} cy={y} r={r} fill="url(#bd-bubble)" />
+            <circle cx={x - r * 0.3} cy={y - r * 0.3} r={r * 0.22} fill={ink} opacity={0.35} />
           </g>
         );
       })}
@@ -120,19 +127,19 @@ function Bubbles({ ink, light, frame }: { ink: string; light: boolean; frame: nu
   );
 }
 
-/** Leaves drifting down, turning slowly. */
+/** Leaves drifting down slowly, turning, faint. */
 function Leaves({ light, frame }: { light: boolean; frame: number }) {
   const colors = ['#3DBE5C', '#23893D', '#8BD45E', '#F2B84B'];
   return (
     <svg width={1080} height={1920} style={{ position: 'absolute' }}>
-      {Array.from({ length: 14 }).map((_, i) => {
+      {Array.from({ length: 12 }).map((_, i) => {
         const near = i % 3 === 0;
-        const size = (near ? 46 : 24) + random(`l-r-${i}`) * 18;
-        const speed = (near ? 1.8 : 0.9) + random(`l-s-${i}`) * 0.6;
+        const size = (near ? 44 : 24) + random(`l-r-${i}`) * 16;
+        const speed = (near ? 1.2 : 0.6) + random(`l-s-${i}`) * 0.4;
         const y = wrap(frame * speed + random(`l-y-${i}`) * 2100, 2100) - 120;
-        const x = random(`l-x-${i}`) * 1080 + Math.sin((frame + i * 50) / 40) * (near ? 70 : 35);
-        const turn = Math.sin((frame + i * 30) / 35) * 50 + i * 40;
-        const alpha = (near ? 0.5 : 0.28) * (light ? 1.3 : 1);
+        const x = random(`l-x-${i}`) * 1080 + Math.sin((frame + i * 50) / 50) * (near ? 60 : 30);
+        const turn = Math.sin((frame + i * 30) / 45) * 40 + i * 40;
+        const alpha = (near ? 0.24 : 0.13) * (light ? 1.3 : 1);
         return (
           <g
             key={i}
@@ -143,7 +150,6 @@ function Leaves({ light, frame }: { light: boolean; frame: number }) {
               d="M0 -20 C 16 -16 18 10 0 20 C -18 10 -16 -16 0 -20 Z"
               fill={colors[i % colors.length]}
             />
-            <path d="M0 -18 L0 18" stroke="rgba(0,0,0,0.18)" strokeWidth={1.5} />
           </g>
         );
       })}
@@ -155,13 +161,13 @@ function Leaves({ light, frame }: { light: boolean; frame: number }) {
 function Specks({ ink, frame }: { ink: string; frame: number }) {
   return (
     <AbsoluteFill>
-      {Array.from({ length: 26 }).map((_, i) => {
+      {Array.from({ length: 22 }).map((_, i) => {
         const near = i % 4 === 0;
-        const size = (near ? 26 : 10) + random(`c-r-${i}`) * (near ? 20 : 10);
-        const speed = (near ? 0.9 : 0.45) + random(`c-s-${i}`) * 0.4;
+        const size = (near ? 28 : 12) + random(`c-r-${i}`) * (near ? 20 : 10);
+        const speed = (near ? 0.7 : 0.35) + random(`c-s-${i}`) * 0.3;
         const y = 1960 - wrap(frame * speed + random(`c-y-${i}`) * 2000, 2000);
-        const x = random(`c-x-${i}`) * 1080 + Math.sin((frame + i * 60) / 50) * 20;
-        const twinkle = 0.5 + 0.5 * Math.sin(frame / 12 + i * 1.7);
+        const x = random(`c-x-${i}`) * 1080 + Math.sin((frame + i * 60) / 60) * 18;
+        const twinkle = 0.5 + 0.5 * Math.sin(frame / 18 + i * 1.7);
         return (
           <div
             key={i}
@@ -172,8 +178,8 @@ function Specks({ ink, frame }: { ink: string; frame: number }) {
               width: size * 2,
               height: size * 2,
               borderRadius: '50%',
-              background: `radial-gradient(circle, ${ink}cc, ${ink}00 65%)`,
-              opacity: (near ? 0.55 : 0.35) * (0.4 + 0.6 * twinkle),
+              background: `radial-gradient(circle, ${ink}99, ${ink}00 65%)`,
+              opacity: (near ? 0.4 : 0.25) * (0.5 + 0.5 * twinkle),
             }}
           />
         );
@@ -182,74 +188,90 @@ function Specks({ ink, frame }: { ink: string; frame: number }) {
   );
 }
 
-/** A slowly sliding dot grid with a few lines linking nodes (business / tech). */
+/** A faint, slowly sliding dot grid with a few soft glowing nodes and links (business). */
 function Dots({ ink, light, frame }: { ink: string; light: boolean; frame: number }) {
-  const step = 90;
-  const shift = (frame * 0.6) % step;
-  const nodes = Array.from({ length: 7 }).map((_, i) => ({
-    x: 140 + random(`d-x-${i}`) * 800 + Math.sin((frame + i * 70) / 80) * 40,
-    y: 200 + random(`d-y-${i}`) * 1500 + Math.cos((frame + i * 50) / 90) * 40,
+  const step = 96;
+  const shift = (frame * 0.4) % step;
+  const nodes = Array.from({ length: 6 }).map((_, i) => ({
+    x: 140 + random(`d-x-${i}`) * 800 + Math.sin((frame + i * 70) / 100) * 40,
+    y: 200 + random(`d-y-${i}`) * 1500 + Math.cos((frame + i * 50) / 110) * 40,
   }));
   return (
-    <svg width={1080} height={1920} style={{ position: 'absolute' }} opacity={light ? 0.35 : 0.22}>
-      {Array.from({ length: 13 }).map((_, col) =>
-        Array.from({ length: 23 }).map((__, row) => (
-          <circle
-            key={`${col}-${row}`}
-            cx={col * step + shift}
-            cy={row * step + shift * 0.5}
-            r={3}
-            fill={ink}
+    <svg width={1080} height={1920} style={{ position: 'absolute' }}>
+      <defs>
+        <radialGradient id="bd-node">
+          <stop offset="0" stopColor={ink} stopOpacity={0.7} />
+          <stop offset="1" stopColor={ink} stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      <g opacity={light ? 0.16 : 0.1}>
+        {Array.from({ length: 13 }).map((_, col) =>
+          Array.from({ length: 22 }).map((__, row) => (
+            <circle
+              key={`${col}-${row}`}
+              cx={col * step + shift}
+              cy={row * step + shift * 0.5}
+              r={2.5}
+              fill={ink}
+            />
+          )),
+        )}
+      </g>
+      <g opacity={light ? 0.22 : 0.14}>
+        {nodes.slice(1).map((node, i) => (
+          <line
+            key={i}
+            x1={nodes[i]!.x}
+            y1={nodes[i]!.y}
+            x2={node.x}
+            y2={node.y}
+            stroke={ink}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeDasharray="2 14"
+            strokeDashoffset={-frame}
           />
-        )),
-      )}
-      {nodes.slice(1).map((node, i) => (
-        <line
-          key={i}
-          x1={nodes[i]!.x}
-          y1={nodes[i]!.y}
-          x2={node.x}
-          y2={node.y}
-          stroke={ink}
-          strokeWidth={3}
-          strokeDasharray="10 14"
-          strokeDashoffset={-frame * 1.5}
-        />
-      ))}
+        ))}
+      </g>
       {nodes.map((node, i) => (
         <circle
           key={`n${i}`}
           cx={node.x}
           cy={node.y}
-          r={10 + 3 * Math.sin(frame / 15 + i)}
-          fill={ink}
+          r={26 + 4 * Math.sin(frame / 25 + i)}
+          fill="url(#bd-node)"
+          opacity={light ? 0.5 : 0.35}
         />
       ))}
     </svg>
   );
 }
 
-/** Soft clouds drifting sideways at two depths. */
+/** Soft clouds (blurred edges) drifting sideways at two depths. */
 function Clouds({ light, frame }: { light: boolean; frame: number }) {
-  const fill = light ? '#ffffff' : 'rgba(255,255,255,0.9)';
   return (
     <svg width={1080} height={1920} style={{ position: 'absolute' }}>
-      {Array.from({ length: 7 }).map((_, i) => {
+      <defs>
+        <radialGradient id="bd-cloud">
+          <stop offset="0.35" stopColor="#ffffff" stopOpacity={1} />
+          <stop offset="1" stopColor="#ffffff" stopOpacity={0} />
+        </radialGradient>
+      </defs>
+      {Array.from({ length: 6 }).map((_, i) => {
         const near = i % 2 === 0;
-        const scale = near ? 1.4 : 0.8;
-        const speed = near ? 0.8 : 0.4;
+        const scale = near ? 1.5 : 0.9;
+        const speed = near ? 0.5 : 0.25;
         const x = wrap(frame * speed + random(`a-x-${i}`) * 1600, 1600) - 300;
         const y = 150 + random(`a-y-${i}`) * 1600;
         return (
           <g
             key={i}
             transform={`translate(${x} ${y}) scale(${scale})`}
-            opacity={(near ? 0.4 : 0.22) * (light ? 1.6 : 1)}
+            opacity={(near ? 0.3 : 0.18) * (light ? 1.5 : 1)}
           >
-            <ellipse cx={0} cy={0} rx={110} ry={46} fill={fill} />
-            <ellipse cx={-60} cy={10} rx={70} ry={36} fill={fill} />
-            <ellipse cx={55} cy={14} rx={80} ry={34} fill={fill} />
-            <ellipse cx={10} cy={-28} rx={62} ry={40} fill={fill} />
+            <ellipse cx={0} cy={0} rx={150} ry={70} fill="url(#bd-cloud)" />
+            <ellipse cx={-80} cy={14} rx={100} ry={56} fill="url(#bd-cloud)" />
+            <ellipse cx={80} cy={16} rx={110} ry={54} fill="url(#bd-cloud)" />
           </g>
         );
       })}
