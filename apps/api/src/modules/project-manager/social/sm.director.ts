@@ -53,10 +53,7 @@ export function withScreen(
   };
 }
 
-export async function campaignPalette(
-  db: Database,
-  campaign: PmSmCampaignRow,
-): Promise<SmPaletteColors> {
+async function campaignPalette(db: Database, campaign: PmSmCampaignRow): Promise<SmPaletteColors> {
   const stored = campaignRenderLook(campaign).palette;
   const theme = await renderTheme(db, stored);
   if (theme) return theme.colors;
@@ -293,16 +290,30 @@ export async function directContent(deps: {
     recipe = withScreen(recipe, index, { ...segment, scene });
   }
 
-  // Pictures the scenes ask for by name that the library lacks: drawn before the render.
-  report('Menggambar ilustrasi yang belum ada…');
-  await drawMissingPictures({
-    db,
-    ai,
-    logger,
-    library: new PictureLibrary(library),
-    recipes: [{ recipe, context: content.title }],
-    signal,
-  });
+  // Screens left on the template scene need its pictures (not drawn earlier: most screens
+  // never show them).
+  const fallbacks = recipeScreens(recipe).flatMap((segment, index) =>
+    segment.scene?.status === 'fallback' ? [index] : [],
+  );
+  if (fallbacks.length > 0) {
+    let templateOnly = recipe;
+    recipeScreens(recipe).forEach((segment, index) => {
+      const { scene: _scene, visual, ...rest } = segment;
+      templateOnly = withScreen(templateOnly, index, {
+        ...rest,
+        ...(fallbacks.includes(index) && visual ? { visual } : {}),
+      });
+    });
+    report('Menggambar ilustrasi untuk adegan cadangan…');
+    await drawMissingPictures({
+      db,
+      ai,
+      logger,
+      library: new PictureLibrary(await loadLibrary(db)),
+      recipes: [{ recipe: templateOnly, context: content.title }],
+      signal,
+    });
+  }
 
   const settled = recipeScreens(recipe);
   const ok = targets.filter((index) => settled[index]!.scene?.status === 'ok').length;

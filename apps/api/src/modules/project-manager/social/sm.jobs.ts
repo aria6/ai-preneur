@@ -291,19 +291,17 @@ export function createSmJobs(deps: {
         },
         signal,
       );
-      // Pictures the scripts ask for that the library lacks: drawn now, used right away.
-      progress(job, 'Menggambar ilustrasi yang belum ada…');
-      await drawMissingPictures({
-        db,
-        ai,
-        logger,
-        library,
-        recipes: items.flatMap((item) => {
-          const recipe = recipes.get(item.ref);
-          return recipe ? [{ recipe, context: item.title }] : [];
-        }),
-        signal,
+      // Pictures the template scenes ask for that the library lacks: drawn now, used right
+      // away. Scripts the Sutradara Adegan will direct skip this: their pictures are drawn
+      // with the scenes (and only for screens that fall back to the template).
+      const templated = items.flatMap((item) => {
+        const recipe = recipes.get(item.ref);
+        return recipe && !wantsDirection(recipe) ? [{ recipe, context: item.title }] : [];
       });
+      if (templated.length > 0) {
+        progress(job, 'Menggambar ilustrasi yang belum ada…');
+        await drawMissingPictures({ db, ai, logger, library, recipes: templated, signal });
+      }
 
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);

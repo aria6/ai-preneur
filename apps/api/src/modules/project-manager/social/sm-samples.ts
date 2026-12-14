@@ -1,4 +1,5 @@
 import type {
+  SmDirectedScene,
   SmLanguage,
   SmMusicMood,
   SmSceneVisual,
@@ -305,3 +306,113 @@ export const VOICE_PREVIEW_TEXT: Record<SmLanguage, string> = {
   id: 'Halo! Ini contoh suara narasi untuk video campaign kamu. Kecepatan dan nadanya bisa diatur.',
   en: 'Hi! This is a sample of the narration voice for your campaign videos. Speed and pitch can be adjusted.',
 };
+
+/**
+ * The animasi-2d sample when the Sutradara Adegan is on: a short biorasponik explainer
+ * acted out by the kit's example scenes, so the owner sees the real look (theme, motif,
+ * moving scenes) instead of the template fallback. Indonesian only (the scenes' on-screen
+ * text is Indonesian); same for every template.
+ */
+const DIRECTED_SAMPLE: {
+  example: string;
+  heading: string;
+  text: string;
+  narration: string;
+  scene: Pick<SmDirectedScene, 'sounds' | 'hold'>;
+}[] = [
+  {
+    example: 'hook-gabung',
+    heading: '',
+    text: 'Apa itu biorasponik?',
+    narration:
+      'Mau panen ikan dan sayur sekaligus, dengan air super hemat? Kenalan sama biorasponik!',
+    scene: {
+      sounds: [
+        { word: 'ikan', sound: 'pop', occurrence: 0, offset: 0 },
+        { word: 'sayur', sound: 'pop', occurrence: 0, offset: 0 },
+        { word: 'kenalan', sound: 'bubble', occurrence: 0, offset: 0 },
+        { word: 'biorasponik', sound: 'ding', occurrence: 0, offset: 0 },
+      ],
+      hold: 1.5,
+    },
+  },
+  {
+    example: 'masalah-kolam',
+    heading: 'Masalahnya',
+    text: 'Kotoran dan sisa pakan',
+    narration:
+      'Masalah kolam ikan itu kotoran dan sisa pakan, yang bikin air beracun karena amonia.',
+    scene: {
+      sounds: [
+        { word: 'kotoran', sound: 'bubble', occurrence: 0, offset: 0 },
+        { word: 'beracun', sound: 'ding', occurrence: 0, offset: 0 },
+      ],
+      hold: 0.3,
+    },
+  },
+  {
+    example: 'proses-bioflok',
+    heading: 'Bioflok',
+    text: 'Mikroba mengurai limbah',
+    narration:
+      'Bioflok mengatasinya. Mikroba baik, dibantu oksigen dari aerator, mengurai limbah lalu menggumpal jadi flok, yang bisa dimakan ikan.',
+    scene: {
+      sounds: [
+        { word: 'mikroba', sound: 'pop', occurrence: 0, offset: 0 },
+        { word: 'aerator', sound: 'bubble', occurrence: 0, offset: 0 },
+        { word: 'dimakan', sound: 'bubble', occurrence: 0, offset: 0 },
+      ],
+      hold: 0.3,
+    },
+  },
+  {
+    example: 'siklus',
+    heading: '',
+    text: 'Siklusnya berputar terus',
+    narration:
+      'Air bersih kembali ke kolam. Kolam, filter, tanaman, kolam lagi. Begitu terus berputar.',
+    scene: { sounds: [{ word: 'berputar', sound: 'whoosh', occurrence: 0, offset: 0 }], hold: 0.5 },
+  },
+  {
+    example: 'panggung-dialog',
+    heading: 'Simpan video ini',
+    text: 'Kuncinya cuma dua',
+    narration:
+      'Banyak pemula bingung: pakan apa, berapa kali sehari? Padahal kuncinya cuma dua: pakan cukup, dan air tetap bersih.',
+    scene: { sounds: [{ word: 'bersih', sound: 'ding', occurrence: 0, offset: 0 }], hold: 0.5 },
+  },
+];
+
+/** The directed animasi-2d sample, from the kit's example scenes (name → code). */
+export function directedSampleRecipe(
+  template: SmTemplate,
+  examples: { name: string; code: string }[],
+): SmVideoRecipe | null {
+  const screens = DIRECTED_SAMPLE.map((screen) => {
+    const code = examples.find((example) => example.name === screen.example)?.code;
+    if (!code) return null;
+    return {
+      heading: screen.heading,
+      text: screen.text,
+      narration: screen.narration,
+      // Shown only if a scene failed: a plain picture.
+      visual: icon('ikan'),
+      plan: 'Contoh adegan dari kit animasi.',
+      scene: { status: 'ok' as const, code, version: 1, ...screen.scene },
+    };
+  });
+  if (screens.some((screen) => screen === null)) return null;
+  const [hook, ...rest] = screens as NonNullable<(typeof screens)[number]>[];
+  const cta = rest.pop()!;
+  return {
+    template,
+    visualStyle: 'animasi-2d',
+    musicMood: 'santai',
+    coverTitle: 'Apa itu biorasponik?',
+    hook: hook!,
+    points: rest,
+    cta,
+    caption: 'Contoh video animasi.',
+    hashtags: ['contoh'],
+  };
+}

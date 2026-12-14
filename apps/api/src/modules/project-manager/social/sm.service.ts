@@ -40,7 +40,7 @@ import {
 } from '@ai-preneur/shared';
 import type { z } from 'zod';
 
-import { listEdgeVoices, previewVoice } from '@ai-preneur/video';
+import { kitExamples, listEdgeVoices, previewVoice } from '@ai-preneur/video';
 
 import type { VideoConfig } from '../../../config/env.js';
 import { AppError, conflict, notFound } from '../../../core/errors.js';
@@ -56,7 +56,7 @@ import { toActiveJobDto, toMandateDto } from '../pm.mappers.js';
 import { createPmRepository } from '../pm.repository.js';
 import type { PmWorker } from '../pm.worker.js';
 import { queueJob } from '../pm.workflow.js';
-import { sampleRecipe, VOICE_PREVIEW_TEXT } from './sm-samples.js';
+import { directedSampleRecipe, sampleRecipe, VOICE_PREVIEW_TEXT } from './sm-samples.js';
 import {
   campaignRenderLook,
   campaignVoice,
@@ -1013,7 +1013,10 @@ export function createSmService(deps: {
           campaignId: campaign.id,
           kind: 'sample',
           template,
-          recipe: sampleRecipe(template, campaign.language as SmLanguage, visualStyle),
+          recipe:
+            (visualStyle === 'animasi-2d' && campaign.language === 'id' && video.directorEnabled
+              ? directedSampleRecipe(template, kitExamples())
+              : null) ?? sampleRecipe(template, campaign.language as SmLanguage, visualStyle),
           voice: campaignRenderLook(campaign),
           requestedById: auth.user.id,
         });

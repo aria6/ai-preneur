@@ -112,6 +112,9 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
     (`remotion/Directed.tsx`) mengukur benda bertanda di 3 frame (setelah layout selesai) dan menolak adegan bila
     dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar;
     `<Gambar nama>` yang tidak ada di pustaka juga ditolak (nama baru dicoba digambar Ilustrator sebelum cek).
+  - Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
+    diarahkan dilewati saat Creator selesai). Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
+    kit (`directedSampleRecipe`, `sm-samples.ts`), sehingga tema dan motif latar terlihat seperti hasil asli.
   - **Kit animasi** (`packages/video/src/remotion/kit`, diimpor `@aip/kit`): Fish, Tank, Plant, Bacterium,
     Molecule, Bubble, FlowArrow, Flok, Aerator, Filter, MiniSystem, ikon, Heading, Card, Tag, ItemList,
     CheckBadge/CrossBadge, Gambar (Pustaka Ilustrasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.
