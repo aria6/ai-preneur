@@ -76,6 +76,8 @@ const envSchema = z.object({
   VIDEO_RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
   /** Sutradara Adegan: the AI writes an animation scene (code) per animasi-2d screen. */
   VIDEO_DIRECTOR_ENABLED: booleanString.default(true),
+  /** Penilai Adegan: the AI looks at stills of the directed scenes and fixes unclear ones. */
+  VIDEO_DIRECTOR_REVIEW: booleanString.default(true),
   /**
    * Local clone of the scene-code repository (e.g. aria6/ai-preneur-videos): every directed
    * video is written there as a folder and committed. Empty = no mirror.
@@ -152,6 +154,8 @@ export interface VideoConfig {
   coverSecret: string | null;
   /** Sutradara Adegan on (VIDEO_DIRECTOR_ENABLED). */
   directorEnabled: boolean;
+  /** Penilai Adegan on (VIDEO_DIRECTOR_REVIEW). */
+  directorReview: boolean;
   /** Local clone of the scene-code repository, or null (no mirror). */
   repoDir: string | null;
   repoPush: boolean;
@@ -263,6 +267,7 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
         publicUrl: env.VIDEO_PUBLIC_URL ? env.VIDEO_PUBLIC_URL.replace(/\/+$/, '') : null,
         coverSecret: env.SOCIAL_CREDENTIALS_KEY || null,
         directorEnabled: env.VIDEO_DIRECTOR_ENABLED,
+        directorReview: env.VIDEO_DIRECTOR_REVIEW,
         repoDir: env.VIDEO_REPO_DIR ? resolve(env.VIDEO_REPO_DIR) : null,
         repoPush: env.VIDEO_REPO_PUSH,
       },

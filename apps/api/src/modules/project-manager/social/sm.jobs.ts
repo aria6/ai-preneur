@@ -36,7 +36,7 @@ import { taskResultsOf } from '../pm.mappers.js';
 import { createSmRepository } from './sm.repository.js';
 import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
-import { directContent } from './sm.director.js';
+import { carryOverScenes, directContent } from './sm.director.js';
 import type { VideoRepo } from './sm.video-repo.js';
 import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
 import { listThemes, themeRef } from './sm.themes.js';
@@ -319,14 +319,19 @@ export function createSmJobs(deps: {
           // Changed meanwhile (cancelled, a newer revision note): leave it for the next run.
           if (!content || !recipe || content.status !== 'scripting') continue;
           if (content.revisionNote !== item.revisionNote) continue;
+          // A revision keeps the scenes of the screens it did not change.
+          const revised =
+            item.revisionNote && content.recipe
+              ? carryOverScenes(content.recipe as SmVideoRecipe, recipe)
+              : recipe;
           // Scenes to direct first (next run, one video at a time); otherwise render now.
-          if (wantsDirection(recipe))
+          if (wantsDirection(revised))
             await txSm.updateContent(content.id, {
-              recipe,
+              recipe: revised,
               revisionNote: null,
               errorMessage: null,
             });
-          else await queueContentRender(tx, current, content, recipe, null);
+          else await queueContentRender(tx, current, content, revised, null);
         }
       });
       onRendersQueued();

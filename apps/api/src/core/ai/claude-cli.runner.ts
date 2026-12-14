@@ -25,8 +25,9 @@ const oneLine = (text: string, max = 300) => text.replace(/\s+/g, ' ').trim().sl
  *   claude -p <prompt> --output-format json [--allowedTools=WebSearch,WebFetch] --max-turns N
  *
  * The CLI uses whatever account is logged in on the server (`claude` → /login) and
- * its quota. It runs in an empty working directory and is only allowed the web tools,
- * so it cannot read or change files of the app.
+ * its quota. It runs in an empty working directory and is only allowed the web tools
+ * (or reading one given folder, e.g. rendered stills), so it cannot read or change files
+ * of the app.
  */
 export function createClaudeCliRunner(deps: {
   bin: string;
@@ -50,6 +51,8 @@ export function createClaudeCliRunner(deps: {
         String(options.maxTurns),
       ];
       if (options.tools === 'web') args.push('--allowedTools=WebSearch,WebFetch');
+      if (options.tools === 'read' && options.readDir)
+        args.push('--allowedTools=Read', '--add-dir', options.readDir);
       if (model) args.push('--model', model);
 
       const started = Date.now();

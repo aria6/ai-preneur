@@ -115,6 +115,14 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   - Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
     diarahkan dilewati saat Creator selesai). Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
     kit (`directedSampleRecipe`, `sm-samples.ts`), sehingga tema dan motif latar terlihat seperti hasil asli.
+  - **Komposisi & Penilai Adegan**: satu layar = satu gambar penjelas yang tersambung; bagian yang tersambung
+    dibungkus `data-grup` (boleh bersentuhan). Inspector juga menolak panggung yang terlalu kosong (benda
+    bertanda + grup < 30% area adegan, dinilai di frame akhir). Adegan yang lolos cek lalu dilihat **Penilai
+    Adegan** (`ai/sm-reviewer.ts`, Claude CLI dengan tool Read hanya ke folder still): layar yang maksudnya tidak
+    tertangkap tanpa suara diperbaiki sekali; bila perbaikannya tidak lolos cek, versi yang lolos tetap dipakai.
+    Matikan dengan `VIDEO_DIRECTOR_REVIEW=false`. `<Gambar>` beralas lingkaran (gaya seragam), default 300 px.
+  - **Revisi tidak dari nol** (`carryOverScenes`): layar yang narasi dan rencana adegannya tidak berubah memakai
+    adegan lamanya; Creator diminta menyalin persis layar yang tidak terkait catatan revisi.
   - **Kit animasi** (`packages/video/src/remotion/kit`, diimpor `@aip/kit`): Fish, Tank, Plant, Bacterium,
     Molecule, Bubble, FlowArrow, Flok, Aerator, Filter, MiniSystem, ikon, Heading, Card, Tag, ItemList,
     CheckBadge/CrossBadge, Gambar (Pustaka Ilustrasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.

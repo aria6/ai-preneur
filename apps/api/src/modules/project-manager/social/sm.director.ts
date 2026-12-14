@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -39,6 +39,30 @@ const CHECK_TIMEOUT_MS = 10 * 60_000;
 const screenLabel = (recipe: SmVideoRecipe, index: number) =>
   index === 0 ? 'Hook' : index === recipe.points.length + 1 ? 'CTA' : `Poin ${index}`;
 
+const same = (a: string | undefined, b: string | undefined) =>
+  (a ?? '').trim() === (b ?? '').trim();
+
+/**
+ * A revised script with the scenes of the screens it left as they were (same narration and
+ * scene plan) carried over: only changed screens are directed again.
+ */
+export function carryOverScenes(previous: SmVideoRecipe, next: SmVideoRecipe): SmVideoRecipe {
+  const before = recipeScreens(previous);
+  let result = next;
+  recipeScreens(next).forEach((segment, index) => {
+    if (segment.scene) return;
+    const match = before.find(
+      (old) =>
+        old.scene?.status === 'ok' &&
+        old.scene.code &&
+        same(old.narration, segment.narration) &&
+        same(old.plan, segment.plan),
+    );
+    if (match?.scene) result = withScreen(result, index, { ...segment, scene: match.scene });
+  });
+  return result;
+}
+
 /** The recipe with screen `index` replaced. */
 export function withScreen(
   recipe: SmVideoRecipe,
@@ -67,8 +91,11 @@ async function runCheck(
   recipe: SmVideoRecipe,
   library: Awaited<ReturnType<typeof loadLibrary>>,
   palette: SmPaletteColors,
-): Promise<Map<number, string[]>> {
+  /** Keep the stills (the caller removes `dir`). */
+  keep = false,
+): Promise<{ errors: Map<number, string[]>; dir: string; stills: (screen: number) => string[] }> {
   const workDir = await mkdtemp(join(tmpdir(), 'aip-adegan-'));
+  let kept = false;
   try {
     const job: RenderJob = {
       recipe,
@@ -118,9 +145,23 @@ async function runCheck(
         }
       });
     });
-    return new Map((result.checks ?? []).map((check) => [check.screen, check.errors]));
+    const files = await readdir(workDir);
+    kept = keep;
+    return {
+      errors: new Map((result.checks ?? []).map((check) => [check.screen, check.errors])),
+      dir: workDir,
+      // uji-<screen>-<frame>.jpeg, in time order.
+      stills: (screen) =>
+        files
+          .filter((name) => name.startsWith(`uji-${screen}-`) && name.endsWith('.jpeg'))
+          .toSorted(
+            (a, b) =>
+              Number(a.split('-')[2]?.split('.')[0]) - Number(b.split('-')[2]?.split('.')[0]),
+          )
+          .map((name) => join(workDir, name)),
+    };
   } finally {
-    await rm(workDir, { recursive: true, force: true });
+    if (!kept) await rm(workDir, { recursive: true, force: true });
   }
 }
 
@@ -181,47 +222,12 @@ export async function directContent(deps: {
   };
 
   const rounds: Record<string, unknown>[] = [];
-  let todo = targets;
-  for (let round = 0; round <= FIX_ROUNDS && todo.length > 0; round++) {
-    const mode = round === 0 ? 'write' : 'fix';
-    report(
-      mode === 'write'
-        ? `Menulis adegan ${todo.length} layar…`
-        : `Memperbaiki ${todo.length} layar (putaran ${round} dari ${FIX_ROUNDS})…`,
-    );
-    try {
-      const { scenes, meta } = await ai.smDirector(
-        {
-          title: content.title,
-          palette,
-          screens: todo.map((index) => asked(index, mode)),
-          pictures,
-          kit,
-          mode,
-        },
-        signal,
-      );
-      rounds.push({ mode, screens: todo.length, ...meta });
-      for (const [index, draft] of scenes) drafts.set(index, draft);
-    } catch (error) {
-      // A failed fix round keeps the drafts we have; a failed first write has nothing.
-      if (signal.aborted) throw error;
-      logger.warn('Sutradara Adegan failed', {
-        contentId: content.id,
-        round,
-        message: error instanceof Error ? error.message : String(error),
-      });
-      rounds.push({ mode, failed: error instanceof Error ? error.message : String(error) });
-      if (round === 0) break;
-    }
-    for (const index of todo)
-      if (!drafts.has(index)) errors.set(index, ['AI tidak menulis adegan ini.']);
-    const checkable = todo.filter((index) => drafts.has(index));
-    if (checkable.length === 0) break;
-    // Only the screens being checked carry code.
+
+  /** The given drafts, checked (pictures they name that the library lacks drawn first). */
+  const checkDrafts = async (indexes: number[], keep = false) => {
     let checkRecipe = recipe;
     screens.forEach((segment, index) => {
-      const draft = checkable.includes(index) ? drafts.get(index) : undefined;
+      const draft = indexes.includes(index) ? drafts.get(index) : undefined;
       const { scene: _scene, ...rest } = segment;
       checkRecipe = withScreen(
         checkRecipe,
@@ -229,8 +235,6 @@ export async function directContent(deps: {
         draft ? { ...rest, scene: { status: 'ok', version: 0, ...draft } } : rest,
       );
     });
-    // Pictures the drafts name that the library lacks: drawn first, so the check (and
-    // the video) show them instead of a word badge.
     const missing = missingPictures(checkRecipe, new PictureLibrary(library));
     if (missing.length > 0) {
       report(`Menggambar ${missing.length} ilustrasi yang belum ada…`);
@@ -244,18 +248,119 @@ export async function directContent(deps: {
       });
       library = await loadLibrary(db);
     }
-    report(`Mengecek adegan ${checkable.length} layar…`);
-    let results: Map<number, string[]>;
+    return runCheck(config, checkRecipe, library, palette, keep);
+  };
+
+  /** Asks the Sutradara for (re)written scenes; false when the call failed. */
+  const write = async (indexes: number[], mode: 'write' | 'fix', round: number) => {
     try {
-      results = await runCheck(config, checkRecipe, library, palette);
+      const { scenes, meta } = await ai.smDirector(
+        {
+          title: content.title,
+          palette,
+          screens: indexes.map((index) => asked(index, mode)),
+          pictures,
+          kit,
+          mode,
+        },
+        signal,
+      );
+      rounds.push({ mode, screens: indexes.length, ...meta });
+      for (const [index, draft] of scenes) drafts.set(index, draft);
+      return true;
+    } catch (error) {
+      if (signal.aborted) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      logger.warn('Sutradara Adegan failed', { contentId: content.id, round, message });
+      rounds.push({ mode, failed: message });
+      return false;
+    }
+  };
+
+  let todo = targets;
+  for (let round = 0; round <= FIX_ROUNDS && todo.length > 0; round++) {
+    const mode = round === 0 ? 'write' : 'fix';
+    report(
+      mode === 'write'
+        ? `Menulis adegan ${todo.length} layar…`
+        : `Memperbaiki ${todo.length} layar (putaran ${round} dari ${FIX_ROUNDS})…`,
+    );
+    // A failed fix round keeps the drafts we have; a failed first write has nothing.
+    if (!(await write(todo, mode, round)) && round === 0) break;
+    for (const index of todo)
+      if (!drafts.has(index)) errors.set(index, ['AI tidak menulis adegan ini.']);
+    const checkable = todo.filter((index) => drafts.has(index));
+    if (checkable.length === 0) break;
+    report(`Mengecek adegan ${checkable.length} layar…`);
+    try {
+      const { errors: results } = await checkDrafts(checkable);
+      for (const index of checkable) errors.set(index, results.get(index) ?? ['Tidak ikut dicek.']);
     } catch (error) {
       const message = `Cek adegan gagal dijalankan: ${error instanceof Error ? error.message : String(error)}`;
       logger.warn('Scene check failed to run', { contentId: content.id, message });
       for (const index of checkable) errors.set(index, [message]);
       break;
     }
-    for (const index of checkable) errors.set(index, results.get(index) ?? ['Tidak ikut dicek.']);
     todo = checkable.filter((index) => (errors.get(index)?.length ?? 0) > 0);
+  }
+
+  // Penilai Adegan: the scenes that passed are looked at as a viewer would; what is unclear
+  // is fixed once. A fix that does not pass the checks keeps the scene that did.
+  const passed = targets.filter(
+    (index) => drafts.has(index) && (errors.get(index)?.length ?? 1) === 0,
+  );
+  if (config.directorReview && passed.length > 0) {
+    report(`Menilai tampilan ${passed.length} layar…`);
+    let dir: string | null = null;
+    let approved = new Map<number, SmDirectedDraft>();
+    try {
+      const look = await checkDrafts(passed, true);
+      dir = look.dir;
+      const shown = passed.filter((index) => look.stills(index).length > 0);
+      const { verdicts, meta } = await ai.smReviewer(
+        {
+          title: content.title,
+          dir: look.dir,
+          screens: shown.map((index) => ({
+            index,
+            label: screenLabel(recipe, index),
+            narration: screens[index]!.narration,
+            plan: screens[index]!.plan ?? '',
+            stills: look.stills(index),
+          })),
+        },
+        signal,
+      );
+      rounds.push({ mode: 'review', screens: shown.length, ...meta });
+      const unclear = shown.filter((index) => verdicts.get(index)?.ok === false);
+      if (unclear.length > 0) {
+        approved = new Map(unclear.map((index) => [index, drafts.get(index)!]));
+        for (const index of unclear)
+          errors.set(
+            index,
+            verdicts.get(index)!.problems.map((problem) => `Penilaian visual: ${problem}`),
+          );
+        report(`Memperbaiki tampilan ${unclear.length} layar…`);
+        if (await write(unclear, 'fix', FIX_ROUNDS + 1)) {
+          report(`Mengecek adegan ${unclear.length} layar…`);
+          const { errors: results } = await checkDrafts(unclear);
+          for (const index of unclear)
+            if ((results.get(index)?.length ?? 1) > 0) drafts.set(index, approved.get(index)!);
+        } else for (const [index, draft] of approved) drafts.set(index, draft);
+        for (const index of unclear) errors.set(index, []);
+      }
+    } catch (error) {
+      if (signal.aborted) throw error;
+      // The review is an extra: the scenes that passed the checks stay.
+      logger.warn('Scene review failed', {
+        contentId: content.id,
+        message: error instanceof Error ? error.message : String(error),
+      });
+      for (const [index, draft] of approved) drafts.set(index, draft);
+      for (const index of passed) errors.set(index, []);
+    } finally {
+      if (dir) await rm(dir, { recursive: true, force: true });
+    }
   }
 
   for (const index of targets) {

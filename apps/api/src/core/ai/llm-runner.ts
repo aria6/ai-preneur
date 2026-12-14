@@ -4,8 +4,13 @@
  * Code CLI to the Anthropic API later only means another LlmRunner.
  */
 export interface LlmRunOptions {
-  /** `web` allows web search + fetching pages; `none` allows no tools at all. */
-  tools: 'web' | 'none';
+  /**
+   * `web` allows web search + fetching pages; `none` allows no tools at all; `read` allows
+   * only reading files in `readDir` (e.g. looking at rendered stills).
+   */
+  tools: 'web' | 'none' | 'read';
+  /** Folder the `read` tool may open. */
+  readDir?: string;
   timeoutMs: number;
   /** Upper bound of agentic turns (tool calls + answers). */
   maxTurns: number;

@@ -133,7 +133,7 @@ function itemBlock(item: SmCreatorItem): string {
     lines.push(`REVISI diminta owner: "${item.revision.note}"`);
     if (item.revision.previous)
       lines.push(
-        `Naskah sebelumnya (perbaiki sesuai catatan; pertahankan visualStyle dan musicMood-nya kecuali catatan meminta lain): ${JSON.stringify(withoutScenes(item.revision.previous))}`,
+        `Naskah sebelumnya (perbaiki sesuai catatan; pertahankan visualStyle dan musicMood-nya kecuali catatan meminta lain; layar yang TIDAK terkait catatan: salin narration dan plan-nya PERSIS sama supaya animasinya dipakai ulang): ${JSON.stringify(withoutScenes(item.revision.previous))}`,
       );
   }
   return lines.filter(Boolean).join('\n');
