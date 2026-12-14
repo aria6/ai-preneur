@@ -63,7 +63,7 @@ export default function Adegan() {
     <AbsoluteFill>
       <Heading title="Siklusnya berputar terus" />
       <svg width={1080} height={1920} style={{ position: 'absolute' }}>
-        <circle cx={CX} cy={CY} r={R + 70} fill="rgba(255,255,255,0.55)" />
+        <circle data-grup="siklus" cx={CX} cy={CY} r={R + 70} fill="rgba(255,255,255,0.55)" />
         {ARCS.map((arc, i) => {
           const s = pt(arc.from + GAP);
           const e = pt(arc.to - GAP);

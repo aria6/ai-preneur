@@ -71,18 +71,27 @@ export default function Adegan() {
         </div>
       </div>
       <svg width={1080} height={1920} style={{ position: 'absolute' }}>
-        <g opacity={1 - merge}>
-          <g transform={`translate(${toC(290, 540)} ${toC(820, 950)}) scale(${sFish})`}>
+        <g data-grup="tiga-bahan" opacity={1 - merge}>
+          <g
+            data-benda="lingkaran gambar"
+            transform={`translate(${toC(290, 540)} ${toC(820, 950)}) scale(${sFish})`}
+          >
             <circle r={170} fill={C.white} />
             <circle r={150} fill="#DDF5FF" />
             <Fish x={0} y={0} size={2.3} />
           </g>
-          <g transform={`translate(${toC(790, 540)} ${toC(820, 950)}) scale(${sPlant})`}>
+          <g
+            data-benda="lingkaran gambar"
+            transform={`translate(${toC(790, 540)} ${toC(820, 950)}) scale(${sPlant})`}
+          >
             <circle r={170} fill={C.white} />
             <circle r={150} fill="#E2F8E6" />
             <Plant x={0} y={100} growth={1} />
           </g>
-          <g transform={`translate(${toC(540, 540)} ${toC(1170, 950)}) scale(${sDrop})`}>
+          <g
+            data-benda="lingkaran gambar"
+            transform={`translate(${toC(540, 540)} ${toC(1170, 950)}) scale(${sDrop})`}
+          >
             <circle r={170} fill={C.white} />
             <g transform="translate(-150 -150)">
               <DropIcon size={300} />
@@ -90,6 +99,7 @@ export default function Adegan() {
           </g>
         </g>
         <g
+          data-grup="sistem"
           transform={`translate(540 950) scale(${sSystem}) translate(-540 -950)`}
           opacity={Math.min(1, sSystem)}
         >

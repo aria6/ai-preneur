@@ -240,19 +240,23 @@ export function ItemList({
 
 /**
  * A picture from the Pustaka Ilustrasi by name (e.g. "ikan nila", "selada"), as HTML
- * centered on (x, y). Unknown name → the word in a round badge.
+ * centered on (x, y), on a soft round plate so pictures from different sets look like one
+ * family (`alas={false}` when it sits inside your own drawing). Use it for things the kit
+ * has no component for; keep it ≥ 220 px.
  */
 export function Gambar({
   nama,
   x,
   y,
-  size = 260,
+  size = 300,
   s = 1,
+  alas = true,
 }: {
   nama: string;
   x: number;
   y: number;
   size?: number;
+  alas?: boolean;
   /** Scale (0→1 to pop it in). */
   s?: number;
 }) {
@@ -277,7 +281,20 @@ export function Gambar({
         transform: `scale(${Math.max(0.001, s)})`,
       }}
     >
-      <Picture name={key ?? nama} size={size} fallback={nama} />
+      {alas && (
+        <div
+          style={{
+            position: 'absolute',
+            inset: -size * 0.06,
+            borderRadius: '50%',
+            background: 'rgba(255,255,255,0.55)',
+            boxShadow: '0 14px 30px rgba(14,42,59,0.12)',
+          }}
+        />
+      )}
+      <div style={{ position: 'absolute', inset: alas ? size * 0.08 : 0 }}>
+        <Picture name={key ?? nama} size={alas ? size * 0.84 : size} fallback={nama} />
+      </div>
     </div>
   );
 }

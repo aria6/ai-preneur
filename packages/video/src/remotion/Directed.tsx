@@ -4,7 +4,7 @@ import * as Remotion from 'remotion';
 import { AbsoluteFill, cancelRender, continueRender, delayRender, useCurrentFrame } from 'remotion';
 
 import * as Kit from './kit';
-import { SceneContext, type SceneInfo } from './kit/anim';
+import { SceneContext, useScene, type SceneInfo } from './kit/anim';
 
 /**
  * Runs the Sutradara Adegan's scene code (already compiled to CommonJS on the server) inside
@@ -100,6 +100,9 @@ const CAPTION_TOP = 1440;
 const LABEL_BOTTOM = 200;
 /** Two objects collide when they share more than this part of the smaller one. */
 const MAX_OVERLAP = 0.15;
+/** The scene area (y 560–1400) and how much of it the main objects must fill. */
+const STAGE = { left: 60, top: 560, width: 960, height: 840 };
+const MIN_FILL = 0.3;
 
 function visibleOpacity(element: Element, root: Element): number {
   let opacity = 1;
@@ -109,7 +112,7 @@ function visibleOpacity(element: Element, root: Element): number {
 }
 
 /** What is wrong with the layout of the frame (empty = fine). */
-function layoutProblems(root: Element, origin: DOMRect): string[] {
+function layoutProblems(root: Element, origin: DOMRect, judgeFill: boolean): string[] {
   // Page pixels → video pixels (the page may draw the frame scaled).
   const k = 1080 / origin.width;
   const items = Array.from(root.querySelectorAll('[data-benda], [data-tempel]'))
@@ -150,8 +153,11 @@ function layoutProblems(root: Element, origin: DOMRect): string[] {
       const a = items[i]!;
       const b = items[j]!;
       if (a.sticker || b.sticker) continue;
-      // One inside the other (a fish in its pond, an icon on its card) is by design.
+      // One inside the other (a fish in its pond, an icon on its card) is by design, and so
+      // are the parts of one group (a pond, its pipe and the plant bed it feeds).
       if (a.element.contains(b.element) || b.element.contains(a.element)) continue;
+      const group = a.element.closest('[data-grup]');
+      if (group && group === b.element.closest('[data-grup]')) continue;
       const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
       const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (w <= 0 || h <= 0) continue;
@@ -159,6 +165,40 @@ function layoutProblems(root: Element, origin: DOMRect): string[] {
       if (share > MAX_OVERLAP)
         problems.push(`"${a.name}" menimpa "${b.name}" (${Math.round(share * 100)}% tertutup)`);
     }
+  // An empty stage: the main objects (and groups) cover too little of it.
+  if (judgeFill) {
+    const areas = [
+      ...items.filter((item) => item.name !== 'judul' && !item.sticker),
+      ...Array.from(root.querySelectorAll('[data-grup]')).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          left: (rect.left - origin.left) * k,
+          top: (rect.top - origin.top) * k,
+          right: (rect.right - origin.left) * k,
+          bottom: (rect.bottom - origin.top) * k,
+        };
+      }),
+    ];
+    let covered = 0;
+    const columns = 32;
+    const rows = 28;
+    for (let col = 0; col < columns; col++)
+      for (let row = 0; row < rows; row++) {
+        const x = STAGE.left + ((col + 0.5) * STAGE.width) / columns;
+        const y = STAGE.top + ((row + 0.5) * STAGE.height) / rows;
+        if (
+          areas.some(
+            (area) => x >= area.left && x <= area.right && y >= area.top && y <= area.bottom,
+          )
+        )
+          covered++;
+      }
+    const share = covered / (columns * rows);
+    if (share < MIN_FILL)
+      problems.push(
+        `panggung terlalu kosong: benda utama hanya mengisi ${Math.round(share * 100)}% area adegan (min ${Math.round(MIN_FILL * 100)}%) — perbesar benda atau satukan jadi satu ilustrasi yang mengisi panggung`,
+      );
+  }
   return problems;
 }
 
@@ -169,6 +209,7 @@ function layoutProblems(root: Element, origin: DOMRect): string[] {
  */
 function Inspector() {
   const frame = useCurrentFrame();
+  const { duration } = useScene();
   const anchor = React.useRef<HTMLDivElement>(null);
   const [handle] = React.useState(() => delayRender('Cek tata letak adegan'));
   React.useEffect(() => {
@@ -184,17 +225,18 @@ function Inspector() {
         else continueRender(handle);
         return;
       }
-      const problems = layoutProblems(root, origin);
+      // Fill is judged near the end, once everything has appeared.
+      const problems = layoutProblems(root, origin, frame >= duration * 0.75);
       if (problems.length > 0)
         cancelRender(
           new Error(
-            `Tata letak bertabrakan di frame ${frame}: ${[...new Set(problems)].slice(0, 5).join('; ')}.`,
+            `Tata letak bermasalah di frame ${frame}: ${[...new Set(problems)].slice(0, 5).join('; ')}.`,
           ),
         );
       else continueRender(handle);
     };
     raf = requestAnimationFrame(() => (raf = requestAnimationFrame(run)));
     return () => cancelAnimationFrame(raf);
-  }, [frame, handle]);
+  }, [frame, duration, handle]);
   return <div ref={anchor} style={{ display: 'none' }} />;
 }
