@@ -105,9 +105,13 @@ export function productionStatus(
       canRetry: false,
     };
   }
+  const what = content.revisionNote ? 'merevisi naskah' : 'menulis naskah';
   return {
     tone: 'waiting',
-    text: job?.status === 'running' ? 'Menunggu giliran Creator…' : 'Menunggu Creator mulai…',
+    text:
+      job?.status === 'running'
+        ? `Menunggu giliran Creator ${what}…`
+        : `Menunggu Creator mulai ${what}…`,
     detail: null,
     canRetry: false,
   };

@@ -566,7 +566,10 @@ export function ContentPanel({
   const reschedulable = !['publishing', 'published', 'cancelled'].includes(status);
   const minutesLeft = (new Date(content.scheduledAt).getTime() - openedAt) / 60_000;
   const locked = minutesLeft < SM_REVIEW_DEADLINE_MINUTES;
-  const hasVideo = render?.status === 'succeeded' && !content.mediaDeleted;
+  // While a new version is being made the old video is gone from view (it is replaced and
+  // its file removed once the new one is rendered): the progress shows instead.
+  const hasVideo =
+    render?.status === 'succeeded' && !content.mediaDeleted && status !== 'scripting';
 
   if (mode === 'edit' && recipe)
     return (
