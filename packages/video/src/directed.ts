@@ -11,7 +11,7 @@ import ts from 'typescript';
  */
 
 /** Modules a scene may import. */
-export const SCENE_IMPORTS = ['react', 'react/jsx-runtime', 'remotion', '@aip/kit'] as const;
+const SCENE_IMPORTS = ['react', 'react/jsx-runtime', 'remotion', '@aip/kit'] as const;
 
 /** Package root (src/.. or dist/..): the kit sources and node_modules live there. */
 const PACKAGE_ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -199,8 +199,10 @@ export function kitReference(): string {
           ? ts.getModifiers(statement)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
           : false;
         // Prop types are shown even when not exported (components refer to them).
-        const isType = ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement);
-        if (!exported && !isType) continue;
+        const propsType =
+          (ts.isTypeAliasDeclaration(statement) || ts.isInterfaceDeclaration(statement)) &&
+          /^(P|Props)$/.test(statement.name.text);
+        if (!exported && !propsType) continue;
         const comments = (ts.getLeadingCommentRanges(source, statement.getFullStart()) ?? [])
           .map((range) => source.slice(range.pos, range.end))
           .join('\n');
@@ -229,14 +231,4 @@ export function kitReference(): string {
     .join('\n\n');
 }
 
-/** Example scenes (checked like any scene) for the Sutradara's prompt: name → code. */
-export function kitExamples(): { name: string; code: string }[] {
-  const dir = join(KIT_DIR, 'examples');
-  return readdirSync(dir)
-    .filter((name) => name.endsWith('.tsx'))
-    .toSorted()
-    .map((name) => ({
-      name: name.replace(/\.tsx$/, ''),
-      code: readFileSync(join(dir, name), 'utf8'),
-    }));
-}
+export { kitExamples } from './kit-examples.js';

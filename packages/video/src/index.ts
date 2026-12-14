@@ -7,6 +7,8 @@ export {
   scenePictureNames,
   type LibraryPicture,
 } from './assets/catalog.js';
+export { kitExamples } from './kit-examples.js';
+
 /**
  * The kit reference and example scenes for the Sutradara Adegan's prompt. Loaded on demand
  * (it pulls in the TypeScript compiler).
