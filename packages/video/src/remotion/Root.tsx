@@ -78,6 +78,8 @@ export function RemotionRoot() {
         fps={FPS}
         durationInFrames={1}
         defaultProps={coverProps}
+        // A cover with the hook scene is the still at that scene's frame.
+        calculateMetadata={({ props }) => ({ durationInFrames: (props.scene?.frame ?? 0) + 1 })}
       />
       <Composition
         id="Reel"

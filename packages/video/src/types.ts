@@ -68,5 +68,17 @@ export interface CoverProps {
   backdrop?: SmBackdrop;
   label: string;
   pictures: Record<string, string>;
+  /**
+   * The hook's directed scene (animasi-2d): the cover shows its stage at `frame` (frozen)
+   * under the title, so the cover looks like the video. Null = picture cover.
+   */
+  scene?: { js: string; frame: number; info: CoverSceneInfo } | null;
   [key: string]: unknown;
+}
+
+export interface CoverSceneInfo {
+  heading: string;
+  text: string;
+  words: ReelWord[];
+  duration: number;
 }

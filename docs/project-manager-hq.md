@@ -113,7 +113,7 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
     dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar.
   - **Sutradara tidak memakai Pustaka Ilustrasi**: semua benda dari kit atau SVG buatan AI bergaya kit, supaya
     gaya satu video seragam dan gambarnya pas dengan maksud adegan. Pustaka tetap dipakai adegan template
-    cadangan, gaya "teks", dan cover. Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
+    cadangan dan cover video yang hook-nya tidak diarahkan. Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
     diarahkan dilewati saat Creator selesai). Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
     kit (`directedSampleRecipe`, `sm-samples.ts`), sehingga tema dan motif latar terlihat seperti hasil asli.
   - **Komposisi & Penilai Adegan**: satu layar = satu gambar penjelas yang tersambung; bagian yang tersambung
@@ -155,7 +155,9 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `DELETE /:id`.
 - **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,
   ≤ 40 karakter; kosong = teks hook) + gambar utama hook + palet + nama akun, semua di y 300–1600 (aman
-  untuk crop 4:5 grid profil). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
+  untuk crop 4:5 grid profil). Video animasi 2D dengan hook dari Sutradara Adegan: gambarnya adalah panggung
+  adegan hook itu sendiri (y 540–1420, diambil ~12 frame sebelum layar hook selesai; mode `cover` memperkirakan
+  waktu kata dari teks narasi), jadi cover sama gayanya dengan video dan tidak memakai Pustaka Ilustrasi. Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
   judul cover/caption/hashtag, video tidak dirender ulang — cover dibuat ulang langsung
   (`RenderWorker.refreshCover`, render-cli `mode: 'cover'`). Saat diunggah, cover dikirim sebagai
   `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari

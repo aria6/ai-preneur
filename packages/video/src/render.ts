@@ -244,8 +244,46 @@ function lookOf(job: RenderJob): { palette: SmPaletteColors; backdrop: SmBackdro
   return { palette, backdrop };
 }
 
-/** Cover: the Creator's cover title (or the hook) and the hook's main picture. */
-function coverProps(job: RenderJob, recipe: SmVideoRecipe, library: PictureLibrary): CoverProps {
+/** The hook's directed scene as the cover shows it: timing from the render, or estimated. */
+interface CoverScene {
+  js: string;
+  words: ReelWord[];
+  duration: number;
+}
+
+/** Hook scene for a cover-only render (no narration): word timing estimated from the text. */
+function estimatedCoverScene(recipe: SmVideoRecipe): CoverScene | null {
+  const scene = recipe.hook.scene;
+  if (recipe.visualStyle !== 'animasi-2d' || scene?.status !== 'ok') return null;
+  const perWord = Math.round(0.38 * SM_VIDEO.fps);
+  const words = recipe.hook.narration
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((text, index) => ({
+      text,
+      from: index * perWord,
+      to: index * perWord + perWord - 1,
+      breakAfter: false,
+    }));
+  const seconds = (words.length * perWord) / SM_VIDEO.fps + PAUSE_SEC + scene.hold;
+  return {
+    js: compileScene(scene.code),
+    words,
+    duration: Math.ceil(Math.max(MIN_SEGMENT_SEC, seconds) * SM_VIDEO.fps),
+  };
+}
+
+/**
+ * Cover: the Creator's cover title (or the hook) over the hook's directed scene (frozen near
+ * its end, so everything has appeared) — or, without one, over the hook's main picture.
+ */
+function coverProps(
+  job: RenderJob,
+  recipe: SmVideoRecipe,
+  library: PictureLibrary,
+  hookScene: CoverScene | null,
+): CoverProps {
   const title = recipe.coverTitle?.trim() || recipe.hook.text;
   const picture = resolveVisual(recipe.hook, library).icon ?? null;
   return {
@@ -254,6 +292,18 @@ function coverProps(job: RenderJob, recipe: SmVideoRecipe, library: PictureLibra
     ...lookOf(job),
     label: job.label,
     pictures: picture ? library.dataUris([picture]) : {},
+    scene: hookScene
+      ? {
+          js: hookScene.js,
+          frame: Math.max(0, hookScene.duration - 12),
+          info: {
+            heading: recipe.hook.heading,
+            text: recipe.hook.text,
+            words: hookScene.words,
+            duration: hookScene.duration,
+          },
+        }
+      : null,
   };
 }
 
@@ -272,7 +322,7 @@ async function renderCover(job: RenderJob, props: CoverProps): Promise<string> {
     serveUrl: BUNDLE_DIR,
     output: thumbnailFile,
     inputProps: props,
-    frame: 0,
+    frame: props.scene?.frame ?? 0,
     imageFormat: 'jpeg',
     jpegQuality: 90,
     browserExecutable,
@@ -291,7 +341,10 @@ export async function renderReel(
   await mkdir(job.workDir, { recursive: true });
   const library = new PictureLibrary(job.library ?? []);
   if (job.mode === 'cover') {
-    const thumbnailFile = await renderCover(job, coverProps(job, job.recipe, library));
+    const thumbnailFile = await renderCover(
+      job,
+      coverProps(job, job.recipe, library, estimatedCoverScene(job.recipe)),
+    );
     onProgress(1);
     return { videoFile: '', thumbnailFile, durationSec: 0 };
   }
@@ -463,7 +516,18 @@ export async function renderReel(
       onProgress: ({ progress }) => onProgress(0.15 + progress * 0.8),
     });
 
-    const thumbnailFile = await renderCover(job, coverProps(job, recipe, library));
+    const hook = timeline[0]!;
+    const thumbnailFile = await renderCover(
+      job,
+      coverProps(
+        job,
+        recipe,
+        library,
+        hook.sceneJs
+          ? { js: hook.sceneJs, words: hook.words, duration: hook.durationInFrames }
+          : null,
+      ),
+    );
     await stat(videoFile);
     onProgress(1);
     return {
