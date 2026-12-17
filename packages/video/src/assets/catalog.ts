@@ -152,33 +152,13 @@ export function resolveVisual(
   };
 }
 
-/** Picture names a scene asks for with `<Gambar nama="…">` (literal names only). */
-export function scenePictureNames(code: string): string[] {
-  const names = new Set<string>();
-  const patterns = [
-    /<Gambar\b[^>]*?\bnama=(?:"([^"]+)"|'([^']+)'|\{\s*["'`]([^"'`$]+)["'`]\s*\})/g,
-    // Names in data the scene maps over: { nama: 'buku', … }.
-    /\bnama\s*:\s*(?:"([^"]+)"|'([^']+)'|`([^`$]+)`)/g,
-  ];
-  for (const pattern of patterns)
-    for (const match of code.matchAll(pattern)) {
-      const name = (match[1] ?? match[2] ?? match[3] ?? '').trim();
-      if (name) names.add(name);
-    }
-  return [...names];
-}
-
 /** Pictures an `animasi-2d` recipe asks for that the library lacks (for the Illustrator). */
 export function missingPictures(recipe: SmVideoRecipe, library: PictureLibrary): string[] {
   if (recipe.visualStyle !== 'animasi-2d') return [];
   const missing = new Map<string, string>();
   for (const segment of [recipe.hook, ...recipe.points, recipe.cta]) {
     const visual = segment.visual;
-    const names = [
-      ...(visual ? [visual.icon, ...visual.items.map((item) => item.icon)] : []),
-      // Pictures a directed scene asks for by name.
-      ...(segment.scene?.status === 'ok' ? scenePictureNames(segment.scene.code) : []),
-    ];
+    const names = visual ? [visual.icon, ...visual.items.map((item) => item.icon)] : [];
     for (const name of names)
       if (name?.trim() && !library.find(name))
         missing.set(normalizeName(name), name.trim().toLowerCase());

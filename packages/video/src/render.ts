@@ -17,13 +17,7 @@ import {
 } from '@ai-preneur/shared';
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-import {
-  normalizeName,
-  PictureLibrary,
-  resolveVisual,
-  scenePictureNames,
-  type LibraryPicture,
-} from './assets/catalog.js';
+import { PictureLibrary, resolveVisual, type LibraryPicture } from './assets/catalog.js';
 import { writeSoundBed, type SoundCue } from './audio.js';
 import { compileScene, staticCheck, typecheckScenes } from './directed.js';
 import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
@@ -431,15 +425,6 @@ export async function renderReel(
         ? [entry.visual.icon ?? '', ...entry.visual.items.map((item) => item.icon ?? '')]
         : [],
     );
-    // Pictures the directed scenes name (`<Gambar nama="…">`).
-    const pictureNames: Record<string, string> = {};
-    for (const entry of timeline)
-      for (const name of entry.directed ? scenePictureNames(entry.directed.code) : []) {
-        const key = library.find(name);
-        if (!key) continue;
-        pictureNames[normalizeName(name)] = key;
-        pictureKeys.push(key);
-      }
     const inputProps: ReelProps = {
       template: recipe.template,
       visualStyle: recipe.visualStyle,
@@ -448,7 +433,6 @@ export async function renderReel(
       segments,
       soundSrc: soundFile ? `${url}/${soundFile}` : null,
       pictures: library.dataUris(pictureKeys),
-      pictureNames,
     };
 
     if (checking) {

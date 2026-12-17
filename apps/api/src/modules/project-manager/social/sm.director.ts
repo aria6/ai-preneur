@@ -16,7 +16,6 @@ import {
 } from '@ai-preneur/shared';
 import {
   kitPromptMaterial,
-  missingPictures,
   PictureLibrary,
   RENDER_CLI_PATH,
   type RenderJob,
@@ -195,8 +194,7 @@ export async function directContent(deps: {
 
   const started = Date.now();
   const palette = await campaignPalette(db, campaign);
-  let library = await loadLibrary(db);
-  const pictures = new PictureLibrary(library).names();
+  const library = await loadLibrary(db);
   const kit = await kitPromptMaterial();
 
   const drafts = new Map<number, SmDirectedDraft>();
@@ -223,7 +221,7 @@ export async function directContent(deps: {
 
   const rounds: Record<string, unknown>[] = [];
 
-  /** The given drafts, checked (pictures they name that the library lacks drawn first). */
+  /** The given drafts, checked. */
   const checkDrafts = async (indexes: number[], keep = false) => {
     let checkRecipe = recipe;
     screens.forEach((segment, index) => {
@@ -235,19 +233,6 @@ export async function directContent(deps: {
         draft ? { ...rest, scene: { status: 'ok', version: 0, ...draft } } : rest,
       );
     });
-    const missing = missingPictures(checkRecipe, new PictureLibrary(library));
-    if (missing.length > 0) {
-      report(`Menggambar ${missing.length} ilustrasi yang belum ada…`);
-      await drawMissingPictures({
-        db,
-        ai,
-        logger,
-        library: new PictureLibrary(library),
-        recipes: [{ recipe: checkRecipe, context: content.title }],
-        signal,
-      });
-      library = await loadLibrary(db);
-    }
     return runCheck(config, checkRecipe, library, palette, keep);
   };
 
@@ -259,7 +244,6 @@ export async function directContent(deps: {
           title: content.title,
           palette,
           screens: indexes.map((index) => asked(index, mode)),
-          pictures,
           kit,
           mode,
         },

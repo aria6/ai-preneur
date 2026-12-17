@@ -15,16 +15,7 @@ import type { ReelProps, ReelSegment } from '../types';
 import { Captions, Scene2D } from './Animated';
 import { Backdrop } from './Backdrop';
 import { DirectedScene } from './Directed';
-import {
-  CheckContext,
-  FONT,
-  fitSize,
-  isLight,
-  PaletteContext,
-  PictureNamesContext,
-  PicturesContext,
-  usePalette,
-} from './theme';
+import { FONT, fitSize, isLight, PaletteContext, PicturesContext, usePalette } from './theme';
 import { ScreenTransition, TRANSITIONS } from './Transition';
 
 function useEnter(delay = 0) {
@@ -232,7 +223,6 @@ export function Reel({
   label,
   soundSrc,
   pictures,
-  pictureNames = {},
   strict = false,
   backdrop = 'polos',
 }: ReelProps) {
@@ -245,72 +235,66 @@ export function Reel({
   return (
     <PaletteContext.Provider value={palette}>
       <PicturesContext.Provider value={pictures}>
-        <PictureNamesContext.Provider value={pictureNames}>
-          <CheckContext.Provider value={strict}>
-            <AbsoluteFill style={{ fontFamily: FONT }}>
-              <Backdrop kind={backdrop} starts={starts} />
-              {soundSrc && <Html5Audio src={soundSrc} />}
-              <Series>
-                {segments.map((segment, index) => (
-                  <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
-                    {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
-                    {animated && segment.visual ? (
-                      <>
-                        <ScreenTransition
-                          kind={TRANSITIONS[index % TRANSITIONS.length]!}
-                          nextKind={TRANSITIONS[(index + 1) % TRANSITIONS.length]!}
-                          first={index === 0}
-                          last={index === segments.length - 1}
-                          duration={segment.durationInFrames}
-                        >
-                          {segment.sceneJs ? (
-                            <DirectedScene
-                              js={segment.sceneJs}
-                              strict={strict}
-                              info={{
-                                kind: segment.kind,
-                                number: segment.number,
-                                heading: segment.heading,
-                                text: segment.text,
-                                words: segment.words,
-                                duration: segment.durationInFrames,
-                              }}
-                              fallback={<Scene2D segment={segment} visual={segment.visual} />}
-                            />
-                          ) : (
-                            <Scene2D segment={segment} visual={segment.visual} />
-                          )}
-                        </ScreenTransition>
-                        <Captions words={segment.words} />
-                      </>
-                    ) : (
-                      <>
-                        {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
-                        {segment.kind === 'point' && (
-                          <Point segment={segment} template={template} />
-                        )}
-                        {segment.kind === 'cta' && <Cta segment={segment} />}
-                      </>
-                    )}
-                  </Series.Sequence>
-                ))}
-              </Series>
-              <Progress />
-              <div
-                style={{
-                  position: 'absolute',
-                  top: 110,
-                  left: 80,
-                  fontSize: 34,
-                  fontWeight: 600,
-                  color: palette.soft,
-                }}
-              >
-                {label}
-              </div>
-            </AbsoluteFill>
-          </CheckContext.Provider>
-        </PictureNamesContext.Provider>
+        <AbsoluteFill style={{ fontFamily: FONT }}>
+          <Backdrop kind={backdrop} starts={starts} />
+          {soundSrc && <Html5Audio src={soundSrc} />}
+          <Series>
+            {segments.map((segment, index) => (
+              <Series.Sequence key={index} durationInFrames={segment.durationInFrames}>
+                {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
+                {animated && segment.visual ? (
+                  <>
+                    <ScreenTransition
+                      kind={TRANSITIONS[index % TRANSITIONS.length]!}
+                      nextKind={TRANSITIONS[(index + 1) % TRANSITIONS.length]!}
+                      first={index === 0}
+                      last={index === segments.length - 1}
+                      duration={segment.durationInFrames}
+                    >
+                      {segment.sceneJs ? (
+                        <DirectedScene
+                          js={segment.sceneJs}
+                          strict={strict}
+                          info={{
+                            kind: segment.kind,
+                            number: segment.number,
+                            heading: segment.heading,
+                            text: segment.text,
+                            words: segment.words,
+                            duration: segment.durationInFrames,
+                          }}
+                          fallback={<Scene2D segment={segment} visual={segment.visual} />}
+                        />
+                      ) : (
+                        <Scene2D segment={segment} visual={segment.visual} />
+                      )}
+                    </ScreenTransition>
+                    <Captions words={segment.words} />
+                  </>
+                ) : (
+                  <>
+                    {segment.kind === 'hook' && <Hook segment={segment} template={template} />}
+                    {segment.kind === 'point' && <Point segment={segment} template={template} />}
+                    {segment.kind === 'cta' && <Cta segment={segment} />}
+                  </>
+                )}
+              </Series.Sequence>
+            ))}
+          </Series>
+          <Progress />
+          <div
+            style={{
+              position: 'absolute',
+              top: 110,
+              left: 80,
+              fontSize: 34,
+              fontWeight: 600,
+              color: palette.soft,
+            }}
+          >
+            {label}
+          </div>
+        </AbsoluteFill>
       </PicturesContext.Provider>
     </PaletteContext.Provider>
   );

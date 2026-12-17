@@ -1,15 +1,7 @@
-import { useContext, type CSSProperties, type ReactNode } from 'react';
-import { cancelRender, useCurrentFrame, useVideoConfig } from 'remotion';
+import type { CSSProperties, ReactNode } from 'react';
+import { useCurrentFrame, useVideoConfig } from 'remotion';
 
-import { Picture } from '../Picture';
-import {
-  CheckContext,
-  FONT,
-  fitSize,
-  pictureName,
-  PictureNamesContext,
-  usePalette,
-} from '../theme';
+import { FONT, fitSize, usePalette } from '../theme';
 import { pop } from './anim';
 import { C } from './colors';
 
@@ -235,66 +227,5 @@ export function ItemList({
         );
       })}
     </>
-  );
-}
-
-/**
- * A picture from the Pustaka Ilustrasi by name (e.g. "ikan nila", "selada"), as HTML
- * centered on (x, y), on a soft round plate so pictures from different sets look like one
- * family (`alas={false}` when it sits inside your own drawing). Use it for things the kit
- * has no component for; keep it ≥ 220 px.
- */
-export function Gambar({
-  nama,
-  x,
-  y,
-  size = 300,
-  s = 1,
-  alas = true,
-}: {
-  nama: string;
-  x: number;
-  y: number;
-  size?: number;
-  alas?: boolean;
-  /** Scale (0→1 to pop it in). */
-  s?: number;
-}) {
-  const names = useContext(PictureNamesContext);
-  const checking = useContext(CheckContext);
-  const key = names[pictureName(nama)];
-  if (checking && !key)
-    cancelRender(
-      new Error(
-        `Gambar "${nama}" tidak ada di Pustaka Ilustrasi — pakai nama dari daftar pustaka, atau gambar sendiri dengan SVG.`,
-      ),
-    );
-  return (
-    <div
-      data-benda={`gambar ${nama}`}
-      style={{
-        position: 'absolute',
-        left: x - size / 2,
-        top: y - size / 2,
-        width: size,
-        height: size,
-        transform: `scale(${Math.max(0.001, s)})`,
-      }}
-    >
-      {alas && (
-        <div
-          style={{
-            position: 'absolute',
-            inset: -size * 0.06,
-            borderRadius: '50%',
-            background: 'rgba(255,255,255,0.55)',
-            boxShadow: '0 14px 30px rgba(14,42,59,0.12)',
-          }}
-        />
-      )}
-      <div style={{ position: 'absolute', inset: alas ? size * 0.08 : 0 }}>
-        <Picture name={key ?? nama} size={alas ? size * 0.84 : size} fallback={nama} />
-      </div>
-    </div>
   );
 }

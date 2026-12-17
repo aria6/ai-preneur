@@ -4,7 +4,6 @@ export {
   missingPictures,
   normalizeName,
   PictureLibrary,
-  scenePictureNames,
   type LibraryPicture,
 } from './assets/catalog.js';
 export { kitExamples } from './kit-examples.js';

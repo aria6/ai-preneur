@@ -54,8 +54,6 @@ export interface ReelProps {
   pictures: Record<string, string>;
   /** Moving background motif. */
   backdrop?: SmBackdrop;
-  /** Picture names used by directed scenes (normalized name → library key). */
-  pictureNames: Record<string, string>;
   /** Scene check: a failing directed scene throws instead of showing the template. */
   strict?: boolean;
   [key: string]: unknown;

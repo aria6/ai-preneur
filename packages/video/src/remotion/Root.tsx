@@ -27,7 +27,6 @@ const defaultProps: ReelProps = {
   },
   soundSrc: null,
   pictures: {},
-  pictureNames: {},
   label: '@akun',
   segments: [
     {
