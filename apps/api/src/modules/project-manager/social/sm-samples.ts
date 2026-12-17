@@ -366,20 +366,33 @@ const DIRECTED_SAMPLE: {
     },
   },
   {
-    example: 'siklus',
+    example: 'sistem-pompa',
     heading: '',
-    text: 'Siklusnya berputar terus',
+    text: 'Air berputar',
     narration:
-      'Air bersih kembali ke kolam. Kolam, filter, tanaman, kolam lagi. Begitu terus berputar.',
-    scene: { sounds: [{ word: 'berputar', sound: 'whoosh', occurrence: 0, offset: 0 }], hold: 0.5 },
+      'Air kolam dipompa naik ke rak tanaman. Akar menyaring kotorannya, lalu air bersih turun lagi ke kolam.',
+    scene: {
+      sounds: [
+        { word: 'dipompa', sound: 'whoosh', occurrence: 0, offset: 0 },
+        { word: 'bersih', sound: 'bubble', occurrence: 0, offset: 0 },
+      ],
+      hold: 0.5,
+    },
   },
   {
-    example: 'panggung-dialog',
+    example: 'ajakan',
     heading: 'Simpan video ini',
-    text: 'Kuncinya cuma dua',
+    text: 'Simpan & bagikan',
     narration:
-      'Banyak pemula bingung: pakan apa, berapa kali sehari? Padahal kuncinya cuma dua: pakan cukup, dan air tetap bersih.',
-    scene: { sounds: [{ word: 'bersih', sound: 'ding', occurrence: 0, offset: 0 }], hold: 0.5 },
+      'Biar nggak lupa, simpan video ini, bagikan ke temanmu yang punya kolam, dan ikuti untuk tips berikutnya.',
+    scene: {
+      sounds: [
+        { word: 'simpan', sound: 'pop', occurrence: 0, offset: 0 },
+        { word: 'bagikan', sound: 'whoosh', occurrence: 0, offset: 0 },
+        { word: 'ikuti', sound: 'ding', occurrence: 0, offset: 0 },
+      ],
+      hold: 0.8,
+    },
   },
 ];
 

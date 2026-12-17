@@ -7,6 +7,20 @@ export { clamp, pop, prog, SceneContext, useScene, useTime, useWords } from './a
 export type { SceneInfo, SceneWord } from './anim';
 export { C } from './colors';
 export { Bacterium, Bubble, FlowArrow, Molecule } from './Bits';
+export {
+  Grafik,
+  Koin,
+  Matahari,
+  Orang,
+  Pipa,
+  Pompa,
+  Ponsel,
+  RakTanaman,
+  Rumah,
+  Tanaman,
+  Uang,
+  Wadah,
+} from './Benda';
 export { Fish } from './Fish';
 export {
   AeratorIcon,
@@ -24,11 +38,13 @@ export {
   RecycleIcon,
   WarningIcon,
 } from './Icons';
-export { Card, CheckBadge, CrossBadge, Gambar, Heading, ItemList, Tag } from './Layout';
+export { Card, CheckBadge, CrossBadge, Heading, ItemList, Tag } from './Layout';
 export type { ListItem } from './Layout';
 export { MiniSystem } from './MiniSystem';
 export { Aerator, Filter, Flok } from './Parts';
 export { Plant } from './Plant';
+export { Ajakan, BagikanIcon, IkutiButton, KomentarIcon, SimpanIcon, SukaIcon } from './Social';
+export type { AjakanItem } from './Social';
 export { Suasana } from './Suasana';
 export { Gelembung, Panggung, SUSUNAN, useSlot } from './Stage';
 export type { Susunan } from './Stage';
