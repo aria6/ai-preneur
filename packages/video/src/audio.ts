@@ -4,7 +4,7 @@ import type { SmMusicMood } from '@ai-preneur/shared';
 
 /**
  * Backsound + sound effects, synthesized for each video (no music files, no licenses):
- * one mono WAV the length of the video. The music ducks under the narration, fades in,
+ * one mono WAV the length of the video. The music stays well under the narration, fades in,
  * and ends with a slow fade (never a hit at the end). Effects land on the moments the
  * pictures appear.
  */
@@ -121,6 +121,14 @@ const pluckEnv = (t: number) => Math.min(1, t / 0.01) * Math.exp(-t * 5);
 const padEnv = (t: number, length: number) =>
   Math.min(1, t / 0.8) * Math.min(1, Math.max(0, (length - t) / 0.8));
 
+/** Arpeggio orders (indexes into the chord's notes), one per pass. */
+const ARP_PATTERNS = [
+  [0, 1, 2, 3],
+  [0, 2, 1, 3, 2, 1],
+  [3, 2, 1, 0],
+  [0, 2, 3, 1],
+];
+
 function music(mood: SmMusicMood, seconds: number): Float32Array {
   const spec = MOODS[mood];
   const out = new Float32Array(Math.ceil(seconds * RATE));
@@ -130,6 +138,13 @@ function music(mood: SmMusicMood, seconds: number): Float32Array {
 
   for (let index = 0, start = 0; start < seconds; index++, start += chordLength) {
     const chord = spec.chords[index % spec.chords.length]!;
+    // Each pass through the progression is arranged a little differently so the loop doesn't
+    // sound like one clip repeating: another arpeggio pattern, a higher octave now and then,
+    // and every fourth pass a thinner part (no arpeggio, no hats).
+    const pass = Math.floor(index / spec.chords.length);
+    const thin = pass % 4 === 3;
+    const pattern = ARP_PATTERNS[pass % ARP_PATTERNS.length]!;
+    const octave = pass % 3 === 2 ? 24 : 12;
     const bass = spec.bass[index % spec.bass.length]!;
     // Pad: soft detuned sines, overlapping the next chord a little.
     for (const note of chord)
@@ -149,12 +164,13 @@ function music(mood: SmMusicMood, seconds: number): Float32Array {
         (t) => Math.min(1, t / 0.02) * Math.exp(-t * 0.9),
       );
     // Arpeggio.
-    if (spec.arpPerBeat > 0) {
+    if (spec.arpPerBeat > 0 && !thin) {
       const step = beat / spec.arpPerBeat;
       const steps = 8 * spec.arpPerBeat;
       for (let i = 0; i < steps; i++) {
-        const note = chord[i % chord.length]! + 12;
-        addTone(out, start + i * step, 0.9, hz(note), spec.arpLevel, pluckEnv, [
+        const note = chord[pattern[i % pattern.length]! % chord.length]! + octave;
+        const level = spec.arpLevel * (octave > 12 ? 0.7 : 1);
+        addTone(out, start + i * step, 0.9, hz(note), level, pluckEnv, [
           [1, 1],
           [2, 0.25],
           [3, 0.08],
@@ -171,6 +187,7 @@ function music(mood: SmMusicMood, seconds: number): Float32Array {
           out[from + s]! +=
             Math.sin(TAU * (50 + 90 * Math.exp(-t * 30)) * t) * 0.32 * Math.exp(-t * 14);
         }
+        if (thin) continue;
         const hat = Math.floor((kick + beat / 2) * RATE);
         for (let s = 0; s < RATE * 0.05 && hat + s < out.length; s++)
           out[hat + s]! += rand() * 0.035 * Math.exp((-s / RATE) * 70);
@@ -218,22 +235,43 @@ function addEffect(out: Float32Array, cue: SoundCue, rand: () => number) {
   }
 }
 
-/** Music level: lower while the voice speaks; fade in at the start, slow fade at the end. */
+/** Pauses in the narration shorter than this keep the music down (no swell between sentences). */
+const SHORT_PAUSE = 0.8;
+
+/** Speech spans with the short pauses between them merged. */
+function speakingSpans(speech: [number, number][]): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const [from, to] of speech.toSorted((a, b) => a[0] - b[0])) {
+    const last = spans.at(-1);
+    if (last && from - last[1] < SHORT_PAUSE) last[1] = Math.max(last[1], to);
+    else spans.push([from, to]);
+  }
+  return spans;
+}
+
+/**
+ * Music level: well under the voice while it speaks (~20 dB below narration), a bit up only
+ * in real pauses; dips quickly, comes back slowly (~1 s). Fade in at the start, slow fade at
+ * the end.
+ */
 function musicGain(seconds: number, speech: [number, number][], durationSec: number): Float32Array {
   const gain = new Float32Array(Math.ceil(seconds * RATE));
-  const loud = 0.55;
-  const ducked = 0.2;
-  let current = loud;
-  let speechIndex = 0;
+  const loud = 0.3;
+  const ducked = 0.1;
+  const down = 1 / (0.06 * RATE);
+  const up = 1 / (1 * RATE);
+  const spans = speakingSpans(speech);
+  let current = spans[0] && spans[0][0] < 0.5 ? ducked : loud;
+  let spanIndex = 0;
   const fadeOut = Math.min(3, durationSec / 4);
   for (let i = 0; i < gain.length; i++) {
     const t = i / RATE;
-    while (speechIndex < speech.length && speech[speechIndex]![1] < t) speechIndex++;
-    const segment = speech[speechIndex];
-    // Duck a little before the voice starts, recover after it stops.
-    const speaking = !!segment && t >= segment[0] - 0.15 && t <= segment[1] + 0.1;
+    while (spanIndex < spans.length && spans[spanIndex]![1] + 0.2 < t) spanIndex++;
+    const span = spans[spanIndex];
+    // Dip a little before the voice starts, recover after it stops.
+    const speaking = !!span && t >= span[0] - 0.2 && t <= span[1] + 0.2;
     const target = speaking ? ducked : loud;
-    current += (target - current) * (target < current ? 0.0009 : 0.00025);
+    current += (target - current) * (target < current ? down : up);
     const fadeIn = Math.min(1, t / 1.2);
     const tail = Math.min(1, Math.max(0, (durationSec - t) / fadeOut));
     gain[i] = current * fadeIn * tail * tail;

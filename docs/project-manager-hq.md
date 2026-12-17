@@ -180,7 +180,9 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   item dibatasi per pola (`SM_COMPOSE_LAYOUT_INFO`); pola tak dikenal / item kurang → adegan ikon. Elemen muncul
   pada kata yang menyebutnya, penghubung menggambar diri saat elemen tujuannya muncul.
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
-  sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);
+  sepanjang video — sekitar 20 dB di bawah narasi selama bicara (jeda < 0,8 detik tidak membuat musik naik;
+  naik lagi pelan ~1 detik hanya di jeda sungguhan), fade in di awal dan memudar pelan di akhir (tanpa hentakan);
+  tiap putaran akor diaransemen beda (pola arpeggio, oktaf lebih tinggi, tiap putaran ke-4 lebih tipis);
   efek pop saat gambar muncul, whoosh saat ganti layar, ding saat angka selesai naik.
 - Pengaturan campaign (`pm_sm_campaigns.video_palette`, `video_music`) disalin ke render saat diantrekan
   (`pm_sm_renders.voice` berisi suara + `palette` + `music`); render yang diantrekan sebelum fitur ini
