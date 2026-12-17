@@ -105,14 +105,15 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
     cek statis (import hanya `react`/`remotion`/`@aip/kit`; dilarang jaringan, `window`/`document`, timer,
     `Math.random`, state/efek), typecheck strict terhadap kit, render uji 3 frame per layar (error dilempar,
     bukan disembunyikan) → yang gagal diperbaiki AI dari pesan error (maks 2 putaran) → masih gagal =
-    `fallback` (adegan template + alasannya). Gambar `<Gambar nama>` yang belum ada digambar Ilustrator. Lalu render.
+    `fallback` (adegan template + alasannya). Lalu render.
   - **Tata letak terkontrol**: benda utama ditata dengan `<Panggung susunan>` (slot tetap di y 560–1400:
     `1`, `2`, `3`, `atas-bawah`, `1+2`, `2+1`, `2x2`; `useSlot()` = ukuran slot) dan `<Gelembung>` untuk
     bicara/pikir. Komponen kit menandai bentuk utamanya `data-benda` (stiker: `data-tempel`). Saat cek, `Inspector`
     (`remotion/Directed.tsx`) mengukur benda bertanda di 3 frame (setelah layout selesai) dan menolak adegan bila
-    dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar;
-    `<Gambar nama>` yang tidak ada di pustaka juga ditolak (nama baru dicoba digambar Ilustrator sebelum cek).
-  - Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
+    dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar.
+  - **Sutradara tidak memakai Pustaka Ilustrasi**: semua benda dari kit atau SVG buatan AI bergaya kit, supaya
+    gaya satu video seragam dan gambarnya pas dengan maksud adegan. Pustaka tetap dipakai adegan template
+    cadangan, gaya "teks", dan cover. Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
     diarahkan dilewati saat Creator selesai). Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
     kit (`directedSampleRecipe`, `sm-samples.ts`), sehingga tema dan motif latar terlihat seperti hasil asli.
   - **Komposisi & Penilai Adegan**: satu layar = satu gambar penjelas yang tersambung; bagian yang tersambung
@@ -120,12 +121,15 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
     bertanda + grup < 30% area adegan, dinilai di frame akhir). Adegan yang lolos cek lalu dilihat **Penilai
     Adegan** (`ai/sm-reviewer.ts`, Claude CLI dengan tool Read hanya ke folder still): layar yang maksudnya tidak
     tertangkap tanpa suara diperbaiki sekali; bila perbaikannya tidak lolos cek, versi yang lolos tetap dipakai.
-    Matikan dengan `VIDEO_DIRECTOR_REVIEW=false`. `<Gambar>` beralas lingkaran (gaya seragam), default 300 px.
+    Matikan dengan `VIDEO_DIRECTOR_REVIEW=false`.
   - **Revisi tidak dari nol** (`carryOverScenes`): layar yang narasi dan rencana adegannya tidak berubah memakai
     adegan lamanya; Creator diminta menyalin persis layar yang tidak terkait catatan revisi.
   - **Kit animasi** (`packages/video/src/remotion/kit`, diimpor `@aip/kit`): Fish, Tank, Plant, Bacterium,
     Molecule, Bubble, FlowArrow, Flok, Aerator, Filter, MiniSystem, ikon, Heading, Card, Tag, ItemList,
-    CheckBadge/CrossBadge, Gambar (Pustaka Ilustrasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.
+    CheckBadge/CrossBadge, benda sehari-hari yang bisa disambung & digerakkan (`Benda.tsx`: Pipa dengan aliran,
+    Wadah bak/tong/ember/galon dengan tinggi air, Pompa, RakTanaman, Tanaman sayur/buah/bibit, Orang dengan pose,
+    Koin, Uang, Rumah, Ponsel, Matahari, Grafik naik/turun), ajakan sosial (`Social.tsx`: `<Ajakan>` dengan
+    Simpan/Bagikan/Suka/Komentar/Ikuti yang beranimasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.
     Contoh adegan (`kit/examples`, ikut typecheck) dan referensi kit dimasukkan ke prompt. Tambah komponen
     untuk niche baru di sini.
   - Kode berjalan **hanya di browser render** (`remotion/Directed.tsx`: `new Function` dengan modul
