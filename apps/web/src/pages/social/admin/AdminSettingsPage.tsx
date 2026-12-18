@@ -11,6 +11,7 @@ import { Alert, Card } from '../../../components/ui/feedback';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
+import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import * as adminService from '../../../services/social-admin.service';
 import { AutoSection } from './AutoSection';
@@ -43,6 +44,26 @@ export function AdminSettingsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);
   const [auto, setAuto] = useState<AdminAutoSettings | null>(null);
+  const [active, setActive] = useState<SectionId>('otomatis');
+
+  // The side menu marks the part in view: the last one whose top has passed the upper part
+  // of the screen (or the last one once the page is scrolled to the bottom).
+  useEffect(() => {
+    const onScroll = () => {
+      const atBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      let current: SectionId = SECTIONS[0].id;
+      for (const section of SECTIONS) {
+        const element = document.getElementById(section.id);
+        if (element && element.getBoundingClientRect().top <= window.innerHeight * 0.3) {
+          current = section.id;
+        }
+      }
+      setActive(atBottom ? SECTIONS[1].id : current);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,7 +152,14 @@ export function AdminSettingsPage() {
             <a
               key={section.id}
               href={`#${section.id}`}
-              className="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+              onClick={() => setActive(section.id)}
+              aria-current={active === section.id ? 'location' : undefined}
+              className={cn(
+                'shrink-0 rounded-lg border-l-2 px-3 py-2 text-sm font-medium',
+                active === section.id
+                  ? 'border-primary-600 bg-primary-50 text-primary-800'
+                  : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900',
+              )}
             >
               {section.label}
               <span className="block truncate text-xs font-normal text-slate-500">
