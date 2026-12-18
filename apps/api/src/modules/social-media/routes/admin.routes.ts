@@ -4,9 +4,11 @@ import {
   PERMISSIONS,
   redraftAdminItemRequestSchema,
   setAdminEnabledRequestSchema,
+  updateAdminAutoRequestSchema,
   updateAdminNotesRequestSchema,
   updateAdminSettingsRequestSchema,
   uuidSchema,
+  type AdminAutoResponse,
   type AdminItemDetailResponse,
   type AdminItemDto,
   type AdminItemPageDto,
@@ -35,6 +37,8 @@ const canManage = requirePermission(PERMISSIONS.SOCIAL_ADMIN_MANAGE);
  * PUT  /accounts/:id/notes           admin.manage      (Catatan Akun)
  * POST /accounts/:id/notes/draft     admin.manage      (draf Catatan Akun oleh AI)
  * POST /accounts/:id/pull            admin.manage      (Tarik sekarang)
+ * GET  /accounts/:id/auto            admin.view        (Mode Otomatis + statistik)
+ * PUT  /accounts/:id/auto            admin.manage
  * GET  /accounts/:id/items           admin.view        (?tab&kind&page)
  * GET  /items/:id                    admin.view        (with thread / conversation)
  * POST /items/:id/approve            admin.manage      ({ text, sendNow? }: dikirim setelah jeda acak)
@@ -94,6 +98,17 @@ export function createAdminRouter(admin: AdminService): Router {
   router.post('/accounts/:id/pull', canManage, async (req, res) => {
     const { id } = parseInput(idParams, req.params);
     sendSuccess(res, { account: await admin.pullNow(id) }, 202);
+  });
+
+  router.get('/accounts/:id/auto', canView, async (req, res) => {
+    const { id } = parseInput(idParams, req.params);
+    sendSuccess<AdminAutoResponse>(res, await admin.getAuto(id));
+  });
+
+  router.put('/accounts/:id/auto', canManage, async (req, res) => {
+    const { id } = parseInput(idParams, req.params);
+    const input = parseInput(updateAdminAutoRequestSchema, req.body);
+    sendSuccess<AdminAutoResponse>(res, await admin.updateAuto(requireAuthContext(req), id, input));
   });
 
   router.get('/accounts/:id/items', canView, async (req, res) => {

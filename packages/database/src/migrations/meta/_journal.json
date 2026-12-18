@@ -232,6 +232,13 @@
       "when": 1797589499801,
       "tag": "0032_sm_admin_sosmed",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797629944708,
+      "tag": "0033_sm_admin_auto",
+      "breakpoints": true
     }
   ]
 }

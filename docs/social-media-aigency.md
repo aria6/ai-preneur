@@ -252,6 +252,18 @@ account; detail `/social/admin/:id`). Permissions `social.admin.view` / `social.
    becomes _Gagal_ with the reason. A send cut off by a server stop becomes _Gagal_ (never
    re-sent automatically — it may already be on Instagram).
 
+**Mode Otomatis** (tab "Otomatis" per account, off by default; migration `0033`). Right after the
+AI drafts, `autoApprove` in the runner schedules the reply without review when **all** hold: the
+mode is on; the Catatan Akun is saved by the owner (not an unsaved AI draft); the AI marked its
+draft `confidence: high`; the label is allowed for that kind (`ADMIN_AUTO_LABELS` = pujian,
+pertanyaan, lainnya — default: comments → pujian, DMs → none; minat beli and keluhan can never be
+automatic); the owner didn't ask for a redraft; today's automatic replies (WIB) are below the
+daily limit (default 30). The send time is the usual random gap, moved into the active hours
+(default 07.00–22.00 WIB; outside them it waits for the start plus a few random minutes); a DM
+that would miss its 24-hour window that way stays in review. Such items carry `autoApproved` (badge
+"Otomatis") and can still be cancelled until sent. The tab also shows, per kind and label, how
+many owner-approved drafts went out unchanged — the signal for which labels to automate next.
+
 **Catatan Akun** (per account, max 8,000 chars): products, prices and how to order, FAQ, tone,
 things not to say. When Admin Sosmed is switched on with an empty note, the AI writes a first
 draft from the account's campaign (Project Manager HQ: project, idea, approved strategy —

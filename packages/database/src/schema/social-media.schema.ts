@@ -478,6 +478,22 @@ export const smAdminProfiles = pgTable(
     lastPullError: varchar({ length: 1000 }),
     /** The collection (`lastSucceededAt`) already turned into inbox items. */
     inboxSyncedAt: timestamp({ withTimezone: true }),
+    // Mode Otomatis: drafts that pass these rules are scheduled without review.
+    autoEnabled: boolean().notNull().default(false),
+    /** Labels sent automatically, per kind (lead/complaint are never allowed). */
+    autoCommentLabels: text()
+      .array()
+      .notNull()
+      .default(sql`'{praise}'::text[]`),
+    autoDmLabels: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Automatic replies per day (Asia/Jakarta) at most; the rest goes to review. */
+    autoDailyLimit: integer().notNull().default(30),
+    /** Automatic replies only go out between these hours (WIB, end exclusive). */
+    activeStartHour: integer().notNull().default(7),
+    activeEndHour: integer().notNull().default(22),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -532,6 +548,10 @@ export const smAdminItems = pgTable(
     priority: integer().notNull().default(0),
     /** Why no reply is needed / what information is missing. */
     aiNote: varchar({ length: 1000 }),
+    /** The AI's own judgement of its draft: `high` or `low` (low is never sent automatically). */
+    confidence: varchar({ length: 10 }),
+    /** Scheduled by Mode Otomatis, without the owner's review. */
+    autoApproved: boolean().notNull().default(false),
     draft: text(),
     /** The owner's wish for the next draft ("Minta draf ulang"). */
     redraftNote: varchar({ length: 1000 }),

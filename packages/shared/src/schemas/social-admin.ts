@@ -142,6 +142,64 @@ export const updateAdminNotesRequestSchema = z.object({
 });
 export type UpdateAdminNotesRequest = z.infer<typeof updateAdminNotesRequestSchema>;
 
+// ---- Mode Otomatis ---------------------------------------------------------------------
+
+/** Labels that may be sent without review. Leads and complaints always need the owner. */
+export const ADMIN_AUTO_LABELS = ['praise', 'question', 'other'] as const;
+export type AdminAutoLabel = (typeof ADMIN_AUTO_LABELS)[number];
+
+export const ADMIN_TIMEZONE = 'Asia/Jakarta';
+
+export const adminAutoSettingsSchema = z.object({
+  enabled: z.boolean(),
+  commentLabels: z.array(z.enum(ADMIN_AUTO_LABELS)),
+  dmLabels: z.array(z.enum(ADMIN_AUTO_LABELS)),
+  dailyLimit: z.number().int(),
+  /** WIB hours; replies go out from start up to (not including) end. */
+  activeStartHour: z.number().int(),
+  activeEndHour: z.number().int(),
+});
+export type AdminAutoSettings = z.infer<typeof adminAutoSettingsSchema>;
+
+export const updateAdminAutoRequestSchema = z
+  .object({
+    enabled: z.boolean(),
+    commentLabels: z.array(z.enum(ADMIN_AUTO_LABELS)).max(ADMIN_AUTO_LABELS.length),
+    dmLabels: z.array(z.enum(ADMIN_AUTO_LABELS)).max(ADMIN_AUTO_LABELS.length),
+    dailyLimit: z
+      .number({ error: 'Wajib diisi' })
+      .int('Harus bilangan bulat')
+      .min(1, 'Minimal 1')
+      .max(500, 'Maksimal 500'),
+    activeStartHour: z.number().int().min(0).max(23),
+    activeEndHour: z.number().int().min(1).max(24),
+  })
+  .refine((value) => value.activeEndHour > value.activeStartHour, {
+    path: ['activeEndHour'],
+    message: 'Jam selesai harus setelah jam mulai',
+  });
+export type UpdateAdminAutoRequest = z.infer<typeof updateAdminAutoRequestSchema>;
+
+/** How often the owner approved the AI's draft unchanged, per kind and label. */
+export const adminAutoStatSchema = z.object({
+  kind: z.enum(['comment', 'dm']),
+  label: z.enum(['lead', 'complaint', 'question', 'praise', 'spam', 'other']),
+  /** Drafts the owner approved (edited or not). */
+  approved: z.number().int(),
+  unchanged: z.number().int(),
+});
+export type AdminAutoStatDto = z.infer<typeof adminAutoStatSchema>;
+
+export const adminAutoResponseSchema = z.object({
+  settings: adminAutoSettingsSchema,
+  stats: z.array(adminAutoStatSchema),
+  /** Automatic replies scheduled today (WIB). */
+  todayCount: z.number().int(),
+  /** False while the Catatan Akun is empty or still the AI's unsaved draft: nothing is sent automatically. */
+  notesReady: z.boolean(),
+});
+export type AdminAutoResponse = z.infer<typeof adminAutoResponseSchema>;
+
 // ---- Items -----------------------------------------------------------------------------
 
 export const adminPostRefSchema = z.object({
@@ -156,6 +214,10 @@ export const adminItemSchema = z.object({
   status: z.enum(ADMIN_ITEM_STATUSES),
   label: z.enum(ADMIN_LABELS).nullable(),
   aiNote: z.string().nullable(),
+  /** The AI's own judgement of the draft. */
+  confidence: z.enum(['high', 'low']).nullable(),
+  /** Scheduled by Mode Otomatis without review. */
+  autoApproved: z.boolean(),
   draft: z.string().nullable(),
   finalText: z.string().nullable(),
   /** Who wrote the comment / the DM partner. */

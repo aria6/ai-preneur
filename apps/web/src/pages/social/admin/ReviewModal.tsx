@@ -2,7 +2,7 @@ import { ADMIN_REPLY_MAX, type AdminItemDetailResponse } from '@ai-preneur/share
 import { useEffect, useState } from 'react';
 
 import { Button } from '../../../components/ui/Button';
-import { Alert } from '../../../components/ui/feedback';
+import { Alert, Badge } from '../../../components/ui/feedback';
 import { TextAreaField } from '../../../components/ui/fields';
 import { Modal } from '../../../components/ui/Modal';
 import { Spinner } from '../../../components/ui/Spinner';
@@ -168,6 +168,10 @@ export function ReviewModal({
             <KindBadge kind={item.kind} />
             <LabelBadge label={item.label} />
             <StatusBadge status={item.status} />
+            {item.autoApproved && <Badge color="green">Otomatis</Badge>}
+            {item.confidence === 'low' && item.status === 'review' && (
+              <Badge color="amber">AI ragu</Badge>
+            )}
             {deadline && item.status !== 'sent' && item.status !== 'expired' && (
               <span className="text-xs text-amber-700">{deadline}</span>
             )}

@@ -1,8 +1,13 @@
 import type { Database, SmAccountRow, SmAdminProfileRow } from '@ai-preneur/database';
 import {
+  ADMIN_AUTO_LABELS,
   ADMIN_DM_REPLY_WINDOW_HOURS,
+  ADMIN_LABELS,
   ADMIN_TAB_STATUSES,
   type AdminAccountDto,
+  type AdminAutoLabel,
+  type AdminAutoResponse,
+  type AdminAutoSettings,
   type AdminContextLineDto,
   type AdminCountsDto,
   type AdminItemDetailResponse,
@@ -14,6 +19,7 @@ import {
   type AdminSettings,
   type ApproveAdminItemRequest,
   type RedraftAdminItemRequest,
+  type UpdateAdminAutoRequest,
   type UpdateAdminSettingsRequest,
 } from '@ai-preneur/shared';
 
@@ -26,11 +32,11 @@ import { createCollectionRepository } from '../repositories/collection.repositor
 import type { CredentialsCipher } from '../security/credentials-cipher.js';
 import { toAccountItemDto } from '../social.mappers.js';
 import { accountUsage } from './account-usage.js';
+import { nextSendSlot, startOfDayWib } from './admin-schedule.js';
 import { createInstagramAccess } from './instagram-access.js';
 
 const ITEMS_PAGE_SIZE = 30;
 const HOUR_MS = 3_600_000;
-const MINUTE_MS = 60_000;
 
 const iso = (date: Date | null | undefined) => date?.toISOString() ?? null;
 
@@ -73,6 +79,21 @@ export function toProfileDto(profile: SmAdminProfileRow | undefined): AdminProfi
   };
 }
 
+function toAutoSettings(profile: SmAdminProfileRow): AdminAutoSettings {
+  const labels = (values: string[]) =>
+    values.filter((value): value is AdminAutoLabel =>
+      (ADMIN_AUTO_LABELS as readonly string[]).includes(value),
+    );
+  return {
+    enabled: profile.autoEnabled,
+    commentLabels: labels(profile.autoCommentLabels),
+    dmLabels: labels(profile.autoDmLabels),
+    dailyLimit: profile.autoDailyLimit,
+    activeStartHour: profile.activeStartHour,
+    activeEndHour: profile.activeEndHour,
+  };
+}
+
 export function toItemDto(row: ItemWithContext): AdminItemDto {
   const { item, comment, post, conversation, message } = row;
   return {
@@ -81,6 +102,8 @@ export function toItemDto(row: ItemWithContext): AdminItemDto {
     status: item.status,
     label: (item.label as AdminLabel | null) ?? null,
     aiNote: item.aiNote,
+    confidence: item.confidence === 'high' || item.confidence === 'low' ? item.confidence : null,
+    autoApproved: item.autoApproved,
     draft: item.draft,
     finalText: item.finalText,
     username: comment?.username ?? conversation?.participantUsername ?? null,
@@ -101,11 +124,6 @@ export function toItemDto(row: ItemWithContext): AdminItemDto {
         }
       : null,
   };
-}
-
-/** Random whole minutes in [min, max]. */
-function randomMinutes(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
 }
 
 /**
@@ -292,21 +310,15 @@ export function createAdminService(deps: {
           'Batas 24 jam membalas DM ini sudah lewat, Instagram tidak mengizinkan balasan lagi.',
         );
       }
-      const settings = await repo.getSettings();
-      const now = Date.now();
-      const last = (await repo.lastSendSlot(row.item.accountId))?.getTime() ?? 0;
-      const base = Math.max(now, last);
       const sendAfter = input.sendNow
-        ? new Date(now)
-        : new Date(
-            base +
-              randomMinutes(settings.sendGapMinMinutes, settings.sendGapMaxMinutes) * MINUTE_MS,
-          );
+        ? new Date()
+        : await nextSendSlot(repo, row.item.accountId, await repo.getSettings());
       const updated = await repo.updateItem(
         itemId,
         ['review', 'needs_owner', 'not_needed', 'failed', 'skipped'],
         {
           status: 'approved',
+          autoApproved: false,
           finalText: input.text,
           sendAfter,
           errorMessage: null,
@@ -368,6 +380,7 @@ export function createAdminService(deps: {
       await requireItem(itemId);
       const updated = await repo.updateItem(itemId, ['approved'], {
         status: 'review',
+        autoApproved: false,
         draft: (await requireItem(itemId)).item.finalText,
         sendAfter: null,
         decidedById: ctx.user.id,
@@ -375,6 +388,47 @@ export function createAdminService(deps: {
       });
       if (!updated) throw conflict('Balasan ini sedang/sudah dikirim.');
       return itemResponse(itemId);
+    },
+
+    async getAuto(accountId: string): Promise<AdminAutoResponse> {
+      await requireAccount(accountId);
+      const profile = await repo.ensureProfile(accountId);
+      const [rows, todayCount] = await Promise.all([
+        repo.approvalStats(accountId),
+        repo.countAutoSince(accountId, startOfDayWib(new Date())),
+      ]);
+      return {
+        settings: toAutoSettings(profile),
+        stats: rows.flatMap((row) =>
+          row.label && (ADMIN_LABELS as readonly string[]).includes(row.label)
+            ? [
+                {
+                  kind: row.kind,
+                  label: row.label as AdminLabel,
+                  approved: row.approved,
+                  unchanged: row.unchanged,
+                },
+              ]
+            : [],
+        ),
+        todayCount,
+        notesReady: profile.notesSource === 'owner' && profile.notes.trim() !== '',
+      };
+    },
+
+    async updateAuto(ctx: AuthContext, accountId: string, input: UpdateAdminAutoRequest) {
+      await requireAccount(accountId);
+      await repo.ensureProfile(accountId);
+      await repo.updateProfile(accountId, {
+        autoEnabled: input.enabled,
+        autoCommentLabels: [...new Set(input.commentLabels)],
+        autoDmLabels: [...new Set(input.dmLabels)],
+        autoDailyLimit: input.dailyLimit,
+        activeStartHour: input.activeStartHour,
+        activeEndHour: input.activeEndHour,
+      });
+      logger.info('Admin Sosmed auto mode updated', { actorId: ctx.user.id, accountId, ...input });
+      return this.getAuto(accountId);
     },
 
     async getSettings(): Promise<AdminSettings> {

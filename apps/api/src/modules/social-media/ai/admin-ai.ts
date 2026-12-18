@@ -58,6 +58,8 @@ export interface AdminReplyInput {
 export interface AdminReplyResult {
   label: AdminLabel;
   decision: 'reply' | 'not_needed' | 'needs_owner';
+  /** The AI's judgement of its own draft; `low` is never sent without review. */
+  confidence: 'high' | 'low';
   /** Why not needed / what the owner must answer. */
   note: string | null;
   draft: string | null;
@@ -81,7 +83,7 @@ export interface AdminAi {
 }
 
 const REPLY_SHAPE =
-  '{ "items": [{ "ref": "R1", "label": "question", "decision": "reply", "note": "", "draft": "" }] }';
+  '{ "items": [{ "ref": "R1", "label": "question", "decision": "reply", "confidence": "high", "note": "", "draft": "" }] }';
 const NOTES_SHAPE = '{ "notes": "" }';
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
@@ -133,6 +135,10 @@ ATURAN MEMILAH
 - decision "not_needed": balasan tidak perlu — komentar yang hanya emoji, "mantap", "keren", "🔥", tag teman, spam, atau DM yang sudah selesai (mis. hanya "ok makasih"). Akun manusia tidak membalas semuanya: jangan membalas hal semacam ini. Isi "note" dengan alasan singkat, "draft" kosong.
 - decision "needs_owner": balasan butuh informasi yang TIDAK ada di catatan akun atau konteks (harga, stok, jadwal, kebijakan, data pribadi pelanggan, keluhan serius). Jangan pernah mengarang fakta. Isi "note" dengan pertanyaan singkat untuk owner (apa yang perlu ia jawab). Boleh isi "draft" dengan kerangka balasan yang menandai bagian kosong dengan [...], atau kosongkan.
 - decision "reply": selain itu. Kalau ada "Arahan owner", ikuti arahan itu dan jangan pilih "needs_owner" untuk hal yang sudah dijawab owner.
+
+KEYAKINAN (untuk decision "reply")
+- "confidence": "high" hanya bila maksud pengirim jelas, jawabannya sepenuhnya didukung catatan akun/konteks, dan balasan aman dikirim tanpa dicek manusia.
+- "low" bila ada keraguan: maksud ambigu, sarkasme/candaan yang bisa salah tangkap, topik sensitif, bahasa yang tidak kamu pahami, atau jawaban sebagian menebak. Saat "low", isi "note" dengan alasan singkat.
 
 ATURAN MENULIS DRAF (harus terasa ditulis manusia, bukan bot/AI)
 - Ikuti gaya bahasa di catatan akun; kalau tidak ada, santai-sopan bahasa Indonesia sehari-hari. Pakai bahasa yang dipakai si pengirim (Inggris dibalas Inggris).
@@ -203,9 +209,11 @@ export function parseReplies(text: string, refs: readonly string[]): Map<string,
     // Strip the "AI look": long dashes become commas.
     const draft = asText(raw.draft, ADMIN_REPLY_MAX)?.replace(/\s*[—–]\s*/g, ', ') ?? null;
     if (decision === 'reply' && !draft) decision = 'needs_owner';
+    const confidence = raw.confidence === 'high' && decision === 'reply' ? 'high' : 'low';
     results.set(ref, {
       label,
       decision,
+      confidence,
       note: asText(raw.note, 1000),
       draft: decision === 'not_needed' ? null : draft,
     });

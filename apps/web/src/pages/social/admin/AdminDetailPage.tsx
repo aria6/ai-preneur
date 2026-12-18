@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { Button } from '../../../components/ui/Button';
-import { Alert, Card, EmptyState } from '../../../components/ui/feedback';
+import { Alert, Badge, Card, EmptyState } from '../../../components/ui/feedback';
 import { Toggle } from '../../../components/ui/fields';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
@@ -29,11 +29,12 @@ import {
   TAB_LABELS,
   timeOfDay,
 } from './admin-ui';
+import { AutoPanel } from './AutoPanel';
 import { NotesPanel } from './NotesPanel';
 import { ReviewModal } from './ReviewModal';
 
-type View = AdminTab | 'notes';
-const VIEWS: readonly View[] = [...ADMIN_TABS, 'notes'];
+type View = AdminTab | 'auto' | 'notes';
+const VIEWS: readonly View[] = [...ADMIN_TABS, 'auto', 'notes'];
 const REFRESH_MS = 15_000;
 
 function useView(): [View, (view: View) => void] {
@@ -237,6 +238,7 @@ function ItemList({
                       <KindBadge kind={item.kind} />
                       <LabelBadge label={item.label} />
                       <StatusBadge status={item.status} />
+                      {item.autoApproved && <Badge color="green">Otomatis</Badge>}
                       <span className="ml-auto text-[11px] text-slate-500">
                         {formatDateTime(item.incomingAt)}
                       </span>
@@ -372,7 +374,11 @@ export function AdminDetailPage() {
                   : 'text-slate-600 hover:bg-slate-100',
               )}
             >
-              {candidate === 'notes' ? 'Catatan Akun' : TAB_LABELS[candidate]}
+              {candidate === 'notes'
+                ? 'Catatan Akun'
+                : candidate === 'auto'
+                  ? 'Otomatis'
+                  : TAB_LABELS[candidate]}
               {tabCount[candidate] ? ` (${tabCount[candidate]})` : ''}
             </button>
           ))}
@@ -381,6 +387,8 @@ export function AdminDetailPage() {
         <div role="tabpanel">
           {view === 'notes' ? (
             <NotesPanel account={account} canManage={canManage} onChanged={setAccount} />
+          ) : view === 'auto' ? (
+            <AutoPanel accountId={account.id} canManage={canManage} />
           ) : (
             <ItemList accountId={account.id} tab={view} version={version} onOpen={setOpenItem} />
           )}

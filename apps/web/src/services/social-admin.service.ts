@@ -1,17 +1,20 @@
 import {
   adminAccountListResponseSchema,
   adminAccountResponseSchema,
+  adminAutoResponseSchema,
   adminItemDetailResponseSchema,
   adminItemPageSchema,
   adminItemResponseSchema,
   adminSettingsResponseSchema,
   type AdminAccountDto,
+  type AdminAutoResponse,
   type AdminItemDetailResponse,
   type AdminItemDto,
   type AdminItemKind,
   type AdminItemPageDto,
   type AdminSettings,
   type AdminTab,
+  type UpdateAdminAutoRequest,
   type UpdateAdminSettingsRequest,
 } from '@ai-preneur/shared';
 
@@ -123,4 +126,18 @@ export async function updateAdminSettings(
   return (
     await apiClient.put(`${BASE}/settings`, { body: input, schema: adminSettingsResponseSchema })
   ).settings;
+}
+
+export async function getAdminAuto(id: string, signal?: AbortSignal): Promise<AdminAutoResponse> {
+  return apiClient.get(`${accountUrl(id)}/auto`, {
+    schema: adminAutoResponseSchema,
+    signal: signal ?? null,
+  });
+}
+
+export async function updateAdminAuto(
+  id: string,
+  input: UpdateAdminAutoRequest,
+): Promise<AdminAutoResponse> {
+  return apiClient.put(`${accountUrl(id)}/auto`, { body: input, schema: adminAutoResponseSchema });
 }

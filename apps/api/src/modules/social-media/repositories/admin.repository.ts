@@ -56,6 +56,12 @@ export type ProfilePatch = Partial<
     | 'lastPullAt'
     | 'lastPullError'
     | 'inboxSyncedAt'
+    | 'autoEnabled'
+    | 'autoCommentLabels'
+    | 'autoDmLabels'
+    | 'autoDailyLimit'
+    | 'activeStartHour'
+    | 'activeEndHour'
   >
 >;
 
@@ -484,6 +490,49 @@ export function createAdminRepository(db: DatabaseExecutor) {
         .from(smDmMessages)
         .where(eq(smDmMessages.conversationId, conversationId))
         .orderBy(smDmMessages.sentAt, smDmMessages.id);
+    },
+
+    // ---- Mode Otomatis ----
+
+    /** Automatic replies of the account scheduled since `since`. */
+    async countAutoSince(accountId: string, since: Date): Promise<number> {
+      const [row] = await db
+        .select({ value: count() })
+        .from(smAdminItems)
+        .where(
+          and(
+            eq(smAdminItems.accountId, accountId),
+            eq(smAdminItems.autoApproved, true),
+            gte(smAdminItems.decidedAt, since),
+          ),
+        );
+      return row?.value ?? 0;
+    },
+
+    /** Owner-approved drafts per kind and label, and how many went out unchanged. */
+    async approvalStats(accountId: string) {
+      return db
+        .select({
+          kind: smAdminItems.kind,
+          label: smAdminItems.label,
+          approved: count(),
+          unchanged:
+            sql<number>`count(*) filter (where btrim(${smAdminItems.finalText}) = btrim(${smAdminItems.draft}))`.mapWith(
+              Number,
+            ),
+        })
+        .from(smAdminItems)
+        .where(
+          and(
+            eq(smAdminItems.accountId, accountId),
+            eq(smAdminItems.autoApproved, false),
+            inArray(smAdminItems.status, ['approved', 'sending', 'sent']),
+            isNotNull(smAdminItems.draft),
+            isNotNull(smAdminItems.finalText),
+            isNotNull(smAdminItems.label),
+          ),
+        )
+        .groupBy(smAdminItems.kind, smAdminItems.label);
     },
 
     // ---- Decisions and sending ----

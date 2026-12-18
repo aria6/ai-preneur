@@ -1,5 +1,6 @@
-import type { Database, SmAdminItemRow } from '@ai-preneur/database';
+import type { Database, SmAdminItemRow, SmAdminProfileRow } from '@ai-preneur/database';
 import {
+  ADMIN_AUTO_LABELS,
   ADMIN_BACKLOG_DAYS,
   ADMIN_DM_REPLY_WINDOW_HOURS,
   type AdminLabel,
@@ -15,6 +16,7 @@ import { InstagramApiError, instagramTokenKind } from '../integrations/instagram
 import { createAdminRepository } from '../repositories/admin.repository.js';
 import { createCollectionRepository } from '../repositories/collection.repository.js';
 import type { CredentialsCipher } from '../security/credentials-cipher.js';
+import { fitActiveHours, nextSendSlot, startOfDayWib } from './admin-schedule.js';
 import { messageText } from './admin.service.js';
 import { createCollectionService } from './collection.service.js';
 import { createInstagramAccess } from './instagram-access.js';
@@ -324,14 +326,18 @@ export function createAdminRunner(deps: {
             : result.decision === 'needs_owner'
               ? 'needs_owner'
               : 'review';
-        await repo.saveDraft(request.item.id, {
+        const saved = await repo.saveDraft(request.item.id, {
           status,
           label: result.label,
           priority: PRIORITY[result.label] + (status === 'needs_owner' ? 5 : 0),
           aiNote: result.note,
+          confidence: result.confidence,
           draft: result.draft,
           draftedAt: new Date(),
         });
+        if (saved && status === 'review' && profile) {
+          await autoApprove(request.item, profile, result.label, result.confidence, result.draft);
+        }
       }
     } catch (error) {
       await repo.releaseDrafting(ids);
@@ -342,6 +348,53 @@ export function createAdminRunner(deps: {
       return false;
     }
     return true;
+  }
+
+  /**
+   * Mode Otomatis: a confident draft of an allowed label is scheduled without review —
+   * within the active hours, the random gaps and the daily limit. Leads and complaints are
+   * not in ADMIN_AUTO_LABELS, so they always wait for the owner.
+   */
+  async function autoApprove(
+    item: SmAdminItemRow,
+    profile: SmAdminProfileRow,
+    label: AdminLabel,
+    confidence: 'high' | 'low',
+    draft: string | null,
+  ): Promise<void> {
+    if (!profile.autoEnabled || confidence !== 'high' || !draft || item.redraftNote) return;
+    // The AI only answers alone once the owner has saved the Catatan Akun.
+    if (profile.notesSource !== 'owner' || !profile.notes.trim()) return;
+    const allowed = item.kind === 'dm' ? profile.autoDmLabels : profile.autoCommentLabels;
+    if (!(ADMIN_AUTO_LABELS as readonly string[]).includes(label) || !allowed.includes(label)) {
+      return;
+    }
+    const now = new Date();
+    if ((await repo.countAutoSince(item.accountId, startOfDayWib(now))) >= profile.autoDailyLimit) {
+      return;
+    }
+    const settings = await repo.getSettings();
+    const sendAfter = fitActiveHours(
+      await nextSendSlot(repo, item.accountId, settings, now.getTime()),
+      profile.activeStartHour,
+      profile.activeEndHour,
+    );
+    // A DM held for the morning may miss its 24-hour window: then the owner decides.
+    if (
+      item.kind === 'dm' &&
+      sendAfter.getTime() >= item.incomingAt.getTime() + ADMIN_DM_REPLY_WINDOW_HOURS * HOUR_MS
+    ) {
+      return;
+    }
+    const updated = await repo.updateItem(item.id, ['review'], {
+      status: 'approved',
+      autoApproved: true,
+      finalText: draft,
+      sendAfter,
+      decidedById: null,
+      decidedAt: now,
+    });
+    if (updated) logger.info('Admin Sosmed reply scheduled automatically', { itemId: item.id });
   }
 
   async function runAi(): Promise<void> {
