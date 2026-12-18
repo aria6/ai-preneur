@@ -106,6 +106,17 @@ export function ReviewModal({
       )}
       {editable && (
         <Button
+          variant="secondary"
+          onClick={() => void run('now', () => adminService.approveAdminItem(item.id, text, true))}
+          loading={busy === 'now'}
+          disabled={busy !== null || !text.trim() || text.length > ADMIN_REPLY_MAX}
+          title="Kirim langsung tanpa jeda acak"
+        >
+          Kirim sekarang
+        </Button>
+      )}
+      {editable && (
+        <Button
           onClick={() => void run('approve', () => adminService.approveAdminItem(item.id, text))}
           loading={busy === 'approve'}
           disabled={busy !== null || !text.trim() || text.length > ADMIN_REPLY_MAX}
@@ -121,6 +132,16 @@ export function ReviewModal({
           disabled={busy !== null}
         >
           Batal kirim
+        </Button>
+      )}
+      {item.status === 'approved' && (
+        <Button
+          onClick={() => void run('now', () => adminService.sendAdminItemNow(item.id))}
+          loading={busy === 'now'}
+          disabled={busy !== null}
+          title="Kirim langsung tanpa menunggu jadwal"
+        >
+          Kirim sekarang
         </Button>
       )}
     </>

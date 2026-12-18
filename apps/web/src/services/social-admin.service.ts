@@ -100,7 +100,9 @@ async function itemAction(id: string, action: string, body?: unknown): Promise<A
   ).item;
 }
 
-export const approveAdminItem = (id: string, text: string) => itemAction(id, 'approve', { text });
+export const approveAdminItem = (id: string, text: string, sendNow = false) =>
+  itemAction(id, 'approve', sendNow ? { text, sendNow } : { text });
+export const sendAdminItemNow = (id: string) => itemAction(id, 'send-now');
 export const skipAdminItem = (id: string) => itemAction(id, 'skip');
 export const redraftAdminItem = (id: string, note: string) =>
   itemAction(id, 'redraft', note ? { note } : {});

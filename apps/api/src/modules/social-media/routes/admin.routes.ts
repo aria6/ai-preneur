@@ -37,10 +37,11 @@ const canManage = requirePermission(PERMISSIONS.SOCIAL_ADMIN_MANAGE);
  * POST /accounts/:id/pull            admin.manage      (Tarik sekarang)
  * GET  /accounts/:id/items           admin.view        (?tab&kind&page)
  * GET  /items/:id                    admin.view        (with thread / conversation)
- * POST /items/:id/approve            admin.manage      ({ text }: dikirim setelah jeda acak)
+ * POST /items/:id/approve            admin.manage      ({ text, sendNow? }: dikirim setelah jeda acak)
  * POST /items/:id/skip               admin.manage
  * POST /items/:id/redraft            admin.manage      ({ note? })
  * POST /items/:id/unapprove          admin.manage      (batal kirim)
+ * POST /items/:id/send-now           admin.manage      (kirim sekarang, tanpa jeda)
  */
 export function createAdminRouter(admin: AdminService): Router {
   const router = express.Router();
@@ -126,6 +127,13 @@ export function createAdminRouter(admin: AdminService): Router {
     const input = parseInput(redraftAdminItemRequestSchema, req.body ?? {});
     sendSuccess<{ item: AdminItemDto }>(res, {
       item: await admin.redraft(requireAuthContext(req), id, input),
+    });
+  });
+
+  router.post('/items/:id/send-now', canManage, async (req, res) => {
+    const { id } = parseInput(idParams, req.params);
+    sendSuccess<{ item: AdminItemDto }>(res, {
+      item: await admin.sendNow(requireAuthContext(req), id),
     });
   });
 

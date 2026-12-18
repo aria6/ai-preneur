@@ -210,6 +210,8 @@ export const approveAdminItemRequestSchema = z.object({
     .trim()
     .min(1, 'Balasan tidak boleh kosong')
     .max(ADMIN_REPLY_MAX, `Maksimal ${ADMIN_REPLY_MAX.toLocaleString('id-ID')} karakter`),
+  /** Skip the random gap (testing, urgent replies). */
+  sendNow: z.boolean().optional(),
 });
 export type ApproveAdminItemRequest = z.infer<typeof approveAdminItemRequestSchema>;
 

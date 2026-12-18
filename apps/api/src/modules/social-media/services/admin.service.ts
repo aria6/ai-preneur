@@ -296,9 +296,12 @@ export function createAdminService(deps: {
       const now = Date.now();
       const last = (await repo.lastSendSlot(row.item.accountId))?.getTime() ?? 0;
       const base = Math.max(now, last);
-      const sendAfter = new Date(
-        base + randomMinutes(settings.sendGapMinMinutes, settings.sendGapMaxMinutes) * MINUTE_MS,
-      );
+      const sendAfter = input.sendNow
+        ? new Date(now)
+        : new Date(
+            base +
+              randomMinutes(settings.sendGapMinMinutes, settings.sendGapMaxMinutes) * MINUTE_MS,
+          );
       const updated = await repo.updateItem(
         itemId,
         ['review', 'needs_owner', 'not_needed', 'failed', 'skipped'],
@@ -343,6 +346,19 @@ export function createAdminService(deps: {
         },
       );
       if (!updated) throw conflict('Pesan ini sudah berubah status. Muat ulang halaman.');
+      runner?.wake();
+      return itemResponse(itemId);
+    },
+
+    /** An approved reply waiting for its time is sent right away (no random gap). */
+    async sendNow(ctx: AuthContext, itemId: string) {
+      await requireItem(itemId);
+      const updated = await repo.updateItem(itemId, ['approved'], {
+        sendAfter: new Date(),
+        decidedById: ctx.user.id,
+        decidedAt: new Date(),
+      });
+      if (!updated) throw conflict('Balasan ini sedang/sudah dikirim.');
       runner?.wake();
       return itemResponse(itemId);
     },
