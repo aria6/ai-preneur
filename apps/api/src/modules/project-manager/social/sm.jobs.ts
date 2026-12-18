@@ -38,7 +38,6 @@ import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
 import { carryOverScenes, directContent } from './sm.director.js';
 import type { VideoRepo } from './sm.video-repo.js';
-import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
 import { listThemes, themeRef } from './sm.themes.js';
 import { splitDistinctThemes } from '../ai/sm-designer.js';
 import {
@@ -262,7 +261,7 @@ export function createSmJobs(deps: {
       const pillarName = new Map(strategy.pillars.map((p) => [p.key, p.name]));
 
       const started = Date.now();
-      const library = new PictureLibrary(await loadLibrary(db));
+      const library = new PictureLibrary();
       progress(job, `Menulis naskah ${items.length} konten…`);
       const { recipes, meta } = await ai.smCreator(
         {
@@ -291,18 +290,6 @@ export function createSmJobs(deps: {
         },
         signal,
       );
-      // Pictures the template scenes ask for that the library lacks: drawn now, used right
-      // away. Scripts the Sutradara Adegan will direct skip this: their pictures are drawn
-      // with the scenes (and only for screens that fall back to the template).
-      const templated = items.flatMap((item) => {
-        const recipe = recipes.get(item.ref);
-        return recipe && !wantsDirection(recipe) ? [{ recipe, context: item.title }] : [];
-      });
-      if (templated.length > 0) {
-        progress(job, 'Menggambar ilustrasi yang belum ada…');
-        await drawMissingPictures({ db, ai, logger, library, recipes: templated, signal });
-      }
-
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
         const txSm = createSmRepository(tx);

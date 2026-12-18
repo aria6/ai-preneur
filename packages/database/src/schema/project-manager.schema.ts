@@ -517,33 +517,6 @@ export const pmMediaSettings = pgTable('pm_media_settings', {
 });
 export type PmMediaSettingsRow = typeof pmMediaSettings.$inferSelect;
 
-/**
- * Pustaka Ilustrasi: pictures of the `animasi-2d` videos drawn by the AI Illustrator
- * (sanitized flat SVG, viewBox 0 0 200 200), reused by every campaign.
- */
-export const pmSmIllustrations = pgTable(
-  'pm_sm_illustrations',
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    /** Main name, lowercase (what the scripts ask for). */
-    name: varchar({ length: 40 }).notNull(),
-    /** Other names it answers to (Indonesian + English). */
-    keywords: jsonb().$type<string[]>().notNull().default([]),
-    /** Null until the first drawing succeeded. */
-    svg: text(),
-    /** ready | queued | drawing | failed */
-    status: varchar({ length: 20 }).notNull().default('ready'),
-    /** The owner's note for the next drawing. */
-    note: varchar({ length: 500 }),
-    errorMessage: varchar({ length: 1000 }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [uniqueIndex('pm_sm_illustrations_name_unique').on(t.name)],
-);
-
-export type PmSmIllustrationRow = typeof pmSmIllustrations.$inferSelect;
-
 /** Video themes (color palettes) made by the AI Designer, reusable. */
 export const pmSmThemes = pgTable('pm_sm_themes', {
   id: uuid().primaryKey().defaultRandom(),

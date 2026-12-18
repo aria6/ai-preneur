@@ -22,7 +22,6 @@ import { ProfilePage } from '../pages/ProfilePage';
 import { RoleEditPage } from '../pages/roles/RoleEditPage';
 import { RolesPage } from '../pages/roles/RolesPage';
 import { StoragePage } from '../pages/system/StoragePage';
-import { IllustrationsPage } from '../pages/system/IllustrationsPage';
 import { AudienceInsightPage } from '../pages/social/analysis/AudienceInsightPage';
 import { DataCollectionDetailPage } from '../pages/social/analysis/DataCollectionDetailPage';
 import { DataCollectionListPage } from '../pages/social/analysis/DataCollectionListPage';
@@ -249,14 +248,6 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.SYSTEM_STORAGE_MANAGE}>
             <StoragePage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'system/illustrations',
-        element: (
-          <RequirePermission permission={PERMISSIONS.SYSTEM_STORAGE_MANAGE}>
-            <IllustrationsPage />
           </RequirePermission>
         ),
       },

@@ -1,12 +1,11 @@
-import { Img, useCurrentFrame } from 'remotion';
+import { useCurrentFrame } from 'remotion';
 
 import { hasIllustration, Illustration } from './Illustration';
-import { usePalette, usePictures } from './theme';
+import { usePalette } from './theme';
 
 /**
- * A picture of the library: a built-in illustration or an AI-drawn one (same flat style,
- * gently floating). Without a picture: the word itself on a round badge — never a wrong
- * picture.
+ * A built-in illustration (flat style, gently animated). Without one: the word itself on a
+ * round badge — never a wrong picture.
  */
 export function Picture({
   name,
@@ -19,27 +18,8 @@ export function Picture({
   fallback?: string;
 }) {
   const frame = useCurrentFrame();
-  const pictures = usePictures();
   const t = (frame % 90) / 90;
   if (name && hasIllustration(name)) return <Illustration name={name} size={size} t={t} />;
-  const uri = name ? pictures[name] : undefined;
-  if (uri) {
-    const bob = Math.sin(t * Math.PI * 2) * size * 0.015;
-    return (
-      <div style={{ width: size, height: size, position: 'relative' }}>
-        <Img
-          src={uri}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            width: '100%',
-            height: '100%',
-            transform: `translateY(${bob}px)`,
-          }}
-        />
-      </div>
-    );
-  }
   return <WordBadge text={fallback} size={size} />;
 }
 

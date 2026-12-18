@@ -21,7 +21,6 @@ import type { VideoConfig } from '../../../config/env.js';
 import type { Logger } from '../../../core/logger.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
 import { openContentReview, raiseContentIssue, type SmRenderLook } from './sm.content.js';
-import { loadLibrary } from './sm.illustrations.js';
 import { renderTheme } from './sm.themes.js';
 import { createSmRepository } from './sm.repository.js';
 
@@ -232,7 +231,6 @@ export function createRenderWorker(deps: {
         concurrency: config.concurrency,
         ...(await renderLook(db, voice.palette, voice.backdrop)),
         music: voice.music ?? true,
-        library: await loadLibrary(db),
       };
       const jobFile = join(workDir, 'job.json');
       await writeFile(jobFile, JSON.stringify(job));
@@ -306,7 +304,6 @@ export function createRenderWorker(deps: {
         concurrency: 1,
         ...(await renderLook(db, voice.palette, voice.backdrop)),
         music: voice.music ?? true,
-        library: await loadLibrary(db),
         mode: 'cover',
       };
       const jobFile = join(workDir, 'job.json');

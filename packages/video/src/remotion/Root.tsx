@@ -26,7 +26,6 @@ const defaultProps: ReelProps = {
     card: 'rgba(255,255,255,0.10)',
   },
   soundSrc: null,
-  pictures: {},
   label: '@akun',
   segments: [
     {
@@ -64,7 +63,6 @@ const coverProps: CoverProps = {
   picture: 'gambar-ide',
   palette: defaultProps.palette,
   label: '@akun',
-  pictures: {},
 };
 
 export function RemotionRoot() {

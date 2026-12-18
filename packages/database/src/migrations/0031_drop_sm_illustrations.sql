@@ -1,0 +1,1 @@
+DROP TABLE "pm_sm_illustrations" CASCADE;

@@ -64,13 +64,6 @@ import {
   type SmDirectorInput,
 } from './sm-director.js';
 import {
-  parseSmIllustrator,
-  SM_ILLUSTRATOR_SHAPE,
-  smIllustratorPrompt,
-  type SmIllustration,
-  type SmIllustratorRequest,
-} from './sm-illustrator.js';
-import {
   parseSmDesigner,
   SM_DESIGNER_SHAPE,
   smDesignerPrompt,
@@ -146,11 +139,6 @@ export interface PmAi {
     input: { title: string; screens: SmReviewScreen[]; dir: string },
     signal: AbortSignal,
   ): Promise<{ verdicts: Map<number, SmReviewVerdict>; meta: Meta }>;
-  /** Ilustrator: SVG pictures in the house style (no tools). name → drawing. */
-  smIllustrator(
-    requests: SmIllustratorRequest[],
-    signal: AbortSignal,
-  ): Promise<{ drawings: Map<string, SmIllustration>; meta: Meta }>;
   smEvaluation(
     input: SmEvaluationInput,
     signal: AbortSignal,
@@ -178,7 +166,6 @@ const SHAPES = {
     '{ "verdict": null, "answer": "", "criteria": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "content": "Markdown", "nextSteps": [""] }',
   sm_strategy: SM_STRATEGY_SHAPE,
   sm_creator: SM_CREATOR_SHAPE,
-  sm_illustrator: SM_ILLUSTRATOR_SHAPE,
   sm_designer: SM_DESIGNER_SHAPE,
   sm_evaluation: SM_EVALUATION_SHAPE,
 } as const;
@@ -350,16 +337,6 @@ export function createPmAi(deps: {
           throw new AiError(`Jawaban Penilai Adegan tidak bisa dibaca (${error.message}).`);
         throw error;
       }
-    },
-
-    async smIllustrator(requests, signal) {
-      const { value, meta } = await runParsed(
-        'sm_illustrator',
-        smIllustratorPrompt(requests),
-        { tools: 'none', timeoutMs: Math.min(taskTimeoutMs, 10 * 60_000), maxTurns: 3, signal },
-        (text) => parseSmIllustrator(text, requests),
-      );
-      return { drawings: value, meta };
     },
 
     async smEvaluation(input, signal) {
