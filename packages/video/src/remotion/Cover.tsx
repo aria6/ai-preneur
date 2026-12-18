@@ -5,7 +5,7 @@ import type { CoverProps } from '../types';
 import { Backdrop } from './Backdrop';
 import { DirectedScene } from './Directed';
 import { Picture } from './Picture';
-import { FONT, fitSize, PaletteContext, PicturesContext } from './theme';
+import { FONT, fitSize, PaletteContext } from './theme';
 
 /**
  * The Reels cover: big title + main picture on the campaign palette. Everything sits in
@@ -20,7 +20,6 @@ export function Cover({
   palette,
   backdrop = 'polos',
   label,
-  pictures,
   scene = null,
 }: CoverProps) {
   const [handle] = useState(() => delayRender('Memuat font'));
@@ -31,96 +30,94 @@ export function Cover({
   const last = words.length > 1 ? words.pop() : null;
   return (
     <PaletteContext.Provider value={palette}>
-      <PicturesContext.Provider value={pictures}>
-        <AbsoluteFill style={{ fontFamily: FONT }}>
-          <Backdrop kind={backdrop} starts={[0]} />
-          {!scene && (
-            <svg width="1080" height="1920" style={{ position: 'absolute' }}>
-              <circle cx="140" cy="420" r="26" fill={palette.accent} opacity="0.8" />
-              <circle cx="950" cy="560" r="18" fill={palette.accent2} opacity="0.8" />
-              <circle cx="900" cy="330" r="10" fill={palette.text} opacity="0.5" />
-              <circle cx="190" cy="980" r="12" fill={palette.accent2} opacity="0.6" />
-              <circle
-                cx="540"
-                cy="700"
-                r="330"
-                fill="none"
-                stroke={palette.text}
-                strokeOpacity="0.08"
-                strokeWidth="18"
-              />
-            </svg>
-          )}
-          {label && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 320,
-                left: 0,
-                right: 0,
-                display: 'flex',
-                justifyContent: 'center',
-              }}
-            >
-              <div
-                style={{
-                  padding: '10px 28px',
-                  borderRadius: 999,
-                  background: palette.card,
-                  color: palette.soft,
-                  fontSize: 36,
-                  fontWeight: 600,
-                }}
-              >
-                {label}
-              </div>
-            </div>
-          )}
-          {scene && <SceneWindow scene={scene} picture={picture} />}
-          {picture && !scene && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 420,
-                left: 0,
-                right: 0,
-                display: 'flex',
-                justifyContent: 'center',
-              }}
-            >
-              <Picture name={picture} size={560} />
-            </div>
-          )}
+      <AbsoluteFill style={{ fontFamily: FONT }}>
+        <Backdrop kind={backdrop} starts={[0]} />
+        {!scene && (
+          <svg width="1080" height="1920" style={{ position: 'absolute' }}>
+            <circle cx="140" cy="420" r="26" fill={palette.accent} opacity="0.8" />
+            <circle cx="950" cy="560" r="18" fill={palette.accent2} opacity="0.8" />
+            <circle cx="900" cy="330" r="10" fill={palette.text} opacity="0.5" />
+            <circle cx="190" cy="980" r="12" fill={palette.accent2} opacity="0.6" />
+            <circle
+              cx="540"
+              cy="700"
+              r="330"
+              fill="none"
+              stroke={palette.text}
+              strokeOpacity="0.08"
+              strokeWidth="18"
+            />
+          </svg>
+        )}
+        {label && (
           <div
             style={{
               position: 'absolute',
-              top: scene ? 390 : picture ? 1030 : 420,
-              bottom: scene ? 1230 : 320,
-              left: 70,
-              right: 70,
+              top: 320,
+              left: 0,
+              right: 0,
               display: 'flex',
-              alignItems: 'center',
               justifyContent: 'center',
-              textAlign: 'center',
-              fontSize: fitSize(title, scene ? 104 : picture ? 118 : 150, 64),
-              fontWeight: 800,
-              lineHeight: 1.1,
-              color: palette.text,
-              textShadow: '0 6px 24px rgba(0,0,0,0.35)',
             }}
           >
-            <span>
-              {words.join(' ')}
-              {last && (
-                <>
-                  {' '}
-                  <span style={{ color: palette.accent }}>{last}</span>
-                </>
-              )}
-            </span>
+            <div
+              style={{
+                padding: '10px 28px',
+                borderRadius: 999,
+                background: palette.card,
+                color: palette.soft,
+                fontSize: 36,
+                fontWeight: 600,
+              }}
+            >
+              {label}
+            </div>
           </div>
-        </AbsoluteFill>
-      </PicturesContext.Provider>
+        )}
+        {scene && <SceneWindow scene={scene} picture={picture} />}
+        {picture && !scene && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 420,
+              left: 0,
+              right: 0,
+              display: 'flex',
+              justifyContent: 'center',
+            }}
+          >
+            <Picture name={picture} size={560} />
+          </div>
+        )}
+        <div
+          style={{
+            position: 'absolute',
+            top: scene ? 390 : picture ? 1030 : 420,
+            bottom: scene ? 1230 : 320,
+            left: 70,
+            right: 70,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            textAlign: 'center',
+            fontSize: fitSize(title, scene ? 104 : picture ? 118 : 150, 64),
+            fontWeight: 800,
+            lineHeight: 1.1,
+            color: palette.text,
+            textShadow: '0 6px 24px rgba(0,0,0,0.35)',
+          }}
+        >
+          <span>
+            {words.join(' ')}
+            {last && (
+              <>
+                {' '}
+                <span style={{ color: palette.accent }}>{last}</span>
+              </>
+            )}
+          </span>
+        </div>
+      </AbsoluteFill>
     </PaletteContext.Provider>
   );
 }

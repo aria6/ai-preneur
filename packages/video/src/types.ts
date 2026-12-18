@@ -50,8 +50,6 @@ export interface ReelProps {
   label: string;
   /** Backsound + effects (one track for the whole video), or null. */
   soundSrc: string | null;
-  /** SVG data URIs of the `emoji:*` pictures used. */
-  pictures: Record<string, string>;
   /** Moving background motif. */
   backdrop?: SmBackdrop;
   /** Scene check: a failing directed scene throws instead of showing the template. */
@@ -67,7 +65,6 @@ export interface CoverProps {
   palette: SmPaletteColors;
   backdrop?: SmBackdrop;
   label: string;
-  pictures: Record<string, string>;
   /**
    * The hook's directed scene (animasi-2d): the cover shows its stage at `frame` (frozen)
    * under the title, so the cover looks like the video. Null = picture cover.

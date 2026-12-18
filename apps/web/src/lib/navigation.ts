@@ -146,13 +146,6 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
           },
           {
             type: 'link',
-            to: '/system/illustrations',
-            label: 'Pustaka Ilustrasi',
-            icon: 'lightbulb',
-            permission: PERMISSIONS.SYSTEM_STORAGE_MANAGE,
-          },
-          {
-            type: 'link',
             to: '/social/settings',
             label: 'Pengaturan',
             icon: 'settings',

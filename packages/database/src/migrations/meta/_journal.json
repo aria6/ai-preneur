@@ -218,6 +218,13 @@
       "when": 1797553097230,
       "tag": "0030_sm_voice_rate_default",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797558719425,
+      "tag": "0031_drop_sm_illustrations",
+      "breakpoints": true
     }
   ]
 }

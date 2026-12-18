@@ -1,11 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
-export {
-  missingPictures,
-  normalizeName,
-  PictureLibrary,
-  type LibraryPicture,
-} from './assets/catalog.js';
+export { normalizeName, PictureLibrary } from './assets/catalog.js';
 export { kitExamples } from './kit-examples.js';
 
 /**
@@ -20,7 +15,6 @@ export async function kitPromptMaterial(): Promise<{
   return { reference: kitReference(), examples: kitExamples() };
 }
 export { ILLUSTRATIONS } from './assets/illustration-list.js';
-export { ILLUSTRATION_SVGS } from './assets/illustration-svgs.generated.js';
 export { listEdgeVoices, previewVoice, synthesize } from './tts.js';
 export type { EdgeVoice, TtsProvider, VoiceOptions } from './tts.js';
 export type { RenderJob, RenderResult } from './render.js';

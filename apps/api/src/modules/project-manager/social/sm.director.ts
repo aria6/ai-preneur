@@ -16,7 +16,6 @@ import {
 } from '@ai-preneur/shared';
 import {
   kitPromptMaterial,
-  PictureLibrary,
   RENDER_CLI_PATH,
   type RenderJob,
   type RenderResult,
@@ -27,7 +26,6 @@ import type { Logger } from '../../../core/logger.js';
 import type { PmAi } from '../ai/pm-ai.js';
 import type { SmDirectedDraft, SmDirectorScreen } from '../ai/sm-director.js';
 import { campaignRenderLook } from './sm.content.js';
-import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
 import { renderTheme } from './sm.themes.js';
 import type { VideoRepo } from './sm.video-repo.js';
 
@@ -88,7 +86,6 @@ async function campaignPalette(db: Database, campaign: PmSmCampaignRow): Promise
 async function runCheck(
   config: VideoConfig,
   recipe: SmVideoRecipe,
-  library: Awaited<ReturnType<typeof loadLibrary>>,
   palette: SmPaletteColors,
   /** Keep the stills (the caller removes `dir`). */
   keep = false,
@@ -107,7 +104,6 @@ async function runCheck(
       concurrency: 1,
       theme: { colors: palette },
       music: false,
-      library,
       mode: 'check',
     };
     const jobFile = join(workDir, 'job.json');
@@ -167,8 +163,7 @@ async function runCheck(
 /**
  * Sutradara Adegan for one content: writes the scenes its screens still need (new plans,
  * or "Tulis ulang adegan"), checks them, lets the AI fix what fails (2 rounds), and keeps
- * the template scene for what still fails. Pictures the scenes name that the library
- * lacks are drawn; the result is mirrored to the scene repository. Returns the recipe
+ * the template scene for what still fails; the result is mirrored to the scene repository. Returns the recipe
  * with every screen settled (`ok` or `fallback`).
  */
 export async function directContent(deps: {
@@ -194,7 +189,6 @@ export async function directContent(deps: {
 
   const started = Date.now();
   const palette = await campaignPalette(db, campaign);
-  const library = await loadLibrary(db);
   const kit = await kitPromptMaterial();
 
   const drafts = new Map<number, SmDirectedDraft>();
@@ -233,7 +227,7 @@ export async function directContent(deps: {
         draft ? { ...rest, scene: { status: 'ok', version: 0, ...draft } } : rest,
       );
     });
-    return runCheck(config, checkRecipe, library, palette, keep);
+    return runCheck(config, checkRecipe, palette, keep);
   };
 
   /** Asks the Sutradara for (re)written scenes; false when the call failed. */
@@ -377,31 +371,6 @@ export async function directContent(deps: {
               error: problems.join('\n').slice(0, 2000) || 'Adegan tidak bisa dibuat.',
             };
     recipe = withScreen(recipe, index, { ...segment, scene });
-  }
-
-  // Screens left on the template scene need its pictures (not drawn earlier: most screens
-  // never show them).
-  const fallbacks = recipeScreens(recipe).flatMap((segment, index) =>
-    segment.scene?.status === 'fallback' ? [index] : [],
-  );
-  if (fallbacks.length > 0) {
-    let templateOnly = recipe;
-    recipeScreens(recipe).forEach((segment, index) => {
-      const { scene: _scene, visual, ...rest } = segment;
-      templateOnly = withScreen(templateOnly, index, {
-        ...rest,
-        ...(fallbacks.includes(index) && visual ? { visual } : {}),
-      });
-    });
-    report('Menggambar ilustrasi untuk adegan cadangan…');
-    await drawMissingPictures({
-      db,
-      ai,
-      logger,
-      library: new PictureLibrary(await loadLibrary(db)),
-      recipes: [{ recipe: templateOnly, context: content.title }],
-      signal,
-    });
   }
 
   const settled = recipeScreens(recipe);

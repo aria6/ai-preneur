@@ -17,7 +17,7 @@ import {
 } from '@ai-preneur/shared';
 import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 
-import { PictureLibrary, resolveVisual, type LibraryPicture } from './assets/catalog.js';
+import { PictureLibrary, resolveVisual } from './assets/catalog.js';
 import { writeSoundBed, type SoundCue } from './audio.js';
 import { compileScene, staticCheck, typecheckScenes } from './directed.js';
 import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
@@ -49,8 +49,6 @@ export interface RenderJob {
    * Default: video + cover.
    */
   mode?: 'full' | 'cover' | 'check';
-  /** Pictures drawn by the AI Illustrator (besides the built-in ones). */
-  library?: LibraryPicture[];
 }
 
 export interface RenderResult {
@@ -291,7 +289,6 @@ function coverProps(
     picture,
     ...lookOf(job),
     label: job.label,
-    pictures: picture ? library.dataUris([picture]) : {},
     scene: hookScene
       ? {
           js: hookScene.js,
@@ -339,7 +336,7 @@ export async function renderReel(
   onProgress: (fraction: number) => void = () => {},
 ): Promise<RenderResult> {
   await mkdir(job.workDir, { recursive: true });
-  const library = new PictureLibrary(job.library ?? []);
+  const library = new PictureLibrary();
   if (job.mode === 'cover') {
     const thumbnailFile = await renderCover(
       job,
@@ -473,11 +470,6 @@ export async function renderReel(
       cues: entry.cues,
       sceneJs: entry.sceneJs,
     }));
-    const pictureKeys = timeline.flatMap((entry) =>
-      entry.visual
-        ? [entry.visual.icon ?? '', ...entry.visual.items.map((item) => item.icon ?? '')]
-        : [],
-    );
     const inputProps: ReelProps = {
       template: recipe.template,
       visualStyle: recipe.visualStyle,
@@ -485,7 +477,6 @@ export async function renderReel(
       label: job.label,
       segments,
       soundSrc: soundFile ? `${url}/${soundFile}` : null,
-      pictures: library.dataUris(pictureKeys),
     };
 
     if (checking) {

@@ -85,11 +85,13 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   teks layar dan caption per kata di bawah — dikelompokkan per kalimat (maks 4 kata, tanda baca dari naskah) —
   (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
   1450+). Gambar muncul tepat saat katanya diucapkan (waktu per kata dari Edge TTS; TTS `silent` = perkiraan).
-  **Satu gaya ilustrasi flat**: gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
-  `assets/illustration-list.ts`) + **Pustaka Ilustrasi** dari AI Ilustrator (tabel `pm_sm_illustrations`).
-  Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
-  dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
-  cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
+  **Gambar adegan template** (cadangan bila adegan Sutradara gagal / Sutradara mati, dan cover video yang hook-nya
+  tidak diarahkan): hanya gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
+  `assets/illustration-list.ts`). Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar
+  nama gambar bawaan; gambar dipakai bila namanya cocok persis atau nama gambar bawaan muncul utuh di dalamnya
+  ("kolam ikan lele" → lele) — tidak ada tebakan dari narasi. Tidak cocok → layar menampilkan kata kuncinya di
+  lingkaran (`WordBadge`), tidak pernah gambar yang salah. (AI Ilustrator & Pustaka Ilustrasi sudah dihapus,
+  migrasi `0031` menghapus tabel `pm_sm_illustrations`.)
 - **Latar hidup** (`packages/video/src/remotion/Backdrop.tsx`): di belakang setiap video ada gradasi tema yang
   bergeser tiap layar, lingkaran lembut di sudut, dan **motif bergerak** dua kedalaman: `gelembung`, `daun`,
   `cahaya`, `titik`, `awan`, atau `polos`. Tema menyarankan motif (`colors.backdrop`); owner bisa memilih lain
@@ -114,10 +116,8 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
     bicara/pikir. Komponen kit menandai bentuk utamanya `data-benda` (stiker: `data-tempel`). Saat cek, `Inspector`
     (`remotion/Directed.tsx`) mengukur benda bertanda di 3 frame (setelah layout selesai) dan menolak adegan bila
     dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar.
-  - **Sutradara tidak memakai Pustaka Ilustrasi**: semua benda dari kit atau SVG buatan AI bergaya kit, supaya
-    gaya satu video seragam dan gambarnya pas dengan maksud adegan. Pustaka tetap dipakai adegan template
-    cadangan dan cover video yang hook-nya tidak diarahkan. Gambar Pustaka untuk adegan template hanya dibuat untuk layar yang jatuh ke cadangan (naskah yang akan
-    diarahkan dilewati saat Creator selesai). Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
+  - **Sutradara tidak memakai gambar bawaan**: semua benda dari kit atau SVG buatan AI bergaya kit, supaya
+    gaya satu video seragam dan gambarnya pas dengan maksud adegan. Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
     kit (`directedSampleRecipe`, `sm-samples.ts`), sehingga tema dan motif latar terlihat seperti hasil asli.
   - **Komposisi & Penilai Adegan**: satu layar = satu gambar penjelas yang tersambung; bagian yang tersambung
     dibungkus `data-grup` (boleh bersentuhan). Inspector juga menolak panggung yang terlalu kosong (benda
@@ -144,23 +144,11 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   - **Repo kode adegan** (`social/sm.video-repo.ts`, `VIDEO_REPO_DIR` = clone lokal `aria6/ai-preneur-videos`,
     `VIDEO_REPO_PUSH`): tiap video jadi folder `<proyek>-<campaign>/<ref>-<judul>/` berisi `naskah.json` dan
     `adegan/*.tsx`, di-commit (dan di-push) setiap kali ditulis — riwayatnya = git log. Push butuh deploy key.
-- **AI Ilustrator** (`ai/sm-illustrator.ts`, `social/sm.illustrations.ts`): di job `sm_produce`, setelah naskah
-  ditulis, benda yang belum ada di pustaka digambar (Claude CLI, maks 8 per panggilan, contoh SVG bawaan
-  sebagai acuan gaya) dan **langsung dipakai** sebelum render diantrekan. SVG dibangun ulang dari daftar
-  elemen/atribut yang diizinkan (tanpa script, link, teks, style, `url()`). Gagal → baris `failed` (tidak
-  dicoba otomatis lagi; owner bisa "Gambar ulang"). Gambar ulang berjalan di latar belakang saat slot AI
-  kosong; gambar lama tetap dipakai sampai yang baru jadi.
-- **Sistem → Pustaka Ilustrasi** (`/system/illustrations`, izin `system.storage.manage`): gambar bawaan (hanya
-  dilihat; SVG diam di `illustration-svgs.generated.ts` — jalankan `pnpm --filter @ai-preneur/video illustrations`
-  setelah mengubah `Illustration.tsx`) dan gambar AI (Gambar ulang dengan catatan, Ubah nama & nama lain,
-  Hapus); cari + filter Semua/Bawaan/Dari AI.
-  API: `GET /api/system/illustrations`, `PATCH /:id {name, keywords}`, `POST /:id/redraw {note?}`,
-  `DELETE /:id`.
 - **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,
   ≤ 40 karakter; kosong = teks hook) + gambar utama hook + palet + nama akun, semua di y 300–1600 (aman
   untuk crop 4:5 grid profil). Video animasi 2D dengan hook dari Sutradara Adegan: gambarnya adalah panggung
   adegan hook itu sendiri (y 540–1420, diambil ~12 frame sebelum layar hook selesai; mode `cover` memperkirakan
-  waktu kata dari teks narasi), jadi cover sama gayanya dengan video dan tidak memakai Pustaka Ilustrasi. Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
+  waktu kata dari teks narasi), jadi cover sama gayanya dengan video (tanpa gambar bawaan). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
   judul cover/caption/hashtag, video tidak dirender ulang — cover dibuat ulang langsung
   (`RenderWorker.refreshCover`, render-cli `mode: 'cover'`). Saat diunggah, cover dikirim sebagai
   `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
