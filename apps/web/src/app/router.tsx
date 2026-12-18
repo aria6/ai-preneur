@@ -33,6 +33,7 @@ import { PerformanceDetailPage } from '../pages/social/performance/PerformanceDe
 import { AccountsPage } from '../pages/social/accounts/AccountsPage';
 import { SmManagerDetailPage } from '../pages/social/manager/SmManagerDetailPage';
 import { SmManagerListPage } from '../pages/social/manager/SmManagerListPage';
+import { SmVideoSettingsPage } from '../pages/social/manager/SmVideoSettingsPage';
 import { PerformanceListPage } from '../pages/social/performance/PerformanceListPage';
 import { PublisherListPage } from '../pages/social/PublisherListPage';
 import { SocialSettingsPage } from '../pages/social/SocialSettingsPage';
@@ -143,6 +144,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.SOCIAL_MANAGER_VIEW}>
             <SmManagerDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'social/manager/:projectId/video',
+        element: (
+          <RequirePermission permission={PERMISSIONS.SOCIAL_MANAGER_VIEW}>
+            <SmVideoSettingsPage />
           </RequirePermission>
         ),
       },

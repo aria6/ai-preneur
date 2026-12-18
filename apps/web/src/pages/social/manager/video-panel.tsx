@@ -1,5 +1,6 @@
 /**
- * "Pengaturan video": the campaign's narration voice (Edge TTS, filtered by the campaign
+ * "Pengaturan video" (its own page, plus a summary card on the campaign detail page): the
+ * campaign's narration voice (Edge TTS, filtered by the campaign
  * language, or typed manually), a "Coba dengar" preview, the look (color palette,
  * backsound), and a sample video per template and visual style so the owner can judge
  * them before production starts.
@@ -24,23 +25,32 @@ import {
   type SmVoiceDto,
 } from '@ai-preneur/shared';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 
 import { Button } from '../../../components/ui/Button';
 import { Alert, Badge, Card } from '../../../components/ui/feedback';
 import { SelectField, TextField } from '../../../components/ui/fields';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
+import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import * as smService from '../../../services/pm-social.service';
 
 const MANUAL = '__manual__';
 
+/** "id-ID-ArdiNeural" → "Ardi". */
+function voiceName(shortName: string): string {
+  return (
+    shortName
+      .split('-')
+      .slice(2)
+      .join('-')
+      .replace(/Neural$/, '') || shortName
+  );
+}
+
 function voiceLabel(voice: SmVoiceDto): string {
-  const name = voice.shortName
-    .split('-')
-    .slice(2)
-    .join('-')
-    .replace(/Neural$/, '');
+  const name = voiceName(voice.shortName);
   const gender =
     voice.gender === 'Female' ? 'perempuan' : voice.gender === 'Male' ? 'laki-laki' : '';
   return `${name} · ${voice.locale}${gender ? ` · ${gender}` : ''}${voice.multilingual ? ' · multibahasa' : ''}`;
@@ -331,8 +341,7 @@ function ThemeSettings({
     );
   };
   return (
-    <div className="mt-5 space-y-3">
-      <h3 className="text-sm font-semibold text-slate-800">Tema & suara latar</h3>
+    <div className="space-y-3">
       {suggestion && suggested && (
         <div className="flex flex-wrap items-start gap-3 rounded-lg border border-primary-100 bg-primary-50 p-3 text-sm">
           <ThemeSwatch colors={suggested.colors} />
@@ -551,7 +560,35 @@ function SampleCard({
   );
 }
 
-export function VideoPanel({
+type VideoProps = {
+  projectId: string;
+  campaign: SmCampaignDto;
+  samples: SmRenderDto[];
+  themes: SmThemeDto[];
+};
+
+/** The parts of the "Pengaturan video" page, shown one at a time from its side menu. */
+export const VIDEO_SECTIONS = [
+  { id: 'suara', label: 'Suara narasi' },
+  { id: 'tema', label: 'Tema, motif & musik' },
+  { id: 'contoh', label: 'Contoh video' },
+] as const;
+
+function SectionHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="mb-4">
+      <h2 className="font-semibold text-slate-900">{title}</h2>
+      <p className="text-sm text-slate-500">{description}</p>
+    </div>
+  );
+}
+
+/**
+ * The "Pengaturan video" page body: voice, look and samples, each saved on its own. All stay
+ * mounted (only the open one shown) so unsaved edits survive switching parts.
+ */
+export function VideoSettings({
+  active,
   projectId,
   campaign,
   samples,
@@ -560,55 +597,120 @@ export function VideoPanel({
   canManage,
   busy,
   act,
-}: {
-  projectId: string;
-  campaign: SmCampaignDto;
-  samples: SmRenderDto[];
-  themes: SmThemeDto[];
+}: VideoProps & {
+  active: (typeof VIDEO_SECTIONS)[number]['id'];
   themeJob: SmMandateDetailResponse['themeJob'];
   canManage: boolean;
   busy: string | null;
   act: (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
 }) {
   return (
-    <Card className="p-4">
-      <h2 className="font-semibold text-slate-900">Pengaturan video</h2>
-      <p className="mb-4 text-sm text-slate-500">
-        Suara, tema, dan musik latar dipakai untuk semua video campaign ini (gaya visual dipilih AI
-        per konten dan bisa anda ubah saat meninjau). Buat contoh video untuk menilainya; render
-        berjalan satu per satu di server, jadi bisa butuh beberapa menit.
-      </p>
-      <VoiceSettings
-        key={`${campaign.voice}|${campaign.voiceRate}|${campaign.voicePitch}`}
-        campaign={campaign}
-        canManage={canManage}
-        busy={busy === 'voice'}
-        onSave={(settings) => void act('voice', () => smService.setVoice(projectId, settings))}
-      />
-      <ThemeSettings
-        key={`${campaign.theme}|${campaign.music}`}
-        campaign={campaign}
-        themes={themes}
-        themeJob={themeJob}
-        canManage={canManage}
-        busy={busy === 'look' || busy === 'themes' || busy?.startsWith('theme:') ? busy : null}
-        onSave={(settings) =>
-          void act('look', () => smService.setVideoSettings(projectId, settings))
-        }
-        onRequest={(direction) =>
-          void act('themes', () => smService.requestThemes(projectId, direction))
-        }
-        onDelete={(themeId) =>
-          void act(`theme:${themeId}`, () => smService.deleteTheme(projectId, themeId))
-        }
-      />
-      <SampleList
-        projectId={projectId}
-        samples={samples}
-        canManage={canManage}
-        busy={busy}
-        act={act}
-      />
+    <>
+      <Card className={cn('p-4', active !== 'suara' && 'hidden')}>
+        <SectionHeading
+          title="Suara narasi"
+          description="Suara pembaca narasi untuk semua video campaign ini."
+        />
+        <VoiceSettings
+          key={`${campaign.voice}|${campaign.voiceRate}|${campaign.voicePitch}`}
+          campaign={campaign}
+          canManage={canManage}
+          busy={busy === 'voice'}
+          onSave={(settings) => void act('voice', () => smService.setVoice(projectId, settings))}
+        />
+      </Card>
+      <Card className={cn('p-4', active !== 'tema' && 'hidden')}>
+        <SectionHeading
+          title="Tema, motif & musik"
+          description="Satu tema untuk semua video campaign ini agar feed konsisten; dipakai juga untuk cover."
+        />
+        <ThemeSettings
+          key={`${campaign.theme}|${campaign.music}`}
+          campaign={campaign}
+          themes={themes}
+          themeJob={themeJob}
+          canManage={canManage}
+          busy={busy === 'look' || busy === 'themes' || busy?.startsWith('theme:') ? busy : null}
+          onSave={(settings) =>
+            void act('look', () => smService.setVideoSettings(projectId, settings))
+          }
+          onRequest={(direction) =>
+            void act('themes', () => smService.requestThemes(projectId, direction))
+          }
+          onDelete={(themeId) =>
+            void act(`theme:${themeId}`, () => smService.deleteTheme(projectId, themeId))
+          }
+        />
+      </Card>
+      <Card className={cn('p-4', active !== 'contoh' && 'hidden')}>
+        <SampleList
+          projectId={projectId}
+          samples={samples}
+          canManage={canManage}
+          busy={busy}
+          act={act}
+        />
+      </Card>
+    </>
+  );
+}
+
+/** The current video settings in short, for the campaign detail page and the page's side menu. */
+export function videoSummary({ campaign, samples, themes }: Omit<VideoProps, 'projectId'>) {
+  const aiTheme = themes.find((item) => item.ref === campaign.theme);
+  const builtIn = SM_PALETTES.find((key) => key === campaign.theme);
+  const colors = aiTheme?.colors ?? (builtIn ? SM_PALETTE_COLORS[builtIn] : null);
+  const signed = (value: number, unit: string) => `${value > 0 ? '+' : ''}${value}${unit}`;
+  const ready = samples.filter((sample) => sample.status === 'succeeded').length;
+  return {
+    voice: `${voiceName(campaign.voice)} · ${signed(campaign.voiceRate, '%')} · ${signed(campaign.voicePitch, ' Hz')}`,
+    themeName: aiTheme?.name ?? (builtIn ? SM_PALETTE_COLORS[builtIn].label : campaign.theme),
+    colors,
+    music: campaign.music ? 'Aktif' : 'Mati',
+    samples: `${ready} dari ${SM_TEMPLATES.length * SM_VISUAL_STYLES.length} siap`,
+  };
+}
+
+/** Compact card on the campaign detail page; the settings themselves live on their own page. */
+export function VideoSummary({ projectId, ...rest }: VideoProps) {
+  const summary = videoSummary(rest);
+  const items = [
+    { label: 'Suara narasi', value: summary.voice, colors: null },
+    { label: 'Tema', value: summary.themeName, colors: summary.colors },
+    { label: 'Musik latar', value: summary.music, colors: null },
+    { label: 'Contoh video', value: summary.samples, colors: null },
+  ];
+  return (
+    <Card className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center">
+      <div className="lg:w-48 lg:shrink-0">
+        <h2 className="font-semibold text-slate-900">Pengaturan video</h2>
+        <p className="text-sm text-slate-500">Dipakai untuk semua video campaign ini.</p>
+      </div>
+      <dl className="flex flex-1 flex-wrap gap-x-8 gap-y-3 text-sm">
+        {items.map((item) => (
+          <div key={item.label}>
+            <dt className="text-xs text-slate-500">{item.label}</dt>
+            <dd className="flex items-center gap-1.5 font-medium text-slate-800">
+              {item.colors && (
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-4 w-6 rounded"
+                  style={{
+                    background: `linear-gradient(135deg, ${item.colors.from}, ${item.colors.to})`,
+                  }}
+                />
+              )}
+              {item.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <Link
+        to={`/social/manager/${projectId}/video`}
+        className="inline-flex h-9 shrink-0 items-center justify-center gap-1 self-start rounded-lg bg-primary-600 px-3 text-sm font-medium text-white hover:bg-primary-700 lg:self-auto"
+      >
+        Buka pengaturan <Icon name="chevronRight" className="size-4" />
+      </Link>
     </Card>
   );
 }
@@ -629,8 +731,13 @@ function SampleList({
   const [style, setStyle] = useState<SmVisualStyle>('animasi-2d');
   return (
     <>
-      <div className="mt-5 mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">Contoh video</h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-semibold text-slate-900">Contoh video</h2>
+          <p className="text-sm text-slate-500">
+            Render berjalan satu per satu di server, jadi bisa butuh beberapa menit.
+          </p>
+        </div>
         <div className="flex rounded-lg border border-slate-200 p-0.5" role="tablist">
           {SM_VISUAL_STYLES.map((key) => (
             <button
