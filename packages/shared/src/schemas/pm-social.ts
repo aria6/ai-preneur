@@ -347,6 +347,40 @@ export type SmRescheduleContentRequest = z.input<typeof smRescheduleContentReque
 
 // ---- Weekly evaluation ---------------------------------------------------------------
 
+/** Comment/DM labels of Admin Sosmed, in display order. */
+export const SM_AUDIENCE_LABELS = [
+  'question',
+  'praise',
+  'complaint',
+  'lead',
+  'spam',
+  'other',
+] as const;
+export type SmAudienceLabel = (typeof SM_AUDIENCE_LABELS)[number];
+export const SM_AUDIENCE_LABEL_NAMES: Record<SmAudienceLabel, string> = {
+  question: 'Pertanyaan',
+  praise: 'Pujian',
+  complaint: 'Keluhan',
+  lead: 'Calon pembeli',
+  spam: 'Spam',
+  other: 'Lainnya',
+};
+
+export const smAudienceSummarySchema = z.object({
+  /** Admin Sosmed was on for the account during the period. */
+  enabled: z.boolean(),
+  comments: z.number().int(),
+  dms: z.number().int(),
+  byLabel: z.record(z.enum(SM_AUDIENCE_LABELS), z.number().int()),
+  /** Replies sent. */
+  replied: z.number().int(),
+  /** Still waiting for the owner (review / needs answer / failed). */
+  waiting: z.number().int(),
+  /** What the audience asks or complains about most (AI, no names). */
+  highlights: z.array(z.string()),
+});
+export type SmAudienceSummary = z.infer<typeof smAudienceSummarySchema>;
+
 export const smEvaluationContentSchema = z.object({
   week: z.number().int(),
   /** The last one: the department's final report to HQ. */
@@ -380,6 +414,11 @@ export const smEvaluationContentSchema = z.object({
       status: z.enum(['met', 'not_met', 'unclear']),
     }),
   ),
+  /**
+   * Suara audiens: comments/DMs of the period as seen by Admin Sosmed (counts + the
+   * AI's themes). Missing on evaluations made before this existed.
+   */
+  audience: smAudienceSummarySchema.nullable().optional(),
 });
 export type SmEvaluationContent = z.infer<typeof smEvaluationContentSchema>;
 

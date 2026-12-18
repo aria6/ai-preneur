@@ -131,6 +131,7 @@ export {
   AccountUnavailableError,
   createSocialMediaLookup,
   type SocialAccountOption,
+  type SocialAudienceData,
   type SocialMediaLookup,
   type SocialPostSummary,
 } from './lookup.js';

@@ -1,4 +1,5 @@
 import type { Database, DatabaseExecutor, SmAccountRow } from '@ai-preneur/database';
+import { SM_AUDIENCE_LABELS, type SmAudienceLabel } from '@ai-preneur/shared';
 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,12 +15,14 @@ import {
   type RecoveryOutcome,
 } from './publishers/publisher.js';
 import { createAccountsRepository } from './repositories/accounts.repository.js';
+import { createAdminRepository } from './repositories/admin.repository.js';
 import {
   createCredentialsCipher,
   credentialsContext,
   parseCredentialsKey,
 } from './security/credentials-cipher.js';
 import { accountUsage, busyMessage } from './services/account-usage.js';
+import { switchAdminOn } from './services/admin-enable.js';
 import { createPerformanceService } from './services/performance.service.js';
 
 /** An Instagram account of Akun Sosial Media, as other modules see it. */
@@ -46,6 +49,29 @@ export interface SocialPostSummary {
   shares: number | null;
   saved: number | null;
 }
+
+/** What Admin Sosmed saw on an account in a period (for the campaign evaluation). */
+export interface SocialAudienceData {
+  /** Admin Sosmed was on for the account (at least part of the period). */
+  enabled: boolean;
+  comments: number;
+  dms: number;
+  byLabel: Record<SmAudienceLabel, number>;
+  replied: number;
+  waiting: number;
+  /** Questions, complaints and leads (most important first), text only, no names. */
+  samples: { kind: 'comment' | 'dm'; label: SmAudienceLabel; text: string }[];
+}
+
+const AUDIENCE_SAMPLE_LIMIT = 20;
+const AUDIENCE_SAMPLE_CHARS = 280;
+const SAMPLE_LABELS: readonly SmAudienceLabel[] = ['question', 'complaint', 'lead'];
+const WAITING = new Set(['review', 'needs_owner', 'failed']);
+
+const toLabel = (value: string | null): SmAudienceLabel =>
+  (SM_AUDIENCE_LABELS as readonly string[]).includes(value ?? '')
+    ? (value as SmAudienceLabel)
+    : 'other';
 
 /** The account is busy (or gone): `message` can be shown to the owner as is. */
 export class AccountUnavailableError extends Error {}
@@ -93,6 +119,13 @@ export interface SocialMediaLookup {
     hold: { accountId: string; holderRef: string; label: string },
   ): Promise<SocialAccountOption>;
   release(tx: DatabaseExecutor, holderRef: string): Promise<void>;
+  /**
+   * Switches Admin Sosmed on for the account (Mode Otomatis stays as it is). Returns false
+   * when it was already on.
+   */
+  enableAdminSosmed(accountId: string): Promise<boolean>;
+  /** Comments/DMs Admin Sosmed handled for the account between `from` and `to`. */
+  audience(accountId: string, from: Date, to: Date): Promise<SocialAudienceData>;
 }
 
 const toOption = (account: SmAccountRow, busyReason: string | null): SocialAccountOption => ({
@@ -208,6 +241,51 @@ export function createSocialMediaLookup(deps: {
 
     async release(tx, holderRef) {
       await createAccountsRepository(tx).releaseHold(holderRef);
+    },
+
+    async enableAdminSosmed(accountId) {
+      const account = await createAccountsRepository(deps.db).findById(accountId);
+      if (!account || account.platform !== 'instagram') return false;
+      const { switched } = await switchAdminOn(createAdminRepository(deps.db), accountId);
+      // The Admin Sosmed runner pulls it on its next round (a pull is due right away).
+      if (switched) deps.logger.info('Admin Sosmed switched on for a campaign', { accountId });
+      return switched;
+    },
+
+    async audience(accountId, from, to) {
+      const repo = createAdminRepository(deps.db);
+      const [profile, items] = await Promise.all([
+        repo.findProfile(accountId),
+        repo.itemsInPeriod(accountId, from, to),
+      ]);
+      const byLabel = Object.fromEntries(SM_AUDIENCE_LABELS.map((label) => [label, 0])) as Record<
+        SmAudienceLabel,
+        number
+      >;
+      const samples: SocialAudienceData['samples'] = [];
+      let comments = 0;
+      let replied = 0;
+      let waiting = 0;
+      for (const item of items) {
+        const label = toLabel(item.label);
+        // Not sorted yet by the AI: counted, but without a label.
+        if (item.label) byLabel[label] += 1;
+        if (item.kind === 'comment') comments += 1;
+        if (item.status === 'sent') replied += 1;
+        if (WAITING.has(item.status)) waiting += 1;
+        const text = (item.kind === 'comment' ? item.commentText : item.messageText)?.trim();
+        if (text && SAMPLE_LABELS.includes(label) && samples.length < AUDIENCE_SAMPLE_LIMIT)
+          samples.push({ kind: item.kind, label, text: text.slice(0, AUDIENCE_SAMPLE_CHARS) });
+      }
+      return {
+        enabled: Boolean(profile?.enabled) || items.length > 0,
+        comments,
+        dms: items.length - comments,
+        byLabel,
+        replied,
+        waiting,
+        samples,
+      };
     },
   };
 }

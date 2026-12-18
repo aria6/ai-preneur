@@ -1,4 +1,9 @@
-import type { SmEvaluationDto } from '@ai-preneur/shared';
+import {
+  SM_AUDIENCE_LABEL_NAMES,
+  SM_AUDIENCE_LABELS,
+  type SmAudienceSummary,
+  type SmEvaluationDto,
+} from '@ai-preneur/shared';
 import { useState } from 'react';
 
 import { Badge, Card } from '../../../components/ui/feedback';
@@ -10,6 +15,41 @@ const number = (value: number | null) =>
 
 const KPI_TEXT = { met: 'Tercapai', not_met: 'Belum', unclear: 'Belum jelas' } as const;
 const KPI_COLOR = { met: 'green', not_met: 'red', unclear: 'gray' } as const;
+
+/** Suara audiens: what Admin Sosmed saw on the account in the period. */
+function AudienceSection({ audience }: { audience: SmAudienceSummary }) {
+  return (
+    <div>
+      <p className="mb-1 font-semibold text-slate-800">Suara audiens</p>
+      {audience.enabled ? (
+        <>
+          <p className="mb-2 text-xs text-slate-500">
+            {number(audience.comments)} komentar · {number(audience.dms)} DM ·{' '}
+            {number(audience.replied)} dibalas · {number(audience.waiting)} menunggu keputusan anda
+          </p>
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0).map((label) => (
+              <Badge key={label} color="gray">
+                {SM_AUDIENCE_LABEL_NAMES[label]} {number(audience.byLabel[label])}
+              </Badge>
+            ))}
+          </div>
+          {audience.highlights.length > 0 ? (
+            <ul className="list-disc space-y-0.5 pl-5 text-slate-700">
+              {audience.highlights.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-slate-500">Belum ada pertanyaan atau keluhan yang menonjol.</p>
+          )}
+        </>
+      ) : (
+        <p className="text-slate-500">Admin Sosmed belum aktif untuk akun ini.</p>
+      )}
+    </div>
+  );
+}
 
 function Evaluation({ evaluation, open }: { evaluation: SmEvaluationDto; open: boolean }) {
   const [expanded, setExpanded] = useState(open);
@@ -97,6 +137,7 @@ function Evaluation({ evaluation, open }: { evaluation: SmEvaluationDto; open: b
               ))}
             </ul>
           )}
+          {content.audience && <AudienceSection audience={content.audience} />}
           {content.learnings.length > 0 && (
             <div>
               <p className="mb-1 font-semibold text-slate-800">Pelajaran</p>
@@ -131,8 +172,9 @@ export function EvaluationPanel({ evaluations }: { evaluations: SmEvaluationDto[
     <Card className="p-4">
       <h2 className="font-semibold text-slate-900">Evaluasi</h2>
       <p className="mb-3 text-sm text-slate-500">
-        Ditulis sehari setelah setiap minggu campaign berakhir, dari angka Instagram. Rekomendasinya
-        dipakai Creator untuk naskah berikutnya; evaluasi terakhir menjadi laporan ke PM HQ.
+        Ditulis sehari setelah setiap minggu campaign berakhir, dari angka Instagram dan komentar/DM
+        yang ditangani Admin Sosmed. Rekomendasinya dipakai Creator untuk naskah berikutnya;
+        evaluasi terakhir menjadi laporan ke PM HQ.
       </p>
       <ul className="space-y-2">
         {evaluations.map((evaluation, index) => (

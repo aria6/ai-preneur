@@ -236,11 +236,20 @@ start di `server.ts` bersama PM HQ worker):
 4. **Evaluasi mingguan** (job `sm_evaluation`, sehari setelah tiap minggu campaign berakhir): angka tiap
    konten tayang (views, reach, like, komentar, share, simpan) dibaca langsung dari Instagram → dokumen
    `sm_evaluation` (ringkasan, pelajaran, rekomendasi untuk naskah berikutnya, status ukuran sukses).
+   **Suara audiens** (`audience`): komentar & DM yang ditangani Admin Sosmed di periode itu (laporan akhir:
+   seluruh campaign) lewat `SocialMediaLookup.audience` — jumlah per label, dibalas, menunggu owner, dan ±20
+   contoh pertanyaan/keluhan/calon pembeli tanpa nama → AI menulis 0–4 tema (`highlights`) dan boleh
+   menjadikannya rekomendasi naskah. Admin Sosmed mati → tertulis "belum aktif"; evaluasi tetap jalan.
 5. **Laporan ke HQ**: saat semua konten tayang/dibatalkan (sehari setelah tayang terakhir), evaluasi
    terakhir ditandai `final`: hasilnya ditulis sebagai hasil task departemen (status `done`), mandat
    `completed`, campaign `completed`, akun dilepas, dan task HQ yang menunggu task departemen ikut berjalan.
 
 Hari pertama campaign tidak bisa digeser lagi setelah produksi dimulai (jadwal ulang per konten).
+
+**Admin Sosmed otomatis**: saat strategi pertama kali disetujui dengan akun terpasang, atau saat akun
+dipasang/diganti, Admin Sosmed dinyalakan untuk akun itu (`SocialMediaLookup.enableAdminSosmed`; Mode
+Otomatis tidak diubah, tetap mati kecuali owner menyalakannya). Best effort: gagal tidak menghentikan campaign.
+Bila owner mematikannya, campaign tidak menyalakannya lagi (kecuali akun dipasang ulang).
 
 ### Sistem → Penyimpanan Aset
 
@@ -255,7 +264,7 @@ sistem/Super Admin). API `/api/system/storage` (`social/sm.storage.ts`, `sm.stor
   Video yang belum tayang tidak pernah dihapus otomatis.
 - Hapus berkas manual hanya untuk campaign yang selesai/dibatalkan atau berkas tanpa campaign.
 
-Berikutnya: demografi penonton di evaluasi. Fase 2B: Admin Sosmed.
+Berikutnya: demografi penonton di evaluasi.
 
 Project dari Bank Idea: semua prompt AI PM HQ (charter, delegasi, task, laporan, strategi Manager) menerima
 `<bank_idea>` — isi ide + hasil riset Bank Idea terakhir (kesimpulan, target market, kompetitor, alasan per
