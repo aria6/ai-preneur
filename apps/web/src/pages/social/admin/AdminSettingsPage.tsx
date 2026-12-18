@@ -5,7 +5,7 @@ import {
   type AdminAutoSettings,
 } from '@ai-preneur/shared';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 
 import { Alert, Card } from '../../../components/ui/feedback';
 import { Icon } from '../../../components/ui/Icon';
@@ -34,7 +34,7 @@ const NOTES_POLL_MS = 5_000;
 
 /**
  * Pengaturan Admin Sosmed of one account (gear on the account page): Mode Otomatis and Catatan
- * Akun, with a side menu that jumps to each part — same layout as Pengaturan video.
+ * Akun, one at a time, picked in the side menu (kept short so the way back is always near).
  */
 export function AdminSettingsPage() {
   const { id = '' } = useParams();
@@ -44,26 +44,22 @@ export function AdminSettingsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);
   const [auto, setAuto] = useState<AdminAutoSettings | null>(null);
-  const [active, setActive] = useState<SectionId>('otomatis');
-
-  // The side menu marks the part in view: the last one whose top has passed the upper part
-  // of the screen (or the last one once the page is scrolled to the bottom).
-  useEffect(() => {
-    const onScroll = () => {
-      const atBottom =
-        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
-      let current: SectionId = SECTIONS[0].id;
-      for (const section of SECTIONS) {
-        const element = document.getElementById(section.id);
-        if (element && element.getBoundingClientRect().top <= window.innerHeight * 0.3) {
-          current = section.id;
-        }
-      }
-      setActive(atBottom ? SECTIONS[1].id : current);
-    };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  // One part at a time, chosen in the side menu and kept in the URL (?bagian=catatan).
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('bagian');
+  const active: SectionId = SECTIONS.some((section) => section.id === requested)
+    ? (requested as SectionId)
+    : SECTIONS[0].id;
+  const open = (section: SectionId) => {
+    setParams(
+      (current) => {
+        current.set('bagian', section);
+        return current;
+      },
+      { replace: true },
+    );
+    window.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -149,13 +145,13 @@ export function AdminSettingsPage() {
           className="mb-4 flex gap-1 overflow-x-auto lg:sticky lg:top-6 lg:order-2 lg:mb-0 lg:flex-col"
         >
           {SECTIONS.map((section) => (
-            <a
+            <button
               key={section.id}
-              href={`#${section.id}`}
-              onClick={() => setActive(section.id)}
-              aria-current={active === section.id ? 'location' : undefined}
+              type="button"
+              onClick={() => open(section.id)}
+              aria-current={active === section.id ? 'page' : undefined}
               className={cn(
-                'shrink-0 rounded-lg border-l-2 px-3 py-2 text-sm font-medium',
+                'shrink-0 rounded-lg border-l-2 px-3 py-2 text-left text-sm font-medium',
                 active === section.id
                   ? 'border-primary-600 bg-primary-50 text-primary-800'
                   : 'border-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900',
@@ -165,20 +161,17 @@ export function AdminSettingsPage() {
               <span className="block truncate text-xs font-normal text-slate-500">
                 {hints[section.id]}
               </span>
-            </a>
+            </button>
           ))}
         </nav>
-        <div className="space-y-5">
-          <div id="otomatis" className="scroll-mt-6">
-            <Card className="p-4">
-              <AutoSection accountId={account.id} canManage={canManage} onSettings={setAuto} />
-            </Card>
-          </div>
-          <div id="catatan" className="scroll-mt-6">
-            <Card className="p-4">
-              <NotesSection account={account} canManage={canManage} onChanged={setAccount} />
-            </Card>
-          </div>
+        {/* Both stay mounted (hidden when not open) so unsaved edits survive switching. */}
+        <div>
+          <Card className={cn('p-4', active !== 'otomatis' && 'hidden')}>
+            <AutoSection accountId={account.id} canManage={canManage} onSettings={setAuto} />
+          </Card>
+          <Card className={cn('p-4', active !== 'catatan' && 'hidden')}>
+            <NotesSection account={account} canManage={canManage} onChanged={setAccount} />
+          </Card>
         </div>
       </div>
     </>
