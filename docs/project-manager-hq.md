@@ -100,6 +100,9 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   `list-of-video-ai` — tiap layar punya **rencana adegan** (`plan`, ditulis Creator dalam bahasa biasa: proses
   yang terjadi, terikat ke kata narasi) dan **kode adegan** (`scene`: React/Remotion, ditulis AI dari rencana).
   Naskah juga mengikuti alur open loop (hook 1–3 detik, jembatan antar poin, re-hook, CTA kirim/simpan).
+  Gaya bicara narasi (`VOICE_RULES`, per bahasa): persona teman yang paham topik, bahasa lisan santai,
+  panjang kalimat bervariasi, minimal satu contoh konkret per video, daftar frasa klise & kata baku yang
+  dihindari, jeda lewat tanda baca, dan uji baca keras. Kecepatan suara bawaan campaign baru +6%.
   - Alur `sm_produce`: Creator menulis naskah → konten tetap `scripting` → run berikutnya mengarahkan **satu
     video**: AI menulis semua layar → **penjaga** (render CLI mode `check`, proses `nice 19`, TTS `silent`):
     cek statis (import hanya `react`/`remotion`/`@aip/kit`; dilarang jaringan, `window`/`document`, timer,

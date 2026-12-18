@@ -65,9 +65,31 @@ export const SM_CREATOR_SHAPE =
 const STORY_RULES = `- ALUR: video ini harus bikin orang menonton sampai habis. Tulis sebagai satu alur cerita yang mengalir (masalah → "ternyata…" → jawaban), BUKAN daftar poin yang dibacakan satu per satu.
 - hook (layar pertama, 1–3 detik pertama menentukan): text ≤ 70 karakter, heading boleh kosong, narasi 1–2 kalimat dan kalimat pertama ≤ 10 kata. Pakai salah satu pola: (a) pertanyaan/fakta yang membuat penasaran tapi jawabannya baru dibuka nanti, (b) kesalahan umum ("Banyak yang gagal karena…"), (c) angka/fakta mengejutkan yang aman, (d) langsung menyapa masalah penonton dengan "kamu". DILARANG membuka dengan salam, perkenalan, "di video ini", atau "hari ini kita akan membahas".
 - Hook MEMBUKA satu pertanyaan (open loop) yang baru TERJAWAB TUNTAS di poin terakhir. Jangan bocorkan jawabannya di hook.
-- Antar poin: akhiri tiap poin dengan jembatan ke poin berikutnya ("Tapi masalahnya…", "Nah, ini yang sering dilupakan…") supaya penonton ingin tahu kelanjutannya.
-- Re-hook di tengah: di poin ke-2 atau ke-3 sisipkan satu kalimat pemancing ("Yang terakhir justru paling penting…", "Ini yang bikin hasilnya beda jauh…").
+- Antar poin: akhiri tiap poin dengan jembatan ke poin berikutnya — kalimat yang membuka rasa penasaran soal ISI poin berikutnya (tulis sendiri dari isinya, bukan frasa umum) — supaya penonton ingin tahu kelanjutannya.
+- Re-hook di tengah: di poin ke-2 atau ke-3 sisipkan satu kalimat pemancing yang menyebut hal spesifik yang akan datang.
 - cta: tutup pertanyaan dari hook dalam satu kalimat, lalu ajakan yang jelas, utamakan "kirim/bagikan ke teman yang…" atau "simpan biar nggak lupa" (share dan simpan paling membantu jangkauan). text ≤ 80 karakter. Kalau pas, kalimat terakhir menyambung lagi ke hook supaya enak ditonton ulang.`;
+
+/** How the narration should sound: a person talking, not a textbook being read. */
+const VOICE_RULES: Record<SmLanguage, string> = {
+  id: `Gaya bicara narasi (paling menentukan orang betah menonton):
+- Persona: teman yang paham topiknya dan ngobrol langsung ke penonton ("kamu"). Bahasa lisan santai sehari-hari, bukan bahasa buku/berita: "nggak", "udah", "aja", "gimana", "biar"; partikel "sih", "kok", "lho", "kan", "deh" boleh secukupnya (paling banyak satu per kalimat, jangan di tiap kalimat). Tetap sopan; tanpa "gue/lo" kecuali strategi meminta.
+- Ritme: campur kalimat pendek (2–5 kata, untuk penekanan) dan sedang (8–15 kata, untuk menjelaskan). Jangan semua kalimat sama panjang. Pertanyaan retoris boleh, maksimal dua per video.
+- Konkret: tiap video memuat minimal satu contoh nyata atau situasi yang dikenal penonton (mis. "kolam terpal dua kali tiga meter di belakang rumah", "airnya bau padahal baru seminggu diganti"), bukan hanya penjelasan umum. Istilah teknis langsung dijelaskan dengan kata sehari-hari di kalimat yang sama.
+- Hindari kalimat klise yang terdengar template: "Tapi masalahnya…", "Nah, ini yang sering dilupakan", "Yang paling penting", "Jangan lupa…", "Tahukah kamu", "Simak sampai habis", "Yuk simak", "Penasaran?", "Ternyata eh ternyata". Tulis versi yang khas untuk isi video ini.
+- Hindari kata baku kaku di narasi: "merupakan", "adalah sebuah", "tersebut", "dapat" (pakai "bisa"), "sangat" berulang, "oleh karena itu", "selain itu", "dengan demikian".
+- Jeda alami: pakai koma, titik, dan "…" di tempat orang memang berhenti sejenak (suara AI berhenti di tanda baca).
+- Uji baca keras: sebelum menjawab, bacakan tiap narasi di kepala seperti ngomong ke teman. Kalimat yang terdengar seperti buku pelajaran atau iklan, tulis ulang.
+Contoh (topik lain, JANGAN ditiru isinya):
+  Kaku: "Kopi merupakan minuman yang dapat meningkatkan konsentrasi. Namun, konsumsi berlebihan dapat menyebabkan gangguan tidur. Oleh karena itu, batasi konsumsi kopi."
+  Luwes: "Kopi bikin melek, itu bener. Tapi kalau gelas ketiganya kamu minum jam empat sore… ya jangan heran jam dua pagi masih bengong lihat plafon."`,
+  en: `Narration voice (this decides whether people keep watching):
+- Persona: a friend who knows the topic, talking straight to the viewer ("you"). Everyday spoken English with contractions ("don't", "it's", "you'll"), not textbook or ad copy.
+- Rhythm: mix short sentences (2–5 words, for punch) with medium ones (8–15 words, to explain). Never all the same length. At most two rhetorical questions per video.
+- Concrete: every video has at least one real example or familiar situation, not only general explanation. Explain any technical term in plain words in the same sentence.
+- Avoid template clichés: "But here's the thing", "Did you know", "Stay till the end", "Let's dive in", "The most important part", "Don't forget". Write lines specific to this video.
+- Natural pauses: use commas, periods and "…" where a speaker would actually pause (the AI voice pauses at punctuation).
+- Read-aloud test: before answering, hear each narration as if said to a friend; rewrite any line that sounds like a textbook or an ad.`,
+};
 
 const stripScene = (screen: SmVideoRecipe['hook']) => {
   const { scene: _scene, ...rest } = screen;
@@ -171,10 +193,13 @@ Aturan naskah (SEMUA teks naskah, caption, dan hashtag dalam bahasa ${language})
 ${STORY_RULES}
 - points sesuai gaya:
 ${templates}
-- narration: yang diucapkan suara AI di layar itu — kalimat lisan yang natural dan santai, ≤ 45 kata per layar. Kalimatnya pendek-pendek (5–12 kata) supaya enak didengar dan tiap kalimat bisa memicu perubahan di adegan. Tulis angka dan singkatan seperti diucapkan (mis. "seratus ribu rupiah", bukan "Rp100rb"). Tanpa emoji di narasi.
+- narration: yang diucapkan suara AI di layar itu, ≤ 45 kata per layar, mengikuti "Gaya bicara narasi" di bawah. Tiap kalimat sebaiknya bisa memicu perubahan di adegan. Tulis angka dan singkatan seperti diucapkan (mis. "seratus ribu rupiah", bukan "Rp100rb"). Tanpa emoji di narasi.
 - Total durasi 30–50 detik (≈ 90–140 kata narasi seluruhnya): cukup untuk satu ide yang tuntas, tanpa bagian yang bertele-tele.
 - caption: 2–5 kalimat yang menambah nilai (bukan mengulang naskah), boleh emoji secukupnya, tanpa hashtag di dalamnya.
 - hashtags: 5–12, tanpa tanda #, relevan dengan niche dan bahasa konten.
+
+${VOICE_RULES[input.language]}
+
 - Tanpa janji untung, angka hasil pasti, atau klaim kesehatan yang belum terbukti. Rasa penasaran dibangun dari isi, bukan clickbait yang tidak dibayar di video.
 
 ${VISUAL_RULES}

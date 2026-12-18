@@ -361,7 +361,7 @@ export const pmSmCampaigns = pgTable(
     /** Narration voice (Edge TTS short name); null = the language's default voice. */
     voice: varchar({ length: 100 }),
     /** Speaking rate change in percent and pitch change in Hz. */
-    voiceRate: integer().notNull().default(0),
+    voiceRate: integer().notNull().default(6),
     voicePitch: integer().notNull().default(0),
     /** Theme of the videos: a built-in palette key (SmPalette) or `tema:<id>`. */
     videoPalette: varchar({ length: 60 }).notNull().default('ungu'),
