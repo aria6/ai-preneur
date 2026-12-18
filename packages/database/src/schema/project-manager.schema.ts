@@ -361,7 +361,7 @@ export const pmSmCampaigns = pgTable(
     /** Narration voice (Edge TTS short name); null = the language's default voice. */
     voice: varchar({ length: 100 }),
     /** Speaking rate change in percent and pitch change in Hz. */
-    voiceRate: integer().notNull().default(0),
+    voiceRate: integer().notNull().default(6),
     voicePitch: integer().notNull().default(0),
     /** Theme of the videos: a built-in palette key (SmPalette) or `tema:<id>`. */
     videoPalette: varchar({ length: 60 }).notNull().default('ungu'),
@@ -372,6 +372,8 @@ export const pmSmCampaigns = pgTable(
     videoThemeReason: varchar({ length: 300 }),
     /** Backsound + sound effects on the videos. */
     videoMusic: boolean().notNull().default(true),
+    /** Background motif (SmBackdrop); null = the one the theme suggests. */
+    videoBackdrop: varchar({ length: 20 }),
     /** Last campaign week whose evaluation was written (0 = none yet). */
     evaluatedWeek: integer().notNull().default(0),
     createdById: uuid(),

@@ -47,6 +47,9 @@ export interface ActiveJob {
   status: 'queued' | 'running';
   queuePosition: number;
   startedAt: Date | null;
+  /** What a running job is doing right now (set while it works), and for which content. */
+  progress: string | null;
+  contentId: string | null;
 }
 
 export interface DecisionWithProject extends PmDecisionRow {
@@ -447,6 +450,7 @@ export function createPmRepository(db: DatabaseExecutor) {
           taskId: pmAiJobs.taskId,
           status: pmAiJobs.status,
           startedAt: pmAiJobs.startedAt,
+          meta: pmAiJobs.meta,
         })
         .from(pmAiJobs)
         .where(inArray(pmAiJobs.status, [...ACTIVE_JOB]))
@@ -455,11 +459,17 @@ export function createPmRepository(db: DatabaseExecutor) {
           asc(pmAiJobs.createdAt),
           asc(pmAiJobs.id),
         );
-      return rows.map((row, index) => ({
-        ...row,
-        status: row.status as 'queued' | 'running',
-        queuePosition: index + 1,
-      }));
+      return rows.map(({ meta, ...row }, index) => {
+        const live = (meta ?? {}) as { progress?: unknown; contentId?: unknown };
+        const running = row.status === 'running';
+        return {
+          ...row,
+          status: row.status as 'queued' | 'running',
+          queuePosition: index + 1,
+          progress: running && typeof live.progress === 'string' ? live.progress : null,
+          contentId: running && typeof live.contentId === 'string' ? live.contentId : null,
+        };
+      });
     },
 
     /** Queued jobs of a project (or one task) become cancelled; returns the running one, if any. */
@@ -523,6 +533,14 @@ export function createPmRepository(db: DatabaseExecutor) {
         )
         .returning();
       return rows[0] ?? null;
+    },
+
+    /** A running job tells what it is doing (shown in the UI); replaced by finishJob's meta. */
+    async setJobProgress(id: string, progress: string, contentId: string | null): Promise<void> {
+      await db
+        .update(pmAiJobs)
+        .set({ meta: { progress, contentId } })
+        .where(and(eq(pmAiJobs.id, id), eq(pmAiJobs.status, 'running')));
     },
 
     async heartbeat(id: string): Promise<void> {

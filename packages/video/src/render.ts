@@ -8,6 +8,7 @@ import {
   SM_PALETTE_COLORS,
   SM_PALETTES,
   SM_VIDEO,
+  type SmBackdrop,
   type SmPalette,
   type SmPaletteColors,
   type SmSceneVisual,
@@ -18,6 +19,7 @@ import { ensureBrowser, renderMedia, renderStill, selectComposition } from '@rem
 
 import { PictureLibrary, resolveVisual, type LibraryPicture } from './assets/catalog.js';
 import { writeSoundBed, type SoundCue } from './audio.js';
+import { compileScene, staticCheck, typecheckScenes } from './directed.js';
 import { synthesize, type SpokenWord, type TtsProvider, type VoiceOptions } from './tts.js';
 import type { CoverProps, ReelProps, ReelSegment, ReelWord } from './types.js';
 
@@ -37,10 +39,16 @@ export interface RenderJob {
   palette?: SmPalette;
   /** AI theme colors (win over `palette`). */
   theme?: { colors: SmPaletteColors };
+  /** Background motif (default: the theme's suggestion). */
+  backdrop?: SmBackdrop;
   /** Backsound + sound effects (default on). */
   music?: boolean;
-  /** `cover`: only the cover image again (the video is kept). Default: video + cover. */
-  mode?: 'full' | 'cover';
+  /**
+   * `cover`: only the cover image again (the video is kept). `check`: test the directed
+   * scenes (`scene.code` of every screen, whatever its status) without making a video.
+   * Default: video + cover.
+   */
+  mode?: 'full' | 'cover' | 'check';
   /** Pictures drawn by the AI Illustrator (besides the built-in ones). */
   library?: LibraryPicture[];
 }
@@ -49,6 +57,8 @@ export interface RenderResult {
   videoFile: string;
   thumbnailFile: string;
   durationSec: number;
+  /** `check` mode: problems per screen (video order; empty = passed). */
+  checks?: { screen: number; errors: string[] }[];
 }
 
 const BUNDLE_DIR = fileURLToPath(new URL('./bundle', import.meta.url));
@@ -132,6 +142,81 @@ function cueFrames(visual: SmSceneVisual, words: ReelWord[], duration: number): 
   return frames;
 }
 
+/** Frame (from the screen's start) where a word is said (prefix match), or null. */
+function wordFrame(words: ReelWord[], word: string, occurrence: number): number | null {
+  const target = simplify(word);
+  if (!target) return null;
+  let seen = 0;
+  for (const spoken of words)
+    if (simplify(spoken.text).startsWith(target)) {
+      if (seen === occurrence) return spoken.from;
+      seen++;
+    }
+  return null;
+}
+
+/** First line of a render error, without the stack and Remotion's wrapping. */
+function errorLine(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  const line = raw
+    .split('\n')
+    .map((part) => part.trim())
+    .find((part) => part && !part.startsWith('at '));
+  return (line ?? raw).replace(/^Error:\s*/, '').slice(0, 400);
+}
+
+/**
+ * The check's render test: each directed scene (passed the static and type checks) drawn
+ * alone at three moments, errors thrown instead of hidden behind the template.
+ */
+async function checkStills(
+  job: RenderJob,
+  props: ReelProps,
+  timeline: { segment: SmVideoSegment; durationInFrames: number; sceneJs: string | null }[],
+  errors: Map<number, string[]>,
+): Promise<{ screen: number; errors: string[] }[]> {
+  const browserExecutable = job.browserExecutable;
+  if (!browserExecutable) await ensureBrowser();
+  const results: { screen: number; errors: string[] }[] = [];
+  for (const [index, entry] of timeline.entries()) {
+    if (!errors.has(index)) continue;
+    const found = errors.get(index)!;
+    const segment = props.segments[index]!;
+    if (found.length === 0 && segment.sceneJs) {
+      const single: ReelProps = {
+        ...props,
+        segments: [{ ...segment, audioSrc: null }],
+        soundSrc: null,
+        strict: true,
+      };
+      try {
+        const composition = await selectComposition({
+          serveUrl: BUNDLE_DIR,
+          id: 'Reel',
+          inputProps: single,
+          browserExecutable,
+        });
+        const last = entry.durationInFrames - 1;
+        for (const frame of [3, Math.round(last * 0.5), Math.max(0, last - 10)]) {
+          await renderStill({
+            composition,
+            serveUrl: BUNDLE_DIR,
+            output: join(job.workDir, `uji-${index}-${frame}.jpeg`),
+            imageFormat: 'jpeg',
+            frame,
+            inputProps: single,
+            browserExecutable,
+          });
+        }
+      } catch (error) {
+        found.push(`Saat dirender: ${errorLine(error)}`);
+      }
+    }
+    results.push({ screen: index, errors: found });
+  }
+  return results;
+}
+
 /** Serves the narration clips to the headless browser (localhost only). */
 async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
   const server = createServer((req, res) => {
@@ -152,14 +237,53 @@ async function serveDir(dir: string): Promise<{ server: Server; url: string }> {
   return { server, url: `http://127.0.0.1:${address.port}` };
 }
 
-function lookOf(job: RenderJob): { palette: SmPaletteColors } {
-  if (job.theme) return { palette: job.theme.colors };
+function lookOf(job: RenderJob): { palette: SmPaletteColors; backdrop: SmBackdrop } {
   const key = job.palette && SM_PALETTES.includes(job.palette) ? job.palette : 'ungu';
-  return { palette: SM_PALETTE_COLORS[key] };
+  const palette = job.theme ? job.theme.colors : SM_PALETTE_COLORS[key];
+  const backdrop = job.backdrop ?? palette.backdrop ?? 'polos';
+  return { palette, backdrop };
 }
 
-/** Cover: the Creator's cover title (or the hook) and the hook's main picture. */
-function coverProps(job: RenderJob, recipe: SmVideoRecipe, library: PictureLibrary): CoverProps {
+/** The hook's directed scene as the cover shows it: timing from the render, or estimated. */
+interface CoverScene {
+  js: string;
+  words: ReelWord[];
+  duration: number;
+}
+
+/** Hook scene for a cover-only render (no narration): word timing estimated from the text. */
+function estimatedCoverScene(recipe: SmVideoRecipe): CoverScene | null {
+  const scene = recipe.hook.scene;
+  if (recipe.visualStyle !== 'animasi-2d' || scene?.status !== 'ok') return null;
+  const perWord = Math.round(0.38 * SM_VIDEO.fps);
+  const words = recipe.hook.narration
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((text, index) => ({
+      text,
+      from: index * perWord,
+      to: index * perWord + perWord - 1,
+      breakAfter: false,
+    }));
+  const seconds = (words.length * perWord) / SM_VIDEO.fps + PAUSE_SEC + scene.hold;
+  return {
+    js: compileScene(scene.code),
+    words,
+    duration: Math.ceil(Math.max(MIN_SEGMENT_SEC, seconds) * SM_VIDEO.fps),
+  };
+}
+
+/**
+ * Cover: the Creator's cover title (or the hook) over the hook's directed scene (frozen near
+ * its end, so everything has appeared) — or, without one, over the hook's main picture.
+ */
+function coverProps(
+  job: RenderJob,
+  recipe: SmVideoRecipe,
+  library: PictureLibrary,
+  hookScene: CoverScene | null,
+): CoverProps {
   const title = recipe.coverTitle?.trim() || recipe.hook.text;
   const picture = resolveVisual(recipe.hook, library).icon ?? null;
   return {
@@ -168,6 +292,18 @@ function coverProps(job: RenderJob, recipe: SmVideoRecipe, library: PictureLibra
     ...lookOf(job),
     label: job.label,
     pictures: picture ? library.dataUris([picture]) : {},
+    scene: hookScene
+      ? {
+          js: hookScene.js,
+          frame: Math.max(0, hookScene.duration - 12),
+          info: {
+            heading: recipe.hook.heading,
+            text: recipe.hook.text,
+            words: hookScene.words,
+            duration: hookScene.duration,
+          },
+        }
+      : null,
   };
 }
 
@@ -186,7 +322,7 @@ async function renderCover(job: RenderJob, props: CoverProps): Promise<string> {
     serveUrl: BUNDLE_DIR,
     output: thumbnailFile,
     inputProps: props,
-    frame: 0,
+    frame: props.scene?.frame ?? 0,
     imageFormat: 'jpeg',
     jpegQuality: 90,
     browserExecutable,
@@ -205,7 +341,10 @@ export async function renderReel(
   await mkdir(job.workDir, { recursive: true });
   const library = new PictureLibrary(job.library ?? []);
   if (job.mode === 'cover') {
-    const thumbnailFile = await renderCover(job, coverProps(job, job.recipe, library));
+    const thumbnailFile = await renderCover(
+      job,
+      coverProps(job, job.recipe, library, estimatedCoverScene(job.recipe)),
+    );
     onProgress(1);
     return { videoFile: '', thumbnailFile, durationSec: 0 };
   }
@@ -225,6 +364,28 @@ export async function renderReel(
     { kind: 'cta', number: 0, segment: recipe.cta },
   ];
 
+  // Directed scenes: checked (check mode) or taken as they are (status ok).
+  const checking = job.mode === 'check';
+  const checkErrors = new Map<number, string[]>();
+  if (checking) {
+    const candidates = sources.flatMap(({ segment }, index) =>
+      animated && segment.scene?.code ? [{ index, code: segment.scene.code }] : [],
+    );
+    for (const { index, code } of candidates) checkErrors.set(index, staticCheck(code));
+    const typed = typecheckScenes(
+      candidates
+        .filter(({ index }) => checkErrors.get(index)!.length === 0)
+        .map(({ index, code }) => ({ name: `layar-${index}`, code })),
+    );
+    for (const [name, errors] of typed) checkErrors.set(Number(name.replace('layar-', '')), errors);
+  }
+  const directedOf = (segment: SmVideoSegment, index: number) => {
+    const scene = segment.scene;
+    if (!animated || !scene?.code) return null;
+    if (checking) return checkErrors.get(index)?.length === 0 ? scene : null;
+    return scene.status === 'ok' ? scene : null;
+  };
+
   const clips: { name: string; seconds: number; words: SpokenWord[] }[] = [];
   for (const [index, { segment }] of sources.entries()) {
     const clip = await synthesize(
@@ -242,28 +403,53 @@ export async function renderReel(
   const soundCues: SoundCue[] = [];
   const timeline = sources.map(({ kind, number, segment }, index) => {
     const clip = clips[index]!;
+    const hold = directedOf(segment, index)?.hold ?? 0;
     const durationInFrames = Math.ceil(
-      Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC) * SM_VIDEO.fps,
+      Math.max(MIN_SEGMENT_SEC, clip.seconds + PAUSE_SEC + hold) * SM_VIDEO.fps,
     );
     const words = captionWords(clip.words, segment.narration);
     const visual = animated ? resolveVisual(segment, library, kind === 'cta') : null;
     const cues = visual ? cueFrames(visual, words, durationInFrames) : [];
+    const directed = directedOf(segment, index);
+    const sceneJs = directed ? compileScene(directed.code) : null;
     const startSec = startFrame / SM_VIDEO.fps;
     speech.push([startSec, startSec + clip.seconds]);
     if (index > 0) soundCues.push({ at: startSec, kind: 'whoosh' });
-    cues.forEach((frame, cueIndex) => {
-      const at = startSec + frame / SM_VIDEO.fps;
-      soundCues.push({ at, kind: 'pop' });
-      if (cueIndex === 0 && visual?.scene === 'angka')
-        soundCues.push({ at: at + COUNT_SEC, kind: 'ding' });
-    });
+    if (directed) {
+      // The scene's own sounds, on its words.
+      for (const sound of directed.sounds) {
+        const frame = wordFrame(words, sound.word, sound.occurrence);
+        if (frame === null) continue;
+        soundCues.push({
+          at: Math.max(0, startSec + frame / SM_VIDEO.fps + sound.offset),
+          kind: sound.sound,
+        });
+      }
+    } else
+      cues.forEach((frame, cueIndex) => {
+        const at = startSec + frame / SM_VIDEO.fps;
+        soundCues.push({ at, kind: 'pop' });
+        if (cueIndex === 0 && visual?.scene === 'angka')
+          soundCues.push({ at: at + COUNT_SEC, kind: 'ding' });
+      });
     startFrame += durationInFrames;
-    return { kind, number, segment, clip, durationInFrames, words, visual, cues };
+    return {
+      kind,
+      number,
+      segment,
+      clip,
+      durationInFrames,
+      words,
+      visual,
+      cues,
+      sceneJs,
+      directed,
+    };
   });
   const totalSec = startFrame / SM_VIDEO.fps;
 
   let soundFile: string | null = null;
-  if (job.music ?? true) {
+  if ((job.music ?? true) && !checking) {
     soundFile = 'suara-latar.wav';
     await writeSoundBed(join(job.workDir, soundFile), {
       durationSec: totalSec,
@@ -285,6 +471,7 @@ export async function renderReel(
       words: entry.words,
       visual: entry.visual,
       cues: entry.cues,
+      sceneJs: entry.sceneJs,
     }));
     const pictureKeys = timeline.flatMap((entry) =>
       entry.visual
@@ -300,6 +487,12 @@ export async function renderReel(
       soundSrc: soundFile ? `${url}/${soundFile}` : null,
       pictures: library.dataUris(pictureKeys),
     };
+
+    if (checking) {
+      const checks = await checkStills(job, inputProps, timeline, checkErrors);
+      onProgress(1);
+      return { videoFile: '', thumbnailFile: '', durationSec: 0, checks };
+    }
 
     const browserExecutable = job.browserExecutable;
     if (!browserExecutable) await ensureBrowser();
@@ -323,7 +516,18 @@ export async function renderReel(
       onProgress: ({ progress }) => onProgress(0.15 + progress * 0.8),
     });
 
-    const thumbnailFile = await renderCover(job, coverProps(job, recipe, library));
+    const hook = timeline[0]!;
+    const thumbnailFile = await renderCover(
+      job,
+      coverProps(
+        job,
+        recipe,
+        library,
+        hook.sceneJs
+          ? { js: hook.sceneJs, words: hook.words, duration: hook.durationInFrames }
+          : null,
+      ),
+    );
     await stat(videoFile);
     onProgress(1);
     return {

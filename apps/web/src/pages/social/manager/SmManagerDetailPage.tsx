@@ -26,6 +26,7 @@ import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-u
 import { AccountPicker } from '../accounts/AccountPicker';
 import { ContentCalendar } from './ContentCalendar';
 import { ContentPanel } from './content-review';
+import { productionStatus } from './production-status';
 import { EvaluationPanel } from './evaluation-panel';
 import { StrategyPanel } from './strategy-panel';
 import { VideoPanel } from './video-panel';
@@ -526,7 +527,21 @@ export function SmManagerDetailPage() {
         {produceFailed && (
           <Alert variant="warning">
             {PM_JOB_KIND_LABELS.sm_produce} gagal: {produceFailed.message} Dicoba lagi otomatis
-            dalam 1 jam.
+            {produceFailed.retryAt
+              ? ` sekitar pukul ${new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(new Date(produceFailed.retryAt))} WIB.`
+              : ' dalam 1 jam.'}
+            {canManage && projectRunning && (
+              <div className="mt-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={busy === 'retry'}
+                  onClick={() => void act('retry', () => smService.retryProduce(projectId))}
+                >
+                  <Icon name="refresh" className="size-4" /> Coba lagi sekarang
+                </Button>
+              </div>
+            )}
           </Alert>
         )}
 
@@ -543,7 +558,11 @@ export function SmManagerDetailPage() {
             <p className="mb-3 text-sm text-slate-500">
               Klik konten untuk melihat video & naskah, menyetujui, atau meminta revisi.
             </p>
-            <ContentCalendar items={contents} onSelect={(item) => setContentId(item.id)} />
+            <ContentCalendar
+              items={contents}
+              onSelect={(item) => setContentId(item.id)}
+              productionOf={(item) => productionStatus(item, detail)}
+            />
           </Card>
         )}
 
@@ -623,6 +642,7 @@ export function SmManagerDetailPage() {
             busy={busy}
             act={act}
             onDone={() => setContentId(null)}
+            production={productionStatus(selected, detail)}
           />
         )}
         {actionError && <Alert className="mt-3">{actionError}</Alert>}

@@ -158,8 +158,8 @@ export function missingPictures(recipe: SmVideoRecipe, library: PictureLibrary):
   const missing = new Map<string, string>();
   for (const segment of [recipe.hook, ...recipe.points, recipe.cta]) {
     const visual = segment.visual;
-    if (!visual) continue;
-    for (const name of [visual.icon, ...visual.items.map((item) => item.icon)])
+    const names = visual ? [visual.icon, ...visual.items.map((item) => item.icon)] : [];
+    for (const name of names)
       if (name?.trim() && !library.find(name))
         missing.set(normalizeName(name), name.trim().toLowerCase());
   }

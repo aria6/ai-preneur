@@ -20,7 +20,7 @@ const TICK_MS = 60_000;
 const FOREVER = new Date('9999-12-31T00:00:00Z');
 const DAY_MS = 86_400_000;
 /** A failed Creator / evaluation job is retried after this long. */
-const JOB_RETRY_AFTER_MS = 60 * 60_000;
+export const JOB_RETRY_AFTER_MS = 60 * 60_000;
 const PUBLISH_MAX_ATTEMPTS = 3;
 const PUBLISH_TIMEOUT_MS = 20 * 60_000;
 /** An approved content this late (server was down) is not posted any more. */

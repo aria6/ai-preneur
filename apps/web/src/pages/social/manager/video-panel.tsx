@@ -5,6 +5,8 @@
  * them before production starts.
  */
 import {
+  SM_BACKDROP_INFO,
+  SM_BACKDROPS,
   SM_PALETTE_COLORS,
   SM_PALETTES,
   SM_TEMPLATE_INFO,
@@ -251,8 +253,10 @@ function ThemeSettings({
 }) {
   const [theme, setTheme] = useState(campaign.theme);
   const [music, setMusic] = useState(campaign.music);
+  const [backdrop, setBackdrop] = useState<string>(campaign.backdrop ?? '');
   const [direction, setDirection] = useState('');
-  const dirty = theme !== campaign.theme || music !== campaign.music;
+  const dirty =
+    theme !== campaign.theme || music !== campaign.music || backdrop !== (campaign.backdrop ?? '');
   const making = themeJob?.status === 'queued' || themeJob?.status === 'running';
   const options = [
     ...themes.map((item) => ({
@@ -270,6 +274,7 @@ function ThemeSettings({
       ai: null,
     })),
   ];
+  const themeBackdrop = options.find((option) => option.ref === theme)?.colors.backdrop;
   const suggestion = campaign.themeSuggestion;
   const suggested = suggestion
     ? options.find((option) => option.ref === suggestion.theme)
@@ -301,6 +306,7 @@ function ThemeSettings({
           } disabled:cursor-not-allowed`}
         >
           <ThemeSwatch colors={option.colors} />
+          {option.colors.light && <span className="text-[10px] text-slate-500">Terang</span>}
           <span className="line-clamp-2 leading-tight text-slate-700">{option.name}</span>
           {option.ref === suggestion?.theme ? (
             <span className="text-[10px] font-medium text-primary-600">Pilihan AI</span>
@@ -400,6 +406,22 @@ function ThemeSettings({
           )}
         </div>
       )}
+      <SelectField
+        label="Motif latar (bergerak di belakang video)"
+        value={backdrop}
+        disabled={!canManage}
+        onChange={(event) => setBackdrop(event.target.value)}
+      >
+        <option value="">
+          Ikuti tema
+          {themeBackdrop ? ` (${SM_BACKDROP_INFO[themeBackdrop].label.toLowerCase()})` : ''}
+        </option>
+        {SM_BACKDROPS.map((key) => (
+          <option key={key} value={key}>
+            {SM_BACKDROP_INFO[key].label} — {SM_BACKDROP_INFO[key].hint}
+          </option>
+        ))}
+      </SelectField>
       <label className="flex items-start gap-2 text-sm text-slate-700">
         <input
           type="checkbox"
@@ -422,9 +444,15 @@ function ThemeSettings({
           size="sm"
           loading={busy === 'look'}
           disabled={!dirty}
-          onClick={() => onSave({ theme, music })}
+          onClick={() =>
+            onSave({
+              theme,
+              music,
+              backdrop: SM_BACKDROPS.find((key) => key === backdrop) ?? null,
+            })
+          }
         >
-          Simpan tema & musik
+          Simpan tema, motif & musik
         </Button>
       )}
     </div>

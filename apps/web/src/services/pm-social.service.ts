@@ -75,6 +75,7 @@ export const editStrategy = (projectId: string, content: SmStrategyContent) =>
 export const reviseStrategy = (projectId: string, note: string) =>
   post(`${projectUrl(projectId)}/strategy/revise`, { note });
 export const retryStrategy = (projectId: string) => post(`${projectUrl(projectId)}/strategy/retry`);
+export const retryProduce = (projectId: string) => post(`${projectUrl(projectId)}/produce/retry`);
 export const cancelCampaign = (projectId: string) => post(`${projectUrl(projectId)}/cancel`);
 
 // ---- Voice & samples ----
@@ -142,6 +143,10 @@ export const produceContentNow = (projectId: string, contentId: string) =>
 
 export const reviseContent = (projectId: string, contentId: string, note: string) =>
   post(`${contentUrl(projectId, contentId)}/revise`, { note });
+
+/** "Tulis ulang adegan": one screen's animation written again by the Sutradara Adegan. */
+export const rewriteScene = (projectId: string, contentId: string, screen: number, note: string) =>
+  post(`${contentUrl(projectId, contentId)}/rewrite-scene`, { screen, note });
 
 export const rescheduleContent = (projectId: string, contentId: string, scheduledAt: string) =>
   post(`${contentUrl(projectId, contentId)}/reschedule`, { scheduledAt });

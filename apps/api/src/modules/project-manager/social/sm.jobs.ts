@@ -8,6 +8,8 @@ import {
   type PmSmContentRow,
 } from '@ai-preneur/database';
 import {
+  needsDirection,
+  recipeScreens,
   SM_CONTENT_STATUS_LABELS,
   SM_LANGUAGE_LABELS,
   SM_PALETTE_COLORS,
@@ -23,6 +25,7 @@ import {
 
 import { PictureLibrary } from '@ai-preneur/video';
 
+import type { VideoConfig } from '../../../config/env.js';
 import { AiError } from '../../../core/ai/llm-runner.js';
 import type { Logger } from '../../../core/logger.js';
 import type { SocialMediaLookup, SocialPostSummary } from '../../social-media/index.js';
@@ -33,6 +36,8 @@ import { taskResultsOf } from '../pm.mappers.js';
 import { createSmRepository } from './sm.repository.js';
 import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
+import { carryOverScenes, directContent } from './sm.director.js';
+import type { VideoRepo } from './sm.video-repo.js';
 import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
 import { listThemes, themeRef } from './sm.themes.js';
 import { splitDistinctThemes } from '../ai/sm-designer.js';
@@ -44,6 +49,10 @@ import {
 } from './sm.workflow.js';
 
 const RECENT_POSTS = 12;
+
+/** A script exists (and no revision is asked): only its scenes are left to direct. */
+const scripted = (content: PmSmContentRow) =>
+  content.recipe !== null && content.revisionNote === null;
 
 /** Thrown when the job no longer applies (campaign cancelled meanwhile). */
 export class SmJobDiscarded extends Error {}
@@ -63,10 +72,24 @@ export function createSmJobs(deps: {
   logger: Logger;
   ai: PmAi;
   social: SocialMediaLookup;
+  video: VideoConfig;
+  /** Scene-code repository mirror, or null. */
+  videoRepo: VideoRepo | null;
   /** Wakes the render worker after content renders were queued. */
   onRendersQueued: () => void;
 }) {
-  const { db, logger, ai, social, onRendersQueued } = deps;
+  const { db, logger, ai, social, video, videoRepo, onRendersQueued } = deps;
+  /** The Sutradara Adegan still has screens to write for this script. */
+  const wantsDirection = (recipe: SmVideoRecipe) =>
+    video.directorEnabled &&
+    recipe.visualStyle === 'animasi-2d' &&
+    recipeScreens(recipe).some(needsDirection);
+  /** Shown in the campaign page while the job works (best effort). */
+  const progress = (job: PmAiJobRow, text: string, contentId: string | null = null) => {
+    void createPmRepository(db)
+      .setJobProgress(job.id, text, contentId)
+      .catch(() => undefined);
+  };
   const pm = createPmRepository(db);
   const sm = createSmRepository(db);
 
@@ -84,6 +107,48 @@ export function createSmJobs(deps: {
     }
   }
 
+  /** Sutradara Adegan for one scripted content, then its render. */
+  async function directOne(
+    job: PmAiJobRow,
+    project: PmProjectRow,
+    campaign: PmSmCampaignRow,
+    content: PmSmContentRow,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const started = Date.now();
+    const recipe = content.recipe as SmVideoRecipe;
+    const directed = wantsDirection(recipe)
+      ? await directContent({
+          db,
+          ai,
+          logger,
+          config: video,
+          repo: videoRepo,
+          campaign,
+          content,
+          projectTitle: project.title,
+          recipe,
+          signal,
+          onProgress: (text) => progress(job, text, content.id),
+        })
+      : { recipe, meta: {} };
+    await db.transaction(async (tx) => {
+      const txPm = createPmRepository(tx);
+      const txSm = createSmRepository(tx);
+      await txPm.findProjectForUpdate(project.id);
+      const finished = await txPm.finishJob(job.id, 'succeeded', {
+        durationMs: Date.now() - started,
+        meta: { contentId: content.id, ...directed.meta },
+      });
+      const current = await txSm.openCampaignOfProject(project.id);
+      if (!finished || current?.id !== campaign.id || current.status !== 'running') return;
+      const fresh = await txSm.findContentForUpdate(content.id);
+      // Changed meanwhile (cancelled, a revision asked): leave it for the next run.
+      if (!fresh || fresh.status !== 'scripting' || fresh.revisionNote !== null) return;
+      await queueContentRender(tx, current, fresh, directed.recipe, null);
+    });
+    onRendersQueued();
+  }
   return {
     async strategy(
       job: PmAiJobRow,
@@ -175,16 +240,20 @@ export function createSmJobs(deps: {
     async produce(job: PmAiJobRow, project: PmProjectRow, signal: AbortSignal): Promise<void> {
       const campaign = await sm.openCampaignOfProject(project.id);
       if (!campaign || campaign.status !== 'running') throw new SmJobDiscarded();
-      const items = (await sm.listContents(campaign.id))
+      const scripting = (await sm.listContents(campaign.id))
         .filter((content) => content.status === 'scripting')
         // "Produksi sekarang" first, then by date.
         .toSorted(
           (a, b) =>
             Number(b.rushRequestedAt !== null) - Number(a.rushRequestedAt !== null) ||
             a.scheduledAt.getTime() - b.scheduledAt.getTime(),
-        )
-        .slice(0, CREATOR_BATCH);
-      if (items.length === 0) throw new SmJobDiscarded();
+        );
+      if (scripting.length === 0) throw new SmJobDiscarded();
+      const items = scripting.filter((content) => !scripted(content)).slice(0, CREATOR_BATCH);
+      if (items.length === 0) {
+        await directOne(job, project, campaign, scripting[0]!, signal);
+        return;
+      }
       const strategy = (await pm.findApprovedDocument(project.id, 'sm_strategy'))?.content as
         SmStrategyContent | undefined;
       if (!strategy) throw new AiError('Strategi campaign yang disetujui tidak ditemukan.');
@@ -194,6 +263,7 @@ export function createSmJobs(deps: {
 
       const started = Date.now();
       const library = new PictureLibrary(await loadLibrary(db));
+      progress(job, `Menulis naskah ${items.length} konten…`);
       const { recipes, meta } = await ai.smCreator(
         {
           language: campaign.language as SmLanguage,
@@ -221,18 +291,17 @@ export function createSmJobs(deps: {
         },
         signal,
       );
-      // Pictures the scripts ask for that the library lacks: drawn now, used right away.
-      await drawMissingPictures({
-        db,
-        ai,
-        logger,
-        library,
-        recipes: items.flatMap((item) => {
-          const recipe = recipes.get(item.ref);
-          return recipe ? [{ recipe, context: item.title }] : [];
-        }),
-        signal,
+      // Pictures the template scenes ask for that the library lacks: drawn now, used right
+      // away. Scripts the Sutradara Adegan will direct skip this: their pictures are drawn
+      // with the scenes (and only for screens that fall back to the template).
+      const templated = items.flatMap((item) => {
+        const recipe = recipes.get(item.ref);
+        return recipe && !wantsDirection(recipe) ? [{ recipe, context: item.title }] : [];
       });
+      if (templated.length > 0) {
+        progress(job, 'Menggambar ilustrasi yang belum ada…');
+        await drawMissingPictures({ db, ai, logger, library, recipes: templated, signal });
+      }
 
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
@@ -250,7 +319,19 @@ export function createSmJobs(deps: {
           // Changed meanwhile (cancelled, a newer revision note): leave it for the next run.
           if (!content || !recipe || content.status !== 'scripting') continue;
           if (content.revisionNote !== item.revisionNote) continue;
-          await queueContentRender(tx, current, content, recipe, null);
+          // A revision keeps the scenes of the screens it did not change.
+          const revised =
+            item.revisionNote && content.recipe
+              ? carryOverScenes(content.recipe as SmVideoRecipe, recipe)
+              : recipe;
+          // Scenes to direct first (next run, one video at a time); otherwise render now.
+          if (wantsDirection(revised))
+            await txSm.updateContent(content.id, {
+              recipe: revised,
+              revisionNote: null,
+              errorMessage: null,
+            });
+          else await queueContentRender(tx, current, content, revised, null);
         }
       });
       onRendersQueued();

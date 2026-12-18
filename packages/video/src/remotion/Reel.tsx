@@ -13,7 +13,10 @@ import {
 
 import type { ReelProps, ReelSegment } from '../types';
 import { Captions, Scene2D } from './Animated';
-import { FONT, fitSize, PaletteContext, PicturesContext, usePalette } from './theme';
+import { Backdrop } from './Backdrop';
+import { DirectedScene } from './Directed';
+import { FONT, fitSize, isLight, PaletteContext, PicturesContext, usePalette } from './theme';
+import { ScreenTransition, TRANSITIONS } from './Transition';
 
 function useEnter(delay = 0) {
   const frame = useCurrentFrame();
@@ -23,21 +26,6 @@ function useEnter(delay = 0) {
     opacity: progress,
     transform: `translateY(${interpolate(progress, [0, 1], [60, 0])}px)`,
   };
-}
-
-function Background() {
-  const PALETTE = usePalette();
-  const frame = useCurrentFrame();
-  const angle = 140 + Math.sin(frame / 90) * 20;
-  const x = 50 + Math.sin(frame / 70) * 18;
-  const y = 30 + Math.cos(frame / 85) * 12;
-  return (
-    <AbsoluteFill
-      style={{
-        background: `radial-gradient(circle at ${x}% ${y}%, ${PALETTE.accent}2e, transparent 45%), linear-gradient(${angle}deg, ${PALETTE.from}, ${PALETTE.to})`,
-      }}
-    />
-  );
 }
 
 function Progress() {
@@ -53,7 +41,7 @@ function Progress() {
         right: 80,
         height: 10,
         borderRadius: 5,
-        background: 'rgba(255,255,255,0.2)',
+        background: isLight(PALETTE) ? 'rgba(14,42,59,0.12)' : 'rgba(255,255,255,0.2)',
       }}
     >
       <div
@@ -235,14 +223,20 @@ export function Reel({
   label,
   soundSrc,
   pictures,
+  strict = false,
+  backdrop = 'polos',
 }: ReelProps) {
   useFonts();
+  const starts: number[] = [];
+  segments.forEach((segment, index) =>
+    starts.push(index === 0 ? 0 : starts[index - 1]! + segments[index - 1]!.durationInFrames),
+  );
   const animated = visualStyle === 'animasi-2d';
   return (
     <PaletteContext.Provider value={palette}>
       <PicturesContext.Provider value={pictures}>
         <AbsoluteFill style={{ fontFamily: FONT }}>
-          <Background />
+          <Backdrop kind={backdrop} starts={starts} />
           {soundSrc && <Html5Audio src={soundSrc} />}
           <Series>
             {segments.map((segment, index) => (
@@ -250,7 +244,31 @@ export function Reel({
                 {segment.audioSrc && <Html5Audio src={segment.audioSrc} />}
                 {animated && segment.visual ? (
                   <>
-                    <Scene2D segment={segment} visual={segment.visual} />
+                    <ScreenTransition
+                      kind={TRANSITIONS[index % TRANSITIONS.length]!}
+                      nextKind={TRANSITIONS[(index + 1) % TRANSITIONS.length]!}
+                      first={index === 0}
+                      last={index === segments.length - 1}
+                      duration={segment.durationInFrames}
+                    >
+                      {segment.sceneJs ? (
+                        <DirectedScene
+                          js={segment.sceneJs}
+                          strict={strict}
+                          info={{
+                            kind: segment.kind,
+                            number: segment.number,
+                            heading: segment.heading,
+                            text: segment.text,
+                            words: segment.words,
+                            duration: segment.durationInFrames,
+                          }}
+                          fallback={<Scene2D segment={segment} visual={segment.visual} />}
+                        />
+                      ) : (
+                        <Scene2D segment={segment} visual={segment.visual} />
+                      )}
+                    </ScreenTransition>
                     <Captions words={segment.words} />
                   </>
                 ) : (

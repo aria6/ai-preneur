@@ -52,6 +52,18 @@ import {
   type SmEvaluationInput,
 } from './sm-creator.js';
 import {
+  parseSmReviewer,
+  smReviewerPrompt,
+  type SmReviewScreen,
+  type SmReviewVerdict,
+} from './sm-reviewer.js';
+import {
+  parseSmDirector,
+  smDirectorPrompt,
+  type SmDirectedDraft,
+  type SmDirectorInput,
+} from './sm-director.js';
+import {
   parseSmIllustrator,
   SM_ILLUSTRATOR_SHAPE,
   smIllustratorPrompt,
@@ -118,6 +130,22 @@ export interface PmAi {
     input: SmDesignerInput,
     signal: AbortSignal,
   ): Promise<{ themes: SmDesignedTheme[]; pick: SmDesignerPick | null; meta: Meta }>;
+  /**
+   * Sutradara Adegan: animation code for the asked screens (no tools). screen index →
+   * scene draft. Screens it skipped are missing from the map.
+   */
+  smDirector(
+    input: SmDirectorInput,
+    signal: AbortSignal,
+  ): Promise<{ scenes: Map<number, SmDirectedDraft>; meta: Meta }>;
+  /**
+   * Penilai Adegan: looks at stills (Read tool, only `dir`) and judges each screen.
+   * Screens it skipped are missing from the map.
+   */
+  smReviewer(
+    input: { title: string; screens: SmReviewScreen[]; dir: string },
+    signal: AbortSignal,
+  ): Promise<{ verdicts: Map<number, SmReviewVerdict>; meta: Meta }>;
   /** Ilustrator: SVG pictures in the house style (no tools). name → drawing. */
   smIllustrator(
     requests: SmIllustratorRequest[],
@@ -287,6 +315,41 @@ export function createPmAi(deps: {
         (text) => parseSmDesigner(text, input.existing),
       );
       return { ...value, meta };
+    },
+
+    async smDirector(input, signal) {
+      const result = await runner.run(smDirectorPrompt(input), {
+        tools: 'none',
+        timeoutMs: Math.max(taskTimeoutMs, 20 * 60_000),
+        maxTurns: 3,
+        signal,
+      });
+      try {
+        const wanted = input.screens.map((screen) => screen.index);
+        return { scenes: parseSmDirector(result.text, wanted), meta: result.meta };
+      } catch (error) {
+        if (error instanceof OutputError)
+          throw new AiError(`Jawaban Sutradara Adegan tidak bisa dibaca (${error.message}).`);
+        throw error;
+      }
+    },
+
+    async smReviewer(input, signal) {
+      const result = await runner.run(smReviewerPrompt(input.title, input.screens), {
+        tools: 'read',
+        readDir: input.dir,
+        timeoutMs: 10 * 60_000,
+        maxTurns: input.screens.length * 3 + 6,
+        signal,
+      });
+      try {
+        const wanted = input.screens.map((screen) => screen.index);
+        return { verdicts: parseSmReviewer(result.text, wanted), meta: result.meta };
+      } catch (error) {
+        if (error instanceof OutputError)
+          throw new AiError(`Jawaban Penilai Adegan tidak bisa dibaca (${error.message}).`);
+        throw error;
+      }
     },
 
     async smIllustrator(requests, signal) {

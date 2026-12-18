@@ -3,7 +3,8 @@ import type { KeyboardEvent } from 'react';
 
 import { Badge } from '../../../components/ui/feedback';
 import { cn } from '../../../lib/cn';
-import { ContentStatusBadge } from './content-review';
+import { ContentStatusBadge, ProductionNote } from './content-review';
+import type { ProductionStatus } from './production-status';
 import { templateLabel } from './sm-ui';
 
 const dayFormatter = new Intl.DateTimeFormat('id-ID', {
@@ -23,10 +24,13 @@ const weekKey = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' });
 export function ContentCalendar({
   items,
   onSelect,
+  productionOf,
 }: {
   items: SmContentDto[];
   /** Running campaign: each row opens the content (video, review). */
   onSelect?: (item: SmContentDto) => void;
+  /** Where a content in production stands (a line under its row). */
+  productionOf?: (item: SmContentDto) => ProductionStatus | null;
 }) {
   const sorted = items.toSorted((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const first = sorted[0];
@@ -84,6 +88,7 @@ export function ContentCalendar({
                     </p>
                     <p className="font-medium text-slate-900">{item.title}</p>
                     <p className="text-slate-600">{item.summary}</p>
+                    <RowProduction status={productionOf?.(item) ?? null} />
                   </div>
                 </li>
               );
@@ -92,5 +97,18 @@ export function ContentCalendar({
         </div>
       ))}
     </div>
+  );
+}
+
+function RowProduction({ status }: { status: ProductionStatus | null }) {
+  if (!status) return null;
+  return (
+    <ProductionNote
+      compact
+      status={status}
+      canRetry={false}
+      busy={false}
+      onRetry={() => undefined}
+    />
   );
 }

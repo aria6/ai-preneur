@@ -11,6 +11,7 @@ import {
   pmSuccessCriterionSchema,
 } from './project-manager.js';
 import {
+  SM_BACKDROPS,
   SM_TEMPLATES,
   SM_VISUAL_STYLES,
   smThemeSchema,
@@ -240,6 +241,8 @@ export const smCampaignSchema = z.object({
   themeSuggestion: z.object({ theme: z.string(), reason: z.string() }).nullable(),
   /** Backsound + sound effects on. */
   music: z.boolean(),
+  /** Background motif the owner chose; null = the theme's suggestion. */
+  backdrop: z.enum(SM_BACKDROPS).nullable(),
   createdAt: isoDate,
   completedAt: isoDate.nullable(),
 });
@@ -328,6 +331,14 @@ export type SmEditRecipeRequest = z.input<typeof smEditRecipeRequestSchema>;
 export const smReviseContentRequestSchema = z.object({
   note: requiredText(2_000, 'Catatan revisi'),
 });
+
+/** "Tulis ulang adegan": the Sutradara Adegan writes one screen's scene again. */
+export const smRewriteSceneRequestSchema = z.object({
+  /** Screen in video order (0 = hook, last = CTA). */
+  screen: z.number().int().min(0).max(8),
+  note: z.string().trim().max(600, 'Catatan maksimal 600 karakter').default(''),
+});
+export type SmRewriteSceneRequest = z.infer<typeof smRewriteSceneRequestSchema>;
 
 export const smRescheduleContentRequestSchema = z.object({
   scheduledAt: z.iso.datetime({ offset: true, error: 'Waktu tayang tidak valid' }),
@@ -426,7 +437,15 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   /** Weekly evaluations, newest first (the final one is the report to HQ). */
   evaluations: z.array(smEvaluationSchema),
   /** The last strategy job failed: its message (shown with "Coba lagi"). */
-  failure: z.object({ kind: z.enum(PM_JOB_KINDS), message: z.string(), at: isoDate }).nullable(),
+  failure: z
+    .object({
+      kind: z.enum(PM_JOB_KINDS),
+      message: z.string(),
+      at: isoDate,
+      /** sm_produce: when the runner tries again by itself. */
+      retryAt: isoDate.nullable(),
+    })
+    .nullable(),
   /**
    * Project tasks this mandate depends on. The campaign starts only when all are done
    * (or cancelled); their results/notes are given to the Manager's strategy.
