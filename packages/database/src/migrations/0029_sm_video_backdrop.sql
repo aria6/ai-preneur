@@ -1,0 +1,1 @@
+ALTER TABLE "pm_sm_campaigns" ADD COLUMN "video_backdrop" varchar(20);

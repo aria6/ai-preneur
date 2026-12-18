@@ -516,6 +516,10 @@ export const pmActiveJobSchema = z.object({
   /** 1-based place in the platform-wide PM HQ queue (running = 1). */
   queuePosition: z.number().int(),
   startedAt: isoDate.nullable(),
+  /** What the running job is doing right now (e.g. "Mengecek adegan…"), if it says. */
+  progress: z.string().nullable(),
+  /** The content the running job is working on, if any. */
+  contentId: z.string().nullable(),
 });
 export type PmActiveJobDto = z.infer<typeof pmActiveJobSchema>;
 

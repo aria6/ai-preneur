@@ -10,7 +10,7 @@ import { Reel } from './Reel';
 
 const FPS = 30;
 
-const extra = { words: [], visual: null, cues: [] };
+const extra = { words: [], visual: null, cues: [], sceneJs: null };
 
 const defaultProps: ReelProps = {
   template: 'poin',
@@ -26,7 +26,6 @@ const defaultProps: ReelProps = {
     card: 'rgba(255,255,255,0.10)',
   },
   soundSrc: null,
-  pictures: {},
   label: '@akun',
   segments: [
     {
@@ -64,7 +63,6 @@ const coverProps: CoverProps = {
   picture: 'gambar-ide',
   palette: defaultProps.palette,
   label: '@akun',
-  pictures: {},
 };
 
 export function RemotionRoot() {
@@ -78,6 +76,8 @@ export function RemotionRoot() {
         fps={FPS}
         durationInFrames={1}
         defaultProps={coverProps}
+        // A cover with the hook scene is the still at that scene's frame.
+        calculateMetadata={({ props }) => ({ durationInFrames: (props.scene?.frame ?? 0) + 1 })}
       />
       <Composition
         id="Reel"

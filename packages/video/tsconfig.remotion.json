@@ -6,7 +6,8 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM"],
     "jsx": "react-jsx",
-    "types": []
+    "types": [],
+    "paths": { "@aip/kit": ["./src/remotion/kit/index.ts"] }
   },
   "include": ["src/remotion", "src/types.ts"]
 }

@@ -2,6 +2,7 @@
  * One content piece of a running campaign: its video and script, and what the owner can
  * do now (approve, edit the script, ask for a revision, reschedule, cancel).
  */
+import type { ProductionStatus } from './production-status';
 import {
   SM_COMPOSE_LAYOUT_INFO,
   SM_CONTENT_STATUS_LABELS,
@@ -43,6 +44,57 @@ export const CONTENT_STATUS_COLORS: Record<SmContentStatus, BadgeColor> = {
   cancelled: 'gray',
 };
 
+/** Where a content in production stands (spinner, waiting, failed with retry). */
+export function ProductionNote({
+  status,
+  canRetry,
+  busy,
+  onRetry,
+  compact = false,
+}: {
+  status: ProductionStatus;
+  canRetry: boolean;
+  busy: boolean;
+  onRetry: () => void;
+  /** One line for the content list. */
+  compact?: boolean;
+}) {
+  const failed = status.tone === 'failed';
+  const color = failed
+    ? 'text-red-700'
+    : status.tone === 'paused'
+      ? 'text-amber-700'
+      : 'text-slate-600';
+  if (compact)
+    return (
+      <p className={`flex items-center gap-1.5 text-xs ${color}`}>
+        {status.tone === 'busy' && <Spinner className="size-3.5 text-violet-600" />}
+        <span>
+          {status.text}
+          {status.detail && status.tone === 'busy' && (
+            <span className="text-slate-400"> · {status.detail}</span>
+          )}
+        </span>
+      </p>
+    );
+  return (
+    <div className={`flex flex-col items-center gap-2 px-4 text-center text-xs ${color}`}>
+      {status.tone === 'busy' || status.tone === 'waiting' ? (
+        <Spinner className="size-6 text-violet-600" />
+      ) : (
+        <Icon name={failed ? 'alert' : 'pause'} className="size-6" />
+      )}
+      <p className="font-medium">{status.text}</p>
+      {status.detail && <p className="text-slate-500">{status.detail}</p>}
+      {failed && canRetry && (
+        <Button size="sm" variant="secondary" loading={busy} onClick={onRetry}>
+          <Icon name="refresh" className="size-3.5" /> Coba lagi sekarang
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ContentStatusBadge({ status }: { status: SmContentStatus }) {
   return <Badge color={CONTENT_STATUS_COLORS[status]}>{SM_CONTENT_STATUS_LABELS[status]}</Badge>;
 }
@@ -80,9 +132,12 @@ function SegmentFields({
   onToggle,
   onChange,
   onRemove,
+  animated = false,
 }: {
   label: string;
   value: SmVideoSegment;
+  /** animasi-2d: the scene plan can be edited too. */
+  animated?: boolean;
   open: boolean;
   onToggle: () => void;
   onChange: (next: SmVideoSegment) => void;
@@ -139,6 +194,16 @@ function SegmentFields({
             maxLength={600}
             onChange={(event) => onChange({ ...value, narration: event.target.value })}
           />
+          {animated && (
+            <TextAreaField
+              label="Rencana adegan (apa yang terjadi di layar)"
+              hint="Diubah → adegan layar ini dibuat ulang oleh Sutradara Adegan sebelum dirender."
+              rows={4}
+              value={value.plan ?? ''}
+              maxLength={700}
+              onChange={(event) => onChange({ ...value, plan: event.target.value })}
+            />
+          )}
         </div>
       )}
     </div>
@@ -229,13 +294,14 @@ function RecipeEditor({
       </div>
       {recipe.visualStyle === 'animasi-2d' && (
         <p className="text-xs text-slate-500">
-          Gambar dan adegan tiap layar dipilih AI. Layar tanpa adegan (mis. naskah lama atau poin
-          baru) otomatis diberi gambar yang cocok dengan teksnya.
+          Animasi tiap layar dibuat Sutradara Adegan dari rencana adegannya. Layar tanpa rencana
+          adegan (mis. poin baru) memakai adegan template yang cocok dengan teksnya.
         </p>
       )}
       <div className="space-y-2">
         <p className="text-sm font-medium text-slate-700">Isi video (urut per layar)</p>
         <SegmentFields
+          animated={recipe.visualStyle === 'animasi-2d'}
           label="Hook"
           value={recipe.hook}
           open={open.has('hook')}
@@ -247,6 +313,7 @@ function RecipeEditor({
           return (
             <SegmentFields
               key={key}
+              animated={recipe.visualStyle === 'animasi-2d'}
               label={`Poin ${index + 1}`}
               value={point}
               open={open.has(key)}
@@ -285,6 +352,7 @@ function RecipeEditor({
           </Button>
         )}
         <SegmentFields
+          animated={recipe.visualStyle === 'animasi-2d'}
           label="Penutup (CTA)"
           value={recipe.cta}
           open={open.has('cta')}
@@ -328,7 +396,91 @@ function RecipeEditor({
   );
 }
 
-function ScriptView({ recipe }: { recipe: SmVideoRecipe }) {
+/** The scene of an animasi-2d screen: plan, status, and "Tulis ulang adegan". */
+function SceneInfo({
+  segment,
+  canRewrite,
+  busy,
+  onRewrite,
+}: {
+  segment: SmVideoSegment;
+  canRewrite: boolean;
+  busy: boolean;
+  onRewrite: (note: string) => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState('');
+  const scene = segment.scene;
+  if (!segment.plan) return null;
+  return (
+    <div className="mt-1.5 space-y-1.5 rounded-md border border-slate-200 bg-white p-2 text-xs">
+      <p className="text-slate-600">
+        <span className="font-semibold text-slate-700">Rencana adegan: </span>
+        {segment.plan}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        {scene?.status === 'ok' && <Badge color="green">Animasi AI · versi {scene.version}</Badge>}
+        {scene?.status === 'fallback' && <Badge color="amber">Adegan template (cadangan)</Badge>}
+        {scene?.status === 'pending' && <Badge color="violet">Menunggu Sutradara Adegan</Badge>}
+        {!scene && <Badge color="gray">Belum ada animasi</Badge>}
+        {scene?.note && <span className="text-slate-500">Catatan: “{scene.note}”</span>}
+        {canRewrite && !asking && scene?.status !== 'pending' && (
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setAsking(true)}>
+            <Icon name="refresh" className="size-3.5" /> Tulis ulang adegan
+          </Button>
+        )}
+      </div>
+      {scene?.error && (
+        <details className="text-amber-800">
+          <summary className="cursor-pointer">
+            {scene.status === 'ok' ? 'Tulis ulang terakhir gagal' : 'Kenapa memakai template?'}
+          </summary>
+          <p className="mt-1 whitespace-pre-line text-slate-600">{scene.error}</p>
+        </details>
+      )}
+      {asking && (
+        <div className="space-y-2">
+          <TextAreaField
+            label="Apa yang perlu diubah? (opsional)"
+            rows={2}
+            maxLength={600}
+            value={note}
+            placeholder="Mis. ikannya lebih besar, aliran air lebih jelas, tambahkan label filter"
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() => {
+                onRewrite(note.trim());
+                setAsking(false);
+                setNote('');
+              }}
+            >
+              Tulis ulang
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setAsking(false)}>
+              Batal
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ScriptView({
+  recipe,
+  canRewrite = false,
+  busy = false,
+  onRewrite,
+}: {
+  recipe: SmVideoRecipe;
+  canRewrite?: boolean;
+  busy?: boolean;
+  onRewrite?: (screen: number, note: string) => void;
+}) {
   const segments = [
     { label: 'Hook', segment: recipe.hook },
     ...recipe.points.map((segment, index) => ({ label: `Poin ${index + 1}`, segment })),
@@ -343,11 +495,11 @@ function ScriptView({ recipe }: { recipe: SmVideoRecipe }) {
         <b>{recipe.musicMood ? SM_MUSIC_MOOD_LABELS[recipe.musicMood] : 'Tanpa musik'}</b>
       </p>
       <ol className="space-y-2">
-        {segments.map(({ label, segment }) => (
+        {segments.map(({ label, segment }, index) => (
           <li key={label} className="rounded-lg bg-slate-50 p-2.5">
             <p className="text-xs font-semibold text-slate-500">
               {label}
-              {animated && segment.visual && (
+              {animated && segment.visual && !segment.plan && (
                 <span className="font-normal">
                   {' '}
                   · Adegan: {SM_SCENE_INFO[segment.visual.scene]}
@@ -361,6 +513,14 @@ function ScriptView({ recipe }: { recipe: SmVideoRecipe }) {
               {segment.text}
             </p>
             <p className="mt-0.5 text-slate-600 italic">“{segment.narration}”</p>
+            {animated && (
+              <SceneInfo
+                segment={segment}
+                canRewrite={canRewrite && Boolean(onRewrite)}
+                busy={busy}
+                onRewrite={(note) => onRewrite?.(index, note)}
+              />
+            )}
           </li>
         ))}
       </ol>
@@ -375,6 +535,7 @@ export function ContentPanel({
   busy,
   act,
   onDone,
+  production = null,
 }: {
   projectId: string;
   content: SmContentDto;
@@ -382,6 +543,8 @@ export function ContentPanel({
   busy: string | null;
   act: Act;
   onDone: () => void;
+  /** Script/animation in progress: where it stands. */
+  production?: ProductionStatus | null;
 }) {
   const [mode, setMode] = useState<Mode>('view');
   // When the panel opened: decides whether review actions are still allowed.
@@ -403,7 +566,10 @@ export function ContentPanel({
   const reschedulable = !['publishing', 'published', 'cancelled'].includes(status);
   const minutesLeft = (new Date(content.scheduledAt).getTime() - openedAt) / 60_000;
   const locked = minutesLeft < SM_REVIEW_DEADLINE_MINUTES;
-  const hasVideo = render?.status === 'succeeded' && !content.mediaDeleted;
+  // While a new version is being made the old video is gone from view (it is replaced and
+  // its file removed once the new one is rendered): the progress shows instead.
+  const hasVideo =
+    render?.status === 'succeeded' && !content.mediaDeleted && status !== 'scripting';
 
   if (mode === 'edit' && recipe)
     return (
@@ -451,11 +617,20 @@ export function ContentPanel({
                 preload="metadata"
                 className="size-full object-contain"
               />
+            ) : status === 'scripting' && production ? (
+              <ProductionNote
+                status={production}
+                canRetry={canManage}
+                busy={busy === 'retry'}
+                onRetry={() => void act('retry', () => smService.retryProduce(projectId))}
+              />
             ) : status === 'scripting' || status === 'rendering' ? (
               <div className="flex flex-col items-center gap-2 px-4 text-center text-xs text-slate-500">
                 <Spinner className="size-6" />
                 {status === 'scripting'
-                  ? 'Creator sedang menulis naskah'
+                  ? recipe && !content.revisionNote
+                    ? 'Sutradara Adegan sedang membuat animasi'
+                    : 'Creator sedang menulis naskah'
                   : render?.status === 'running'
                     ? `Merender ${render.progress}%`
                     : content.rushRequested
@@ -496,7 +671,18 @@ export function ContentPanel({
             <p className="font-semibold text-slate-900">{content.title}</p>
             <p className="text-sm text-slate-600">{content.summary}</p>
           </div>
-          {recipe ? <ScriptView recipe={recipe} /> : null}
+          {recipe ? (
+            <ScriptView
+              recipe={recipe}
+              canRewrite={canManage && editable && !locked}
+              busy={busy === 'content'}
+              onRewrite={(screen, sceneNote) =>
+                run('content', () =>
+                  smService.rewriteScene(projectId, content.id, screen, sceneNote),
+                )
+              }
+            />
+          ) : null}
         </div>
       </div>
 

@@ -22,6 +22,7 @@ import { createPmDrafts } from './pm.drafts.js';
 import { createPmRouter } from './pm.routes.js';
 import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
+import { createVideoRepo } from './social/sm.video-repo.js';
 import { createSmJobs } from './social/sm.jobs.js';
 import { createRenderWorker, type RenderWorker } from './social/sm.render-worker.js';
 import {
@@ -30,8 +31,6 @@ import {
 } from './social/sm.runner.js';
 import { createSmService } from './social/sm.service.js';
 import { coverUrl, createCoverRouter } from './social/sm.cover.js';
-import { createIllustrationService } from './social/sm.illustrations.js';
-import { createIllustrationRouter } from './social/sm.illustrations.routes.js';
 import { createStorageRouter } from './social/sm.storage.routes.js';
 import { createMediaStorageService } from './social/sm.storage.js';
 
@@ -116,6 +115,15 @@ export function createPmHqWorker(
       logger: deps.logger,
       ai,
       social: deps.social,
+      video: deps.config.video,
+      videoRepo:
+        deps.config.video.directorEnabled && deps.config.video.repoDir
+          ? createVideoRepo({
+              dir: deps.config.video.repoDir,
+              push: deps.config.video.repoPush,
+              logger: deps.logger,
+            })
+          : null,
       onRendersQueued: () => deps.renderWorker?.wake(),
     }),
     slot: deps.slot,
@@ -134,20 +142,6 @@ export function createStorageModuleRouter(deps: {
       db: deps.db,
       logger: deps.logger,
       media: createMediaStorage(deps.mediaDir),
-    }),
-  );
-}
-
-/** Sistem → Pustaka Ilustrasi: pictures drawn by the AI Illustrator. */
-export function createIllustrationModuleRouter(
-  deps: Pick<PmDeps, 'db' | 'logger' | 'config'> & { slot: AiSlot },
-): Router {
-  return createIllustrationRouter(
-    createIllustrationService({
-      db: deps.db,
-      ai: createAi(deps),
-      slot: deps.slot,
-      logger: deps.logger,
     }),
   );
 }

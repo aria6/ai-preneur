@@ -7,6 +7,7 @@ import {
   smEditRecipeRequestSchema,
   smRescheduleContentRequestSchema,
   smReviseContentRequestSchema,
+  smRewriteSceneRequestSchema,
   smSampleRequestSchema,
   smThemeRequestSchema,
   smVideoSettingsSchema,
@@ -51,6 +52,7 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * PUT  /projects/:projectId/strategy             { content } change the approved strategy (waiting for account)
  * POST /projects/:projectId/strategy/revise      { note } (in review, or after approval while waiting for account)
  * POST /projects/:projectId/strategy/retry       re-run a failed strategy job
+ * POST /projects/:projectId/produce/retry        re-run a failed content production job
  * GET  /voices · POST /voices/preview           Edge TTS voices / "Coba dengar" (audio/mpeg)
  * PUT  /projects/:projectId/voice                { voice, rate, pitch } narration of the campaign
  * PUT  /projects/:projectId/video-settings       { theme, music } look of the campaign's videos
@@ -58,7 +60,7 @@ const detail = async (res: express.Response, promise: Promise<SmMandateDetailRes
  * DELETE /projects/:projectId/themes/:themeId    remove an AI theme no active campaign uses
  * POST /projects/:projectId/samples              { template, visualStyle } render a sample video (replaces the old one)
  * GET  /renders/:renderId/video|thumbnail        rendered files (Range supported)
- * POST /projects/:projectId/contents/:contentId/produce|approve|revise|reschedule|cancel, PUT …/recipe
+ * POST /projects/:projectId/contents/:contentId/produce|approve|revise|rewrite-scene|reschedule|cancel, PUT …/recipe
  *                                                content review by the owner
  * POST /projects/:projectId/cancel               stop the campaign, release the account
  */
@@ -115,6 +117,15 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const { projectId, contentId } = parseInput(contentParams, req.params);
     const { note } = parseInput(smReviseContentRequestSchema, req.body);
     await detail(res, service.reviseContent(requireAuthContext(req), projectId, contentId, note));
+  });
+
+  router.post(`${contentUrl}/rewrite-scene`, canManage, async (req, res) => {
+    const { projectId, contentId } = parseInput(contentParams, req.params);
+    const { screen, note } = parseInput(smRewriteSceneRequestSchema, req.body);
+    await detail(
+      res,
+      service.rewriteScene(requireAuthContext(req), projectId, contentId, screen, note),
+    );
   });
 
   router.post(`${contentUrl}/reschedule`, canManage, async (req, res) => {
@@ -209,6 +220,11 @@ export function createSmRouter(deps: { service: SmService }): Router {
     const { projectId } = parseInput(params, req.params);
     const { note } = parseInput(pmReviseRequestSchema, req.body);
     await detail(res, service.reviseStrategy(requireAuthContext(req), projectId, note));
+  });
+
+  router.post('/projects/:projectId/produce/retry', canManage, async (req, res) => {
+    const { projectId } = parseInput(params, req.params);
+    await detail(res, service.retryProduce(requireAuthContext(req), projectId));
   });
 
   router.post('/projects/:projectId/strategy/retry', canManage, async (req, res) => {

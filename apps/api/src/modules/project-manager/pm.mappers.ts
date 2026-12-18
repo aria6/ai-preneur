@@ -40,6 +40,8 @@ export function toActiveJobDto(job: ActiveJob | undefined): PmActiveJobDto | nul
     status: job.status,
     queuePosition: job.queuePosition,
     startedAt: iso(job.startedAt),
+    progress: job.progress,
+    contentId: job.contentId,
   };
 }
 

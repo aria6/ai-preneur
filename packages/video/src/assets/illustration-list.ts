@@ -1,7 +1,7 @@
 /**
  * Built-in flat illustrations (drawn in src/remotion/Illustration.tsx) and the names they
  * answer to (Indonesian + English). No imports: shared by the renderer process and the
- * Remotion bundle. More pictures come from the AI Illustrator (database, same style).
+ * Remotion bundle.
  */
 export const ILLUSTRATIONS: Record<string, string[]> = {
   'gambar-ikan': ['ikan', 'ikan nila', 'ikan lele', 'lele', 'nila', 'fish'],

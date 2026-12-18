@@ -361,7 +361,7 @@ export const pmSmCampaigns = pgTable(
     /** Narration voice (Edge TTS short name); null = the language's default voice. */
     voice: varchar({ length: 100 }),
     /** Speaking rate change in percent and pitch change in Hz. */
-    voiceRate: integer().notNull().default(0),
+    voiceRate: integer().notNull().default(6),
     voicePitch: integer().notNull().default(0),
     /** Theme of the videos: a built-in palette key (SmPalette) or `tema:<id>`. */
     videoPalette: varchar({ length: 60 }).notNull().default('ungu'),
@@ -372,6 +372,8 @@ export const pmSmCampaigns = pgTable(
     videoThemeReason: varchar({ length: 300 }),
     /** Backsound + sound effects on the videos. */
     videoMusic: boolean().notNull().default(true),
+    /** Background motif (SmBackdrop); null = the one the theme suggests. */
+    videoBackdrop: varchar({ length: 20 }),
     /** Last campaign week whose evaluation was written (0 = none yet). */
     evaluatedWeek: integer().notNull().default(0),
     createdById: uuid(),
@@ -514,33 +516,6 @@ export const pmMediaSettings = pgTable('pm_media_settings', {
   updatedAt: updatedAt(),
 });
 export type PmMediaSettingsRow = typeof pmMediaSettings.$inferSelect;
-
-/**
- * Pustaka Ilustrasi: pictures of the `animasi-2d` videos drawn by the AI Illustrator
- * (sanitized flat SVG, viewBox 0 0 200 200), reused by every campaign.
- */
-export const pmSmIllustrations = pgTable(
-  'pm_sm_illustrations',
-  {
-    id: uuid().primaryKey().defaultRandom(),
-    /** Main name, lowercase (what the scripts ask for). */
-    name: varchar({ length: 40 }).notNull(),
-    /** Other names it answers to (Indonesian + English). */
-    keywords: jsonb().$type<string[]>().notNull().default([]),
-    /** Null until the first drawing succeeded. */
-    svg: text(),
-    /** ready | queued | drawing | failed */
-    status: varchar({ length: 20 }).notNull().default('ready'),
-    /** The owner's note for the next drawing. */
-    note: varchar({ length: 500 }),
-    errorMessage: varchar({ length: 1000 }),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  (t) => [uniqueIndex('pm_sm_illustrations_name_unique').on(t.name)],
-);
-
-export type PmSmIllustrationRow = typeof pmSmIllustrations.$inferSelect;
 
 /** Video themes (color palettes) made by the AI Designer, reusable. */
 export const pmSmThemes = pgTable('pm_sm_themes', {

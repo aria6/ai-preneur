@@ -8,6 +8,8 @@ import {
   type PmSmContentRow,
 } from '@ai-preneur/database';
 import {
+  needsDirection,
+  recipeScreens,
   SM_CONTENT_STATUS_LABELS,
   SM_LANGUAGE_LABELS,
   SM_PALETTE_COLORS,
@@ -23,6 +25,7 @@ import {
 
 import { PictureLibrary } from '@ai-preneur/video';
 
+import type { VideoConfig } from '../../../config/env.js';
 import { AiError } from '../../../core/ai/llm-runner.js';
 import type { Logger } from '../../../core/logger.js';
 import type { SocialMediaLookup, SocialPostSummary } from '../../social-media/index.js';
@@ -33,8 +36,10 @@ import { taskResultsOf } from '../pm.mappers.js';
 import { createSmRepository } from './sm.repository.js';
 import { advanceProject } from '../pm.workflow.js';
 import { contentWhen, queueContentRender } from './sm.content.js';
-import { drawMissingPictures, loadLibrary } from './sm.illustrations.js';
+import { carryOverScenes, directContent } from './sm.director.js';
+import type { VideoRepo } from './sm.video-repo.js';
 import { listThemes, themeRef } from './sm.themes.js';
+import { splitDistinctThemes } from '../ai/sm-designer.js';
 import {
   campaignHolderRef,
   isResolvedTask,
@@ -43,6 +48,10 @@ import {
 } from './sm.workflow.js';
 
 const RECENT_POSTS = 12;
+
+/** A script exists (and no revision is asked): only its scenes are left to direct. */
+const scripted = (content: PmSmContentRow) =>
+  content.recipe !== null && content.revisionNote === null;
 
 /** Thrown when the job no longer applies (campaign cancelled meanwhile). */
 export class SmJobDiscarded extends Error {}
@@ -62,10 +71,24 @@ export function createSmJobs(deps: {
   logger: Logger;
   ai: PmAi;
   social: SocialMediaLookup;
+  video: VideoConfig;
+  /** Scene-code repository mirror, or null. */
+  videoRepo: VideoRepo | null;
   /** Wakes the render worker after content renders were queued. */
   onRendersQueued: () => void;
 }) {
-  const { db, logger, ai, social, onRendersQueued } = deps;
+  const { db, logger, ai, social, video, videoRepo, onRendersQueued } = deps;
+  /** The Sutradara Adegan still has screens to write for this script. */
+  const wantsDirection = (recipe: SmVideoRecipe) =>
+    video.directorEnabled &&
+    recipe.visualStyle === 'animasi-2d' &&
+    recipeScreens(recipe).some(needsDirection);
+  /** Shown in the campaign page while the job works (best effort). */
+  const progress = (job: PmAiJobRow, text: string, contentId: string | null = null) => {
+    void createPmRepository(db)
+      .setJobProgress(job.id, text, contentId)
+      .catch(() => undefined);
+  };
   const pm = createPmRepository(db);
   const sm = createSmRepository(db);
 
@@ -83,6 +106,48 @@ export function createSmJobs(deps: {
     }
   }
 
+  /** Sutradara Adegan for one scripted content, then its render. */
+  async function directOne(
+    job: PmAiJobRow,
+    project: PmProjectRow,
+    campaign: PmSmCampaignRow,
+    content: PmSmContentRow,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const started = Date.now();
+    const recipe = content.recipe as SmVideoRecipe;
+    const directed = wantsDirection(recipe)
+      ? await directContent({
+          db,
+          ai,
+          logger,
+          config: video,
+          repo: videoRepo,
+          campaign,
+          content,
+          projectTitle: project.title,
+          recipe,
+          signal,
+          onProgress: (text) => progress(job, text, content.id),
+        })
+      : { recipe, meta: {} };
+    await db.transaction(async (tx) => {
+      const txPm = createPmRepository(tx);
+      const txSm = createSmRepository(tx);
+      await txPm.findProjectForUpdate(project.id);
+      const finished = await txPm.finishJob(job.id, 'succeeded', {
+        durationMs: Date.now() - started,
+        meta: { contentId: content.id, ...directed.meta },
+      });
+      const current = await txSm.openCampaignOfProject(project.id);
+      if (!finished || current?.id !== campaign.id || current.status !== 'running') return;
+      const fresh = await txSm.findContentForUpdate(content.id);
+      // Changed meanwhile (cancelled, a revision asked): leave it for the next run.
+      if (!fresh || fresh.status !== 'scripting' || fresh.revisionNote !== null) return;
+      await queueContentRender(tx, current, fresh, directed.recipe, null);
+    });
+    onRendersQueued();
+  }
   return {
     async strategy(
       job: PmAiJobRow,
@@ -174,16 +239,20 @@ export function createSmJobs(deps: {
     async produce(job: PmAiJobRow, project: PmProjectRow, signal: AbortSignal): Promise<void> {
       const campaign = await sm.openCampaignOfProject(project.id);
       if (!campaign || campaign.status !== 'running') throw new SmJobDiscarded();
-      const items = (await sm.listContents(campaign.id))
+      const scripting = (await sm.listContents(campaign.id))
         .filter((content) => content.status === 'scripting')
         // "Produksi sekarang" first, then by date.
         .toSorted(
           (a, b) =>
             Number(b.rushRequestedAt !== null) - Number(a.rushRequestedAt !== null) ||
             a.scheduledAt.getTime() - b.scheduledAt.getTime(),
-        )
-        .slice(0, CREATOR_BATCH);
-      if (items.length === 0) throw new SmJobDiscarded();
+        );
+      if (scripting.length === 0) throw new SmJobDiscarded();
+      const items = scripting.filter((content) => !scripted(content)).slice(0, CREATOR_BATCH);
+      if (items.length === 0) {
+        await directOne(job, project, campaign, scripting[0]!, signal);
+        return;
+      }
       const strategy = (await pm.findApprovedDocument(project.id, 'sm_strategy'))?.content as
         SmStrategyContent | undefined;
       if (!strategy) throw new AiError('Strategi campaign yang disetujui tidak ditemukan.');
@@ -192,7 +261,8 @@ export function createSmJobs(deps: {
       const pillarName = new Map(strategy.pillars.map((p) => [p.key, p.name]));
 
       const started = Date.now();
-      const library = new PictureLibrary(await loadLibrary(db));
+      const library = new PictureLibrary();
+      progress(job, `Menulis naskah ${items.length} konten…`);
       const { recipes, meta } = await ai.smCreator(
         {
           language: campaign.language as SmLanguage,
@@ -220,19 +290,6 @@ export function createSmJobs(deps: {
         },
         signal,
       );
-      // Pictures the scripts ask for that the library lacks: drawn now, used right away.
-      await drawMissingPictures({
-        db,
-        ai,
-        logger,
-        library,
-        recipes: items.flatMap((item) => {
-          const recipe = recipes.get(item.ref);
-          return recipe ? [{ recipe, context: item.title }] : [];
-        }),
-        signal,
-      });
-
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
         const txSm = createSmRepository(tx);
@@ -249,7 +306,19 @@ export function createSmJobs(deps: {
           // Changed meanwhile (cancelled, a newer revision note): leave it for the next run.
           if (!content || !recipe || content.status !== 'scripting') continue;
           if (content.revisionNote !== item.revisionNote) continue;
-          await queueContentRender(tx, current, content, recipe, null);
+          // A revision keeps the scenes of the screens it did not change.
+          const revised =
+            item.revisionNote && content.recipe
+              ? carryOverScenes(content.recipe as SmVideoRecipe, recipe)
+              : recipe;
+          // Scenes to direct first (next run, one video at a time); otherwise render now.
+          if (wantsDirection(revised))
+            await txSm.updateContent(content.id, {
+              recipe: revised,
+              revisionNote: null,
+              errorMessage: null,
+            });
+          else await queueContentRender(tx, current, content, revised, null);
         }
       });
       onRendersQueued();
@@ -268,7 +337,8 @@ export function createSmJobs(deps: {
         (await pm.latestDocument(project.id, 'sm_strategy'))
       )?.content as SmStrategyContent | undefined;
       // Candidates: the built-in palettes and the latest AI themes (this campaign's first).
-      const aiThemes = (await listThemes(db))
+      const allAiThemes = await listThemes(db);
+      const aiThemes = allAiThemes
         .toSorted(
           (a, b) => Number(b.campaignId === campaign.id) - Number(a.campaignId === campaign.id),
         )
@@ -285,19 +355,65 @@ export function createSmJobs(deps: {
         name: candidate.colors.label,
         colors: candidate.colors,
       }));
+      // Every theme a new one is compared with (all AI themes, not only the prompt's 15).
+      const pool = [
+        ...SM_PALETTES.map((key) => ({ code: key as string, colors: SM_PALETTE_COLORS[key] })),
+        ...allAiThemes.map((theme) => ({
+          code: themeRef(theme.id),
+          colors: theme.colors as SmPaletteColors,
+        })),
+      ];
+      const input = {
+        projectTitle: project.title,
+        language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
+        summary: strategy?.summary ?? project.title,
+        audience: strategy?.audience ?? '-',
+        pillars: strategy?.pillars.map((pillar) => pillar.name) ?? [],
+        direction: job.revisionNote,
+        existing,
+      };
       const started = Date.now();
-      const { themes, pick, meta } = await ai.smThemes(
-        {
-          projectTitle: project.title,
-          language: SM_LANGUAGE_LABELS[campaign.language as SmLanguage] ?? campaign.language,
-          summary: strategy?.summary ?? project.title,
-          audience: strategy?.audience ?? '-',
-          pillars: strategy?.pillars.map((pillar) => pillar.name) ?? [],
-          direction: job.revisionNote,
-          existing,
-        },
-        signal,
-      );
+      const first = await ai.smThemes(input, signal);
+      const { pick } = first;
+      const split = splitDistinctThemes(first.themes, pool);
+      const themes = split.kept.map((item) => item.theme);
+      let meta: Record<string, unknown> = first.meta;
+      // Look-alikes are dropped; ask once more for replacements that really differ.
+      if (split.rejected.length > 0) {
+        const rejectedNote = `Tema ini DITOLAK karena warnanya mirip tema yang sudah ada: ${split.rejected
+          .map(
+            (item) =>
+              `${item.theme.name} (latar ${item.theme.colors.from}→${item.theme.colors.to})`,
+          )
+          .join(
+            '; ',
+          )}. Buat tema dengan warna latar yang benar-benar berbeda dari semua <tema_yang_ada>.`;
+        const retry = await ai.smThemes(
+          {
+            ...input,
+            direction: [job.revisionNote, rejectedNote].filter(Boolean).join('\n'),
+            existing: [
+              ...existing,
+              ...themes.map((theme, index) => ({
+                code: `B${index + 1}`,
+                name: theme.name,
+                colors: theme.colors,
+              })),
+            ],
+          },
+          signal,
+        );
+        meta = { ...first.meta, retry: retry.meta, rejected: split.rejected.length };
+        const again = splitDistinctThemes(retry.themes, [
+          ...pool,
+          ...themes.map((theme, index) => ({ code: `B${index + 1}`, colors: theme.colors })),
+        ]);
+        themes.push(...again.kept.slice(0, 3 - themes.length).map((item) => item.theme));
+      }
+      // The AI's pick as a ref; a rejected new pick becomes the existing theme it resembles.
+      const pickedNew = pick?.kind === 'new' ? pick.index : 0;
+      const keptPosition = split.kept.findIndex((item) => item.index === pickedNew);
+      const rejectedPick = split.rejected.find((item) => item.index === pickedNew);
       await db.transaction(async (tx) => {
         const txPm = createPmRepository(tx);
         await txPm.findProjectForUpdate(project.id);
@@ -306,21 +422,28 @@ export function createSmJobs(deps: {
           meta,
         });
         if (!finished) return;
-        const inserted = await tx
-          .insert(pmSmThemes)
-          .values(
-            themes.map((theme) => ({
-              campaignId: campaign.id,
-              name: theme.name,
-              description: theme.description,
-              colors: theme.colors,
-            })),
-          )
-          .returning({ id: pmSmThemes.id });
+        const inserted =
+          themes.length === 0
+            ? []
+            : await tx
+                .insert(pmSmThemes)
+                .values(
+                  themes.map((theme) => ({
+                    campaignId: campaign.id,
+                    name: theme.name,
+                    description: theme.description,
+                    colors: theme.colors,
+                  })),
+                )
+                .returning({ id: pmSmThemes.id });
+        const newRef = (position: number) =>
+          inserted[position] ? themeRef(inserted[position]!.id) : undefined;
         const chosen =
           pick?.kind === 'existing'
             ? candidates[Number(pick.code.slice(1)) - 1]?.ref
-            : inserted[pick?.index ?? 0]?.id && themeRef(inserted[pick?.index ?? 0]!.id);
+            : keptPosition >= 0
+              ? newRef(keptPosition)
+              : (rejectedPick?.like ?? newRef(0));
         if (!chosen) return;
         const current = await createSmRepository(tx).findCampaign(campaign.id);
         // The pick is always shown; applied when the strategy approval asked for it and the

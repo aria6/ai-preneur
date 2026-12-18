@@ -5,7 +5,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 import type { ReelSegment, ReelWord } from '../types';
 import { ComposeScene } from './Compose';
 import { Picture } from './Picture';
-import { fitSize, usePalette } from './theme';
+import { fitSize, isLight, usePalette } from './theme';
 
 /**
  * The `animasi-2d` style: one animated scene per screen (pictures appear on the word that
@@ -724,7 +724,8 @@ export function Captions({ words }: { words: ReelWord[] }) {
           gap: '4px 24px',
           padding: '22px 34px',
           borderRadius: 30,
-          background: 'rgba(0,0,0,0.42)',
+          background: isLight(palette) ? 'rgba(255,255,255,0.88)' : 'rgba(0,0,0,0.42)',
+          ...(isLight(palette) ? { boxShadow: '0 10px 30px rgba(14,42,59,0.12)' } : {}),
         }}
       >
         {chunk.map((word, index) => {

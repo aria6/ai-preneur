@@ -14,14 +14,13 @@ import {
   type DatabaseExecutor,
   type PmSmRenderRow,
 } from '@ai-preneur/database';
-import { SM_PALETTES, type SmVideoRecipe } from '@ai-preneur/shared';
+import { SM_BACKDROPS, SM_PALETTES, type SmVideoRecipe } from '@ai-preneur/shared';
 import { RENDER_CLI_PATH, type RenderJob, type RenderResult } from '@ai-preneur/video';
 
 import type { VideoConfig } from '../../../config/env.js';
 import type { Logger } from '../../../core/logger.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../../core/media-storage.js';
 import { openContentReview, raiseContentIssue, type SmRenderLook } from './sm.content.js';
-import { loadLibrary } from './sm.illustrations.js';
 import { renderTheme } from './sm.themes.js';
 import { createSmRepository } from './sm.repository.js';
 
@@ -32,11 +31,13 @@ const RENDER_TIMEOUT_MS = 25 * 60_000;
 async function renderLook(
   db: Database,
   stored: string | undefined,
-): Promise<Pick<RenderJob, 'palette' | 'theme'>> {
+  backdropChoice?: string,
+): Promise<Pick<RenderJob, 'palette' | 'theme' | 'backdrop'>> {
+  const backdrop = SM_BACKDROPS.find((name) => name === backdropChoice);
   const theme = await renderTheme(db, stored);
-  if (theme) return { theme };
+  if (theme) return { theme, ...(backdrop ? { backdrop } : {}) };
   const palette = SM_PALETTES.find((name) => name === stored);
-  return palette ? { palette } : {};
+  return { ...(palette ? { palette } : {}), ...(backdrop ? { backdrop } : {}) };
 }
 
 const NICE = '19';
@@ -119,6 +120,26 @@ export function createRenderWorker(deps: {
     if (failure)
       await raiseContentIssue(tx, campaign, content, 'failed', `Video gagal dibuat: ${failure}`);
     else await openContentReview(tx, campaign, content);
+  }
+
+  /**
+   * The content's earlier rendered versions, once this render is the one it shows: their
+   * file keys are cleared here, the files removed after the commit.
+   */
+  async function olderVersions(
+    tx: DatabaseExecutor,
+    render: PmSmRenderRow,
+  ): Promise<PmSmRenderRow[]> {
+    if (render.kind !== 'content' || !render.contentId) return [];
+    const txSm = createSmRepository(tx);
+    const content = await txSm.findContentForUpdate(render.contentId);
+    if (content?.renderId !== render.id) return [];
+    const older = (await txSm.renderFilesOfContent(render.contentId)).filter(
+      (row) => row.id !== render.id,
+    );
+    for (const row of older)
+      await txSm.updateRender(row.id, { videoKey: null, thumbnailKey: null });
+    return older;
   }
 
   /** Outside the off-peak hours only content due within 48 h is rendered. */
@@ -208,9 +229,8 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: config.concurrency,
-        ...(await renderLook(db, voice.palette)),
+        ...(await renderLook(db, voice.palette, voice.backdrop)),
         music: voice.music ?? true,
-        library: await loadLibrary(db),
       };
       const jobFile = join(workDir, 'job.json');
       await writeFile(jobFile, JSON.stringify(job));
@@ -223,7 +243,7 @@ export function createRenderWorker(deps: {
       const thumbnailKey = join(prefix, 'thumbnail.jpg');
       const sizeBytes = await media.put(videoKey, result.videoFile);
       await media.put(thumbnailKey, result.thumbnailFile);
-      await db.transaction(async (tx) => {
+      const replaced = await db.transaction(async (tx) => {
         const txSm = createSmRepository(tx);
         await txSm.updateRender(render.id, {
           status: 'succeeded',
@@ -235,7 +255,15 @@ export function createRenderWorker(deps: {
           finishedAt: new Date(),
         });
         await contentRendered(tx, render, null);
+        return olderVersions(tx, render);
       });
+      // Earlier versions of this content's video can no longer be watched: their files go.
+      for (const old of replaced)
+        await media
+          .remove(join(campaignMediaPrefix(old.campaignId), old.id))
+          .catch((error: unknown) =>
+            logger.warn('Old video version not removed', { renderId: old.id, error }),
+          );
       logger.info('Video rendered', {
         renderId: render.id,
         seconds: Math.round((Date.now() - started) / 1000),
@@ -274,9 +302,8 @@ export function createRenderWorker(deps: {
         workDir,
         browserExecutable: config.browserExecutable,
         concurrency: 1,
-        ...(await renderLook(db, voice.palette)),
+        ...(await renderLook(db, voice.palette, voice.backdrop)),
         music: voice.music ?? true,
-        library: await loadLibrary(db),
         mode: 'cover',
       };
       const jobFile = join(workDir, 'job.json');

@@ -85,26 +85,70 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   teks layar dan caption per kata di bawah — dikelompokkan per kalimat (maks 4 kata, tanda baca dari naskah) —
   (layout: label ≤ 200, judul 220–540, adegan 560–1390, caption
   1450+). Gambar muncul tepat saat katanya diucapkan (waktu per kata dari Edge TTS; TTS `silent` = perkiraan).
-  **Satu gaya ilustrasi flat**: gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
-  `assets/illustration-list.ts`) + **Pustaka Ilustrasi** dari AI Ilustrator (tabel `pm_sm_illustrations`).
-  Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar nama di pustaka; gambar
-  dipakai hanya bila namanya cocok persis (nama utama / nama lain) — tidak ada tebakan dari narasi. Tidak
-  cocok → layar menampilkan kata kuncinya di lingkaran (`WordBadge`), tidak pernah gambar yang salah.
-- **AI Ilustrator** (`ai/sm-illustrator.ts`, `social/sm.illustrations.ts`): di job `sm_produce`, setelah naskah
-  ditulis, benda yang belum ada di pustaka digambar (Claude CLI, maks 8 per panggilan, contoh SVG bawaan
-  sebagai acuan gaya) dan **langsung dipakai** sebelum render diantrekan. SVG dibangun ulang dari daftar
-  elemen/atribut yang diizinkan (tanpa script, link, teks, style, `url()`). Gagal → baris `failed` (tidak
-  dicoba otomatis lagi; owner bisa "Gambar ulang"). Gambar ulang berjalan di latar belakang saat slot AI
-  kosong; gambar lama tetap dipakai sampai yang baru jadi.
-- **Sistem → Pustaka Ilustrasi** (`/system/illustrations`, izin `system.storage.manage`): gambar bawaan (hanya
-  dilihat; SVG diam di `illustration-svgs.generated.ts` — jalankan `pnpm --filter @ai-preneur/video illustrations`
-  setelah mengubah `Illustration.tsx`) dan gambar AI (Gambar ulang dengan catatan, Ubah nama & nama lain,
-  Hapus); cari + filter Semua/Bawaan/Dari AI.
-  API: `GET /api/system/illustrations`, `PATCH /:id {name, keywords}`, `POST /:id/redraw {note?}`,
-  `DELETE /:id`.
+  **Gambar adegan template** (cadangan bila adegan Sutradara gagal / Sutradara mati, dan cover video yang hook-nya
+  tidak diarahkan): hanya gambar bawaan `gambar-*` (`src/remotion/Illustration.tsx`, nama id/en di
+  `assets/illustration-list.ts`). Creator menulis `icon` sebagai nama benda (Indonesia, 1–3 kata) dan diberi daftar
+  nama gambar bawaan; gambar dipakai bila namanya cocok persis atau nama gambar bawaan muncul utuh di dalamnya
+  ("kolam ikan lele" → lele) — tidak ada tebakan dari narasi. Tidak cocok → layar menampilkan kata kuncinya di
+  lingkaran (`WordBadge`), tidak pernah gambar yang salah. (AI Ilustrator & Pustaka Ilustrasi sudah dihapus,
+  migrasi `0031` menghapus tabel `pm_sm_illustrations`.)
+- **Latar hidup** (`packages/video/src/remotion/Backdrop.tsx`): di belakang setiap video ada gradasi tema yang
+  bergeser tiap layar, lingkaran lembut di sudut, dan **motif bergerak** dua kedalaman: `gelembung`, `daun`,
+  `cahaya`, `titik`, `awan`, atau `polos`. Tema menyarankan motif (`colors.backdrop`); owner bisa memilih lain
+  per campaign (`video_backdrop`, null = ikut tema). Tema bisa **terang** (`colors.light`: latar pastel, teks
+  gelap; caption kotak putih) — bawaan `pagi`, `kebun`, `krem`; Desainer Tema membuat minimal 1 terang dan 1 gelap.
+  Adegan yang butuh suasana tempat memakai `<Suasana jenis="bawah-air|langit|kebun|malam">` dari kit.
+- **Sutradara Adegan** (`ai/sm-director.ts`, `social/sm.director.ts`): animasi-2d dibuat seperti video
+  `list-of-video-ai` — tiap layar punya **rencana adegan** (`plan`, ditulis Creator dalam bahasa biasa: proses
+  yang terjadi, terikat ke kata narasi) dan **kode adegan** (`scene`: React/Remotion, ditulis AI dari rencana).
+  Naskah juga mengikuti alur open loop (hook 1–3 detik, jembatan antar poin, re-hook, CTA kirim/simpan).
+  Gaya bicara narasi (`VOICE_RULES`, per bahasa): persona teman yang paham topik, bahasa lisan santai,
+  panjang kalimat bervariasi, minimal satu contoh konkret per video, daftar frasa klise & kata baku yang
+  dihindari, jeda lewat tanda baca, dan uji baca keras. Kecepatan suara bawaan campaign baru +6%.
+  - Alur `sm_produce`: Creator menulis naskah → konten tetap `scripting` → run berikutnya mengarahkan **satu
+    video**: AI menulis semua layar → **penjaga** (render CLI mode `check`, proses `nice 19`, TTS `silent`):
+    cek statis (import hanya `react`/`remotion`/`@aip/kit`; dilarang jaringan, `window`/`document`, timer,
+    `Math.random`, state/efek), typecheck strict terhadap kit, render uji 3 frame per layar (error dilempar,
+    bukan disembunyikan) → yang gagal diperbaiki AI dari pesan error (maks 2 putaran) → masih gagal =
+    `fallback` (adegan template + alasannya). Lalu render.
+  - **Tata letak terkontrol**: benda utama ditata dengan `<Panggung susunan>` (slot tetap di y 560–1400:
+    `1`, `2`, `3`, `atas-bawah`, `1+2`, `2+1`, `2x2`; `useSlot()` = ukuran slot) dan `<Gelembung>` untuk
+    bicara/pikir. Komponen kit menandai bentuk utamanya `data-benda` (stiker: `data-tempel`). Saat cek, `Inspector`
+    (`remotion/Directed.tsx`) mengukur benda bertanda di 3 frame (setelah layout selesai) dan menolak adegan bila
+    dua benda menimpa > 15%, masuk area caption (y ≥ 1440), naik ke area label (y < 200), atau keluar layar.
+  - **Sutradara tidak memakai gambar bawaan**: semua benda dari kit atau SVG buatan AI bergaya kit, supaya
+    gaya satu video seragam dan gambarnya pas dengan maksud adegan. Contoh video animasi 2D (bahasa Indonesia) memakai contoh adegan
+    kit (`directedSampleRecipe`, `sm-samples.ts`), sehingga tema dan motif latar terlihat seperti hasil asli.
+  - **Komposisi & Penilai Adegan**: satu layar = satu gambar penjelas yang tersambung; bagian yang tersambung
+    dibungkus `data-grup` (boleh bersentuhan). Inspector juga menolak panggung yang terlalu kosong (benda
+    bertanda + grup < 30% area adegan, dinilai di frame akhir). Adegan yang lolos cek lalu dilihat **Penilai
+    Adegan** (`ai/sm-reviewer.ts`, Claude CLI dengan tool Read hanya ke folder still): layar yang maksudnya tidak
+    tertangkap tanpa suara diperbaiki sekali; bila perbaikannya tidak lolos cek, versi yang lolos tetap dipakai.
+    Matikan dengan `VIDEO_DIRECTOR_REVIEW=false`.
+  - **Revisi tidak dari nol** (`carryOverScenes`): layar yang narasi dan rencana adegannya tidak berubah memakai
+    adegan lamanya; Creator diminta menyalin persis layar yang tidak terkait catatan revisi.
+  - **Kit animasi** (`packages/video/src/remotion/kit`, diimpor `@aip/kit`): Fish, Tank, Plant, Bacterium,
+    Molecule, Bubble, FlowArrow, Flok, Aerator, Filter, MiniSystem, ikon, Heading, Card, Tag, ItemList,
+    CheckBadge/CrossBadge, benda sehari-hari yang bisa disambung & digerakkan (`Benda.tsx`: Pipa dengan aliran,
+    Wadah bak/tong/ember/galon dengan tinggi air, Pompa, RakTanaman, Tanaman sayur/buah/bibit, Orang dengan pose,
+    Koin, Uang, Rumah, Ponsel, Matahari, Grafik naik/turun), ajakan sosial (`Social.tsx`: `<Ajakan>` dengan
+    Simpan/Bagikan/Suka/Komentar/Ikuti yang beranimasi), `useWords()` (frame kata diucapkan), `pop`/`prog`.
+    Contoh adegan (`kit/examples`, ikut typecheck) dan referensi kit dimasukkan ke prompt. Tambah komponen
+    untuk niche baru di sini.
+  - Kode berjalan **hanya di browser render** (`remotion/Directed.tsx`: `new Function` dengan modul
+    terbatas, error → adegan template). DTO konten tidak membawa kode; edit naskah mengembalikan kode
+    tersimpan. Efek suara adegan (`sounds`: pop/bubble/ding/whoosh pada kata) dicampur ke suara latar;
+    `hold` menahan layar 0–3 dtk setelah narasi untuk puncak adegan.
+  - Owner: "Tulis ulang adegan" per layar (catatan opsional) atau ubah rencana adegan di form naskah →
+    layar itu dibuat ulang lalu dirender; tulis ulang yang gagal mempertahankan adegan lama.
+  - **Repo kode adegan** (`social/sm.video-repo.ts`, `VIDEO_REPO_DIR` = clone lokal `aria6/ai-preneur-videos`,
+    `VIDEO_REPO_PUSH`): tiap video jadi folder `<proyek>-<campaign>/<ref>-<judul>/` berisi `naskah.json` dan
+    `adegan/*.tsx`, di-commit (dan di-push) setiap kali ditulis — riwayatnya = git log. Push butuh deploy key.
 - **Cover Reels** (`src/remotion/Cover.tsx`): gambar terpisah dari video — `coverTitle` resep (Creator,
   ≤ 40 karakter; kosong = teks hook) + gambar utama hook + palet + nama akun, semua di y 300–1600 (aman
-  untuk crop 4:5 grid profil). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
+  untuk crop 4:5 grid profil). Video animasi 2D dengan hook dari Sutradara Adegan: gambarnya adalah panggung
+  adegan hook itu sendiri (y 540–1420, diambil ~12 frame sebelum layar hook selesai; mode `cover` memperkirakan
+  waktu kata dari teks narasi), jadi cover sama gayanya dengan video (tanpa gambar bawaan). Owner bisa mengubah judul cover di "Ubah naskah": bila yang berubah hanya
   judul cover/caption/hashtag, video tidak dirender ulang — cover dibuat ulang langsung
   (`RenderWorker.refreshCover`, render-cli `mode: 'cover'`). Saat diunggah, cover dikirim sebagai
   `cover_url` lewat link publik bertanda tangan `GET /api/public/sm-covers/:renderId/:token.jpg` (HMAC dari
@@ -129,7 +173,9 @@ Backend: `apps/api/src/modules/project-manager/social/` · API: `/api/pm-hq/soci
   item dibatasi per pola (`SM_COMPOSE_LAYOUT_INFO`); pola tak dikenal / item kurang → adegan ikon. Elemen muncul
   pada kata yang menyebutnya, penghubung menggambar diri saat elemen tujuannya muncul.
 - **Musik latar & efek** (`src/audio.ts`): disintesis per video (tanpa berkas musik/lisensi), satu WAV
-  sepanjang video — mengecil saat narasi bicara, fade in di awal dan memudar pelan di akhir (tanpa hentakan);
+  sepanjang video — sekitar 20 dB di bawah narasi selama bicara (jeda < 0,8 detik tidak membuat musik naik;
+  naik lagi pelan ~1 detik hanya di jeda sungguhan), fade in di awal dan memudar pelan di akhir (tanpa hentakan);
+  tiap putaran akor diaransemen beda (pola arpeggio, oktaf lebih tinggi, tiap putaran ke-4 lebih tipis);
   efek pop saat gambar muncul, whoosh saat ganti layar, ding saat angka selesai naik.
 - Pengaturan campaign (`pm_sm_campaigns.video_palette`, `video_music`) disalin ke render saat diantrekan
   (`pm_sm_renders.voice` berisi suara + `palette` + `music`); render yang diantrekan sebelum fitur ini

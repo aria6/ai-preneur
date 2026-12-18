@@ -1,0 +1,1 @@
+ALTER TABLE "pm_sm_campaigns" ALTER COLUMN "voice_rate" SET DEFAULT 6;

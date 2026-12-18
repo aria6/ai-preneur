@@ -1,4 +1,10 @@
-import type { SmPaletteColors, SmSceneVisual, SmTemplate, SmVisualStyle } from '@ai-preneur/shared';
+import type {
+  SmBackdrop,
+  SmPaletteColors,
+  SmSceneVisual,
+  SmTemplate,
+  SmVisualStyle,
+} from '@ai-preneur/shared';
 
 /** A narrated word, in frames from the start of its screen. */
 export interface ReelWord {
@@ -28,6 +34,11 @@ export interface ReelSegment {
    * picture first, then every item, timed to the word that names it.
    */
   cues: number[];
+  /**
+   * `animasi-2d`: the Sutradara Adegan's scene for this screen, compiled (CommonJS), or
+   * null (the template scene).
+   */
+  sceneJs: string | null;
 }
 
 export interface ReelProps {
@@ -39,8 +50,10 @@ export interface ReelProps {
   label: string;
   /** Backsound + effects (one track for the whole video), or null. */
   soundSrc: string | null;
-  /** SVG data URIs of the `emoji:*` pictures used. */
-  pictures: Record<string, string>;
+  /** Moving background motif. */
+  backdrop?: SmBackdrop;
+  /** Scene check: a failing directed scene throws instead of showing the template. */
+  strict?: boolean;
   [key: string]: unknown;
 }
 
@@ -50,7 +63,19 @@ export interface CoverProps {
   /** Library key of the main picture, or null (title only). */
   picture: string | null;
   palette: SmPaletteColors;
+  backdrop?: SmBackdrop;
   label: string;
-  pictures: Record<string, string>;
+  /**
+   * The hook's directed scene (animasi-2d): the cover shows its stage at `frame` (frozen)
+   * under the title, so the cover looks like the video. Null = picture cover.
+   */
+  scene?: { js: string; frame: number; info: CoverSceneInfo } | null;
   [key: string]: unknown;
+}
+
+export interface CoverSceneInfo {
+  heading: string;
+  text: string;
+  words: ReelWord[];
+  duration: number;
 }

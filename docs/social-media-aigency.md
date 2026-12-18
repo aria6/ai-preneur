@@ -223,7 +223,7 @@ account; detail `/social/admin/:id`). Permissions `social.admin.view` / `social.
 (manage = switch on/off, Catatan Akun, approve replies; uses the Claude quota). Code:
 `services/admin.service.ts` (pages, decisions), `services/admin.runner.ts` (background),
 `ai/admin-ai.ts` (prompts), `repositories/admin.repository.ts`; tables `sm_admin_settings`,
-`sm_admin_profiles`, `sm_admin_items` (migration `0029`); contract `shared/schemas/social-admin.ts`.
+`sm_admin_profiles`, `sm_admin_items` (migration `0032`); contract `shared/schemas/social-admin.ts`.
 
 **Flow.**
 

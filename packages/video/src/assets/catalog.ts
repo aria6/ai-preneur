@@ -1,27 +1,18 @@
 import {
   SM_COMPOSE_LAYOUT_INFO,
   type SmSceneVisual,
-  type SmVideoRecipe,
   type SmVideoSegment,
 } from '@ai-preneur/shared';
 
 import { ILLUSTRATIONS } from './illustration-list.js';
 
 /**
- * The picture library of the `animasi-2d` style — one flat illustration style:
- * - `gambar-*`: built-in illustrations (src/remotion/Illustration.tsx);
- * - library pictures drawn by the AI Illustrator (database), passed in with the job.
- * A picture is used only when its name matches what the script asks for (no guessing
- * from the narration): a wrong picture is worse than none.
+ * The pictures of the template `animasi-2d` scenes (the fallback when a screen has no
+ * directed scene) and of the cover of such videos: the built-in flat illustrations
+ * (`gambar-*`, src/remotion/Illustration.tsx). A name finds its picture exactly, or a
+ * built-in whose name appears as whole words in it ("kolam ikan lele" → lele); otherwise
+ * none — the scene shows the word instead, never a wrong picture.
  */
-
-/** An AI-drawn picture (sanitized SVG, viewBox 0 0 200 200). */
-export interface LibraryPicture {
-  key: string;
-  /** Names it answers to (Indonesian + English). */
-  names: string[];
-  svg: string;
-}
 
 export const normalizeName = (text: string): string =>
   text
@@ -33,27 +24,29 @@ export const normalizeName = (text: string): string =>
 
 export class PictureLibrary {
   private readonly byName = new Map<string, string>();
-  private readonly svgs = new Map<string, string>();
+  /** Names longest first (for the whole-word match). */
+  private readonly longestFirst: string[];
 
-  constructor(library: LibraryPicture[] = []) {
-    for (const picture of library) {
-      this.svgs.set(picture.key, picture.svg);
-      for (const name of picture.names) this.byName.set(normalizeName(name), picture.key);
-      this.byName.set(normalizeName(picture.key), picture.key);
-    }
-    // A built-in keeps a name both claim.
+  constructor() {
     for (const [key, names] of Object.entries(ILLUSTRATIONS)) {
       this.byName.set(key, key);
       for (const name of names) this.byName.set(normalizeName(name), key);
     }
+    this.longestFirst = [...this.byName.keys()]
+      .filter((name) => !name.startsWith('gambar'))
+      .toSorted((a, b) => b.length - a.length);
   }
 
-  /** The picture for a name, or null: exact name (also without a leading "gambar"). */
+  /** The picture for a name, or null. */
   find(value: string | undefined): string | null {
     if (!value?.trim()) return null;
     if (this.byName.has(value.trim())) return this.byName.get(value.trim()) ?? null;
-    const name = normalizeName(value);
-    return this.byName.get(name) ?? this.byName.get(name.replace(/^gambar /, '')) ?? null;
+    const name = normalizeName(value).replace(/^gambar /, '');
+    const exact = this.byName.get(name);
+    if (exact) return exact;
+    const padded = ` ${name} `;
+    const near = this.longestFirst.find((known) => padded.includes(` ${known} `));
+    return near ? (this.byName.get(near) ?? null) : null;
   }
 
   /** One name per picture (for the Creator prompt). */
@@ -65,16 +58,6 @@ export class PictureLibrary {
       if (!current || name.length < current.length) best.set(key, name);
     }
     return [...best.values()].toSorted();
-  }
-
-  /** SVG data URIs of the library pictures among `keys` (built-ins are drawn in React). */
-  dataUris(keys: Iterable<string>): Record<string, string> {
-    const result: Record<string, string> = {};
-    for (const key of keys) {
-      const svg = this.svgs.get(key);
-      if (svg) result[key] = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
-    }
-    return result;
   }
 }
 
@@ -150,18 +133,4 @@ export function resolveVisual(
         }
       : {}),
   };
-}
-
-/** Pictures an `animasi-2d` recipe asks for that the library lacks (for the Illustrator). */
-export function missingPictures(recipe: SmVideoRecipe, library: PictureLibrary): string[] {
-  if (recipe.visualStyle !== 'animasi-2d') return [];
-  const missing = new Map<string, string>();
-  for (const segment of [recipe.hook, ...recipe.points, recipe.cta]) {
-    const visual = segment.visual;
-    if (!visual) continue;
-    for (const name of [visual.icon, ...visual.items.map((item) => item.icon)])
-      if (name?.trim() && !library.find(name))
-        missing.set(normalizeName(name), name.trim().toLowerCase());
-  }
-  return [...missing.values()];
 }

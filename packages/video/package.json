@@ -17,7 +17,6 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.remotion.json",
-    "illustrations": "tsx --tsconfig tsconfig.remotion.json scripts/build-illustration-svgs.tsx",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
@@ -28,12 +27,12 @@
     "msedge-tts": "2.1.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "remotion": "4.0.548"
+    "remotion": "4.0.548",
+    "typescript": "^5.9.2"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
     "@types/react": "^19.1.13",
-    "tsx": "^4.23.15",
-    "typescript": "^5.9.2"
+    "tsx": "^4.23.15"
   }
 }
