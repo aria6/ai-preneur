@@ -6,11 +6,13 @@ import { createAiSlot } from './core/ai/ai-slot.js';
 import { createLogger } from './core/logger.js';
 import { createBankIdeaWorker } from './modules/bank-idea/index.js';
 import {
+  createCampaignContextLookup,
   createCampaignRunner,
   createPmHqWorker,
   createVideoRenderWorker,
 } from './modules/project-manager/index.js';
 import {
+  createSocialAdminRunner,
   createSocialMediaLookup,
   createSocialPublisherWorker,
 } from './modules/social-media/index.js';
@@ -84,11 +86,27 @@ const campaignRunner = pmHqWorker
     })
   : null;
 
+// Admin Sosmed AIgent: pulls comments/DMs, AI reply drafts (same Claude CLI and AI slot),
+// sends approved replies. On by default: SOCIAL_ADMIN_ENABLED.
+const campaignContext = createCampaignContextLookup({ db: database.db });
+const socialAdmin = config.social.adminEnabled
+  ? createSocialAdminRunner({
+      db: database.db,
+      logger,
+      config: config.social,
+      slot: aiSlot,
+      claudeBin: config.bankIdea.claudeBin,
+      claudeModel: config.bankIdea.claudeModel,
+      contextFor: (accountId) => campaignContext.contextFor(accountId),
+    })
+  : null;
+
 const app = createApp({
   config,
   logger,
   database,
   socialPublisher: publisherWorker,
+  socialAdmin,
   bankIdeaWorker,
   pmHqWorker,
   videoRenderWorker,
@@ -100,6 +118,7 @@ bankIdeaWorker?.start();
 pmHqWorker?.start();
 videoRenderWorker?.start();
 campaignRunner?.start();
+socialAdmin?.start();
 
 const server = app.listen(config.server.port, config.server.host, (error?: Error) => {
   if (error) {
@@ -133,6 +152,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
     await bankIdeaWorker?.stop();
     await pmHqWorker?.stop();
     await campaignRunner?.stop();
+    await socialAdmin?.stop();
     await videoRenderWorker?.stop();
     await database.close();
     logger.info('Shutdown complete');

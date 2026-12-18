@@ -424,6 +424,164 @@ export const smDmMessages = pgTable(
   ],
 );
 
+// ---- Admin Sosmed AIgent -------------------------------------------------------------
+// Replies to the comments and DMs collected by the Data Collection AIgent: the AI sorts
+// them, drafts replies for the ones worth answering, the owner approves, and approved
+// replies go out with random gaps so the account doesn't look automated.
+
+/** Single row: how often accounts are pulled and how far apart replies are sent. */
+export const smAdminSettings = pgTable(
+  'sm_admin_settings',
+  {
+    id: integer().primaryKey().default(1),
+    /** Comments and DMs of enabled accounts are pulled this often. */
+    pullMinutes: integer().notNull().default(15),
+    /** Approved replies are sent with a random gap between these (minutes). */
+    sendGapMinMinutes: integer().notNull().default(2),
+    sendGapMaxMinutes: integer().notNull().default(8),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('sm_admin_settings_singleton', sql`${t.id} = 1`),
+    check('sm_admin_settings_gap_order', sql`${t.sendGapMaxMinutes} >= ${t.sendGapMinMinutes}`),
+  ],
+);
+
+export const smAdminNotesStatus = pgEnum('sm_admin_notes_status', [
+  'idle',
+  /** Waiting for / being written by the AI. */
+  'queued',
+  'running',
+  'failed',
+]);
+
+/** Admin Sosmed per account: on/off and the Catatan Akun the AI answers from. */
+export const smAdminProfiles = pgTable(
+  'sm_admin_profiles',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    accountId: uuid()
+      .notNull()
+      .references(() => smAccounts.id, { onDelete: 'cascade' }),
+    /** Pulls comments/DMs automatically and fills the inbox. */
+    enabled: boolean().notNull().default(false),
+    /** Only comments/DMs from (shortly before) this moment enter the inbox. */
+    enabledAt: timestamp({ withTimezone: true }),
+    /** Catatan Akun: products, prices, FAQ, tone, things not to say. */
+    notes: text().notNull().default(''),
+    /** `ai` = the AI's draft not yet corrected by the owner; `owner` = saved by the owner. */
+    notesSource: varchar({ length: 10 }).notNull().default('owner'),
+    notesStatus: smAdminNotesStatus().notNull().default('idle'),
+    notesError: varchar({ length: 1000 }),
+    notesUpdatedAt: timestamp({ withTimezone: true }),
+    lastPullAt: timestamp({ withTimezone: true }),
+    lastPullError: varchar({ length: 1000 }),
+    /** The collection (`lastSucceededAt`) already turned into inbox items. */
+    inboxSyncedAt: timestamp({ withTimezone: true }),
+    // Mode Otomatis: drafts that pass these rules are scheduled without review.
+    autoEnabled: boolean().notNull().default(false),
+    /** Labels sent automatically, per kind (lead/complaint are never allowed). */
+    autoCommentLabels: text()
+      .array()
+      .notNull()
+      .default(sql`'{praise}'::text[]`),
+    autoDmLabels: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    /** Automatic replies per day (Asia/Jakarta) at most; the rest goes to review. */
+    autoDailyLimit: integer().notNull().default(30),
+    /** Automatic replies only go out between these hours (WIB, end exclusive). */
+    activeStartHour: integer().notNull().default(7),
+    activeEndHour: integer().notNull().default(22),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex('sm_admin_profiles_account_unique').on(t.accountId)],
+);
+
+export const smAdminItemKind = pgEnum('sm_admin_item_kind', ['comment', 'dm']);
+export const smAdminItemStatus = pgEnum('sm_admin_item_status', [
+  /** Waiting for the AI. */
+  'pending',
+  'drafting',
+  /** Draft ready for the owner. */
+  'review',
+  /** The AI lacks information (e.g. a price not in Catatan Akun): the owner answers. */
+  'needs_owner',
+  /** The AI judged no reply is needed (emoji, "mantap", a tag). */
+  'not_needed',
+  /** Approved, waiting for its send time. */
+  'approved',
+  'sending',
+  'sent',
+  /** The owner chose not to reply. */
+  'skipped',
+  'failed',
+  /** DM reply window (24 hours) passed. */
+  'expired',
+]);
+
+/** One comment or DM conversation waiting for a reply. */
+export const smAdminItems = pgTable(
+  'sm_admin_items',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    accountId: uuid()
+      .notNull()
+      .references(() => smAccounts.id, { onDelete: 'cascade' }),
+    sourceId: uuid()
+      .notNull()
+      .references(() => smCollectionSources.id, { onDelete: 'cascade' }),
+    kind: smAdminItemKind().notNull(),
+    /** kind = comment: the comment answered. */
+    commentId: uuid().references(() => smComments.id, { onDelete: 'cascade' }),
+    /** kind = dm: the conversation and its latest incoming message. */
+    conversationId: uuid().references(() => smDmConversations.id, { onDelete: 'cascade' }),
+    triggerMessageId: uuid().references(() => smDmMessages.id, { onDelete: 'set null' }),
+    /** Time of the comment / latest incoming message. */
+    incomingAt: timestamp({ withTimezone: true }).notNull(),
+    status: smAdminItemStatus().notNull().default('pending'),
+    /** question, praise, complaint, lead, spam, other */
+    label: varchar({ length: 20 }),
+    /** Higher first (leads and complaints). */
+    priority: integer().notNull().default(0),
+    /** Why no reply is needed / what information is missing. */
+    aiNote: varchar({ length: 1000 }),
+    /** The AI's own judgement of its draft: `high` or `low` (low is never sent automatically). */
+    confidence: varchar({ length: 10 }),
+    /** Scheduled by Mode Otomatis, without the owner's review. */
+    autoApproved: boolean().notNull().default(false),
+    draft: text(),
+    /** The owner's wish for the next draft ("Minta draf ulang"). */
+    redraftNote: varchar({ length: 1000 }),
+    /** Text actually sent (the draft, possibly edited). */
+    finalText: text(),
+    sendAfter: timestamp({ withTimezone: true }),
+    sentAt: timestamp({ withTimezone: true }),
+    externalReplyId: varchar({ length: 300 }),
+    errorMessage: varchar({ length: 1000 }),
+    draftedAt: timestamp({ withTimezone: true }),
+    decidedById: uuid(),
+    decidedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index('sm_admin_items_account_status_idx').on(t.accountId, t.status),
+    index('sm_admin_items_send_idx').on(t.status, t.sendAfter),
+    uniqueIndex('sm_admin_items_comment_unique')
+      .on(t.commentId)
+      .where(sql`${t.commentId} is not null`),
+    // One open item per DM conversation; a new incoming message updates it.
+    uniqueIndex('sm_admin_items_one_open_dm')
+      .on(t.conversationId)
+      .where(
+        sql`${t.conversationId} is not null and ${t.status} not in ('sent', 'skipped', 'expired')`,
+      ),
+  ],
+);
+
 export type SmBatchRow = typeof smBatches.$inferSelect;
 export type SmQueueItemRow = typeof smQueueItems.$inferSelect;
 export type SmAccountRow = typeof smAccounts.$inferSelect;
@@ -435,3 +593,6 @@ export type SmCollectedPostRow = typeof smCollectedPosts.$inferSelect;
 export type SmCommentRow = typeof smComments.$inferSelect;
 export type SmDmConversationRow = typeof smDmConversations.$inferSelect;
 export type SmDmMessageRow = typeof smDmMessages.$inferSelect;
+export type SmAdminSettingsRow = typeof smAdminSettings.$inferSelect;
+export type SmAdminProfileRow = typeof smAdminProfiles.$inferSelect;
+export type SmAdminItemRow = typeof smAdminItems.$inferSelect;

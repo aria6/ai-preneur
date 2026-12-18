@@ -189,3 +189,6 @@ export function createVideoRenderWorker(deps: {
 
 export type { PmWorker as PmHqWorker } from './pm.worker.js';
 export type { RenderWorker as VideoRenderWorker } from './social/sm.render-worker.js';
+
+/** A campaign's context (project, idea, approved strategy) per account, for Admin Sosmed. */
+export { createCampaignContextLookup } from './social/sm.context.js';

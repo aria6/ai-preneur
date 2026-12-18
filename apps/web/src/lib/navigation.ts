@@ -110,6 +110,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         permission: PERMISSIONS.SOCIAL_PERFORMANCE_VIEW,
       },
       {
+        type: 'link',
+        to: '/social/admin',
+        label: 'Admin Sosmed AIgent',
+        icon: 'inbox',
+        permission: PERMISSIONS.SOCIAL_ADMIN_VIEW,
+      },
+      {
         type: 'group',
         id: 'social-analysis',
         label: 'Analysis Engine',

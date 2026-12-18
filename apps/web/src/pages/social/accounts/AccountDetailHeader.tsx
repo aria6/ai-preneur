@@ -1,4 +1,5 @@
 import type { SocialAccountItemDto } from '@ai-preneur/shared';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { Badge } from '../../../components/ui/feedback';
@@ -9,10 +10,13 @@ export function AccountDetailHeader({
   backTo,
   backLabel,
   account,
+  actions,
 }: {
   backTo: string;
   backLabel: string;
   account: SocialAccountItemDto;
+  /** Buttons at the right of the title (e.g. the settings gear). */
+  actions?: ReactNode;
 }) {
   return (
     <div className="mb-5 border-b border-slate-200 pb-3">
@@ -35,6 +39,7 @@ export function AccountDetailHeader({
             Ide #{idea.ideaNumber} {idea.title}
           </span>
         ))}
+        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </div>
     </div>
   );

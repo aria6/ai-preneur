@@ -22,6 +22,8 @@ export const PERMISSIONS = {
   SOCIAL_PERFORMANCE_VIEW: 'social.performance.view',
   SOCIAL_ANALYSIS_VIEW: 'social.analysis.view',
   SOCIAL_ANALYSIS_COLLECT: 'social.analysis.collect',
+  SOCIAL_ADMIN_VIEW: 'social.admin.view',
+  SOCIAL_ADMIN_MANAGE: 'social.admin.manage',
   BANK_IDEA_VIEW: 'bank_idea.view',
   BANK_IDEA_MANAGE: 'bank_idea.manage',
   BANK_IDEA_RESEARCH: 'bank_idea.research',
@@ -154,11 +156,30 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     requires: PERMISSIONS.SOCIAL_ANALYSIS_VIEW,
   },
   {
+    key: PERMISSIONS.SOCIAL_ADMIN_VIEW,
+    category: 'Social Media AIgency',
+    section: 'Admin Sosmed',
+    label: 'Lihat Admin Sosmed AIgent',
+    description: 'Melihat kotak masuk komentar dan DM, draf balasan AI, dan Catatan Akun.',
+  },
+  {
+    key: PERMISSIONS.SOCIAL_ADMIN_MANAGE,
+    category: 'Social Media AIgency',
+    section: 'Admin Sosmed',
+    label: 'Kelola Admin Sosmed AIgent',
+    description:
+      'Menyalakan Admin Sosmed per akun, mengubah Catatan Akun, dan menyetujui balasan yang dikirim atas nama akun (menjalankan AI dengan kuota Claude di server).',
+    requires: PERMISSIONS.SOCIAL_ADMIN_VIEW,
+    sensitive: true,
+    usesAi: true,
+  },
+  {
     key: PERMISSIONS.SOCIAL_SETTINGS_MANAGE,
     category: 'Social Media AIgency',
     section: 'Peralatan',
     label: 'Kelola pengaturan Social Media AIgency',
-    description: 'Mengubah batas waktu kunci edit dan jeda minimal konfirmasi jadwal.',
+    description:
+      'Mengubah batas waktu kunci edit, jeda minimal konfirmasi jadwal, serta interval tarikan dan jeda kirim Admin Sosmed.',
     sensitive: true,
   },
   {

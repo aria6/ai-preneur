@@ -4,10 +4,11 @@
 Social Media AIgency
 ├── Publisher AIgent      Tahap 1 + 2 done — queue, schedule, accounts, real uploads to Instagram
 ├── Performance AIgent    lite — live account & post insights per idea (Instagram; others "Segera hadir")
+├── Admin Sosmed AIgent   AI-drafted, owner-approved replies to comments + DMs (Instagram)
 ├── Analysis Engine                     (sub-menu with two pages)
 │   ├── Data Collection AIgent           comments + DMs per idea collected incrementally (Instagram)
 │   └── Audience Insight Analysis AIgent "Segera hadir" — AI analysis of the collected data
-└── Pengaturan            lock window, confirmation lead time
+└── Pengaturan            lock window, confirmation lead time, Admin Sosmed pull/send gaps
 ```
 
 Backend module: `apps/api/src/modules/social-media` · tables: `packages/database/src/schema/social-media.schema.ts`
@@ -213,6 +214,72 @@ Code: `integrations/instagram-engagement.client.ts` (Graph calls),
 `repositories/collection.repository.ts`, `services/collection.service.ts`,
 `services/instagram-access.ts` (account + token for the read-only agents, shared with Performance
 AIgent).
+
+## Admin Sosmed AIgent
+
+Replies to the comments and DMs of an account (Akun Sosial Media), without looking like a bot.
+Sidebar: Social Media AIgency → **Admin Sosmed AIgent** (`/social/admin`, one card per Instagram
+account; detail `/social/admin/:id`). Permissions `social.admin.view` / `social.admin.manage`
+(manage = switch on/off, Catatan Akun, approve replies; uses the Claude quota). Code:
+`services/admin.service.ts` (pages, decisions), `services/admin.runner.ts` (background),
+`ai/admin-ai.ts` (prompts), `repositories/admin.repository.ts`; tables `sm_admin_settings`,
+`sm_admin_profiles`, `sm_admin_items` (migration `0032`); contract `shared/schemas/social-admin.ts`.
+
+**Flow.**
+
+1. **Switch on per account.** From then on the runner pulls the account's comments/DMs every
+   _Interval tarikan_ minutes (default 15, Pengaturan) with the Data Collection engine
+   (`collectNow`, same incremental fetch as "Perbarui data"). A manual "Perbarui data" is picked
+   up too. Only comments/DMs from `ADMIN_BACKLOG_DAYS` (3) days before switching on count.
+2. **Inbox.** New audience comments the account hasn't answered in their thread (no own comment
+   later in the same thread) and DM conversations whose latest message is from the other person
+   become items. One item per comment; one open item per DM conversation — a new message
+   re-opens it (redrafted).
+3. **AI sorts and drafts** (Claude CLI, shared AI slot, up to 8 items of one account per call):
+   label (minat beli, keluhan, pertanyaan, pujian, spam, lainnya) and a decision —
+   `review` (draft ready), `not_needed` (emoji, "mantap", tags, spam: **not everything gets a
+   reply**), or `needs_owner` (an answer needs facts that aren't in the Catatan Akun: the AI never
+   invents prices/stock). The prompt forbids customer-service templates, long dashes, bullet
+   lists, repeated openings (it sees the account's last sent replies) and over-used emoji.
+4. **Owner decides** in the review modal (thread/conversation shown): _Setujui & kirim_ (edited or
+   not), _Lewati_, _Minta draf ulang_ (optional note — for `needs_owner` the note is the missing
+   answer). Nothing is ever sent without approval.
+5. **Sending.** An approved reply gets `sendAfter` = max(now, the account's last planned send) +
+   a random gap between _Jeda kirim minimal_ and _maksimal_ (default 2–8 min), so replies go out
+   one by one. _Batal kirim_ is possible until then. Comment replies go under the top-level
+   comment (`POST /{comment-id}/replies`; a reply in a thread starts with @username); DMs via
+   `POST /{ig-user-id}/messages`. A network error is retried once after 5 minutes; anything else
+   becomes _Gagal_ with the reason. A send cut off by a server stop becomes _Gagal_ (never
+   re-sent automatically — it may already be on Instagram).
+
+**Mode Otomatis** (per account, on the settings page `/social/admin/:id/pengaturan` — gear icon on the account page, together with the Catatan Akun; off by default; migration `0033`). Right after the
+AI drafts, `autoApprove` in the runner schedules the reply without review when **all** hold: the
+mode is on; the Catatan Akun is saved by the owner (not an unsaved AI draft); the AI marked its
+draft `confidence: high`; the label is allowed for that kind (`ADMIN_AUTO_LABELS` = pujian,
+pertanyaan, lainnya — default: comments → pujian, DMs → none; minat beli and keluhan can never be
+automatic); the owner didn't ask for a redraft; today's automatic replies (WIB) are below the
+daily limit (default 30). The send time is the usual random gap, moved into the active hours
+(default 07.00–22.00 WIB; outside them it waits for the start plus a few random minutes); a DM
+that would miss its 24-hour window that way stays in review. Such items carry `autoApproved` (badge
+"Otomatis") and can still be cancelled until sent. The tab also shows, per kind and label, how
+many owner-approved drafts went out unchanged — the signal for which labels to automate next.
+
+**Catatan Akun** (per account, max 8,000 chars): products, prices and how to order, FAQ, tone,
+things not to say. When Admin Sosmed is switched on with an empty note, the AI writes a first
+draft from the account's campaign (Project Manager HQ: project, idea, approved strategy —
+`createCampaignContextLookup`) and recent audience comments/DMs; unknown facts are marked
+`[isi: ...]`. The page shows it as "draf AI" until the owner saves it. "Lengkapi dengan AI"
+re-drafts while keeping what is written.
+
+**Instagram limits.** DMs can only be answered within **24 hours** of the person's latest message:
+older items become _Lewat 24 jam_. Needs `instagram_manage_comments` +
+`instagram_manage_messages` (Unified login) or the `instagram_business_*` equivalents, and the
+"connected tools" switch on in the account's Instagram message settings. Whether DM sending with
+a Unified-login system-user token needs a linked Facebook Page is not verified yet — the error
+message says so if Instagram refuses.
+
+**Server.** `SOCIAL_ADMIN_ENABLED` (default `true`) starts the runner (30 s loop: expiry,
+pulls, AI, sends). After a deploy run `pnpm db:migrate` **and** `pnpm db:seed` (new permissions).
 
 ## Setup
 
