@@ -44,29 +44,29 @@ const PRIORITY: Record<AdminLabel, number> = {
   spam: 0,
 };
 
-/** A failed send → the message the owner sees. */
+/**
+ * A failed send → the message the owner sees. Instagram's own text is always kept: error
+ * 10/200 on a DM is not only a missing permission (also the app's access level, the
+ * Facebook Page link or the 24-hour window), so guessing alone would mislead.
+ */
 function sendFailure(error: unknown, accessToken: string, kind: 'comment' | 'dm'): string {
-  if (isMissingPermission(error)) {
-    const unified = instagramTokenKind(accessToken) === 'unified_login';
-    const permission =
-      kind === 'comment'
-        ? unified
-          ? 'instagram_manage_comments'
-          : 'instagram_business_manage_comments'
-        : unified
-          ? 'instagram_manage_messages'
-          : 'instagram_business_manage_messages';
-    return `Token belum punya izin ${permission}. Buat ulang token dengan izin itu, lalu hubungkan ulang akunnya di menu Akun Sosial Media.`;
+  const raw = error instanceof Error ? error.message : 'Kesalahan tak terduga.';
+  const code =
+    error instanceof InstagramApiError && error.code !== null ? ` [kode ${error.code}]` : '';
+  const instagram = `${raw}${code}.`;
+  const unified = instagramTokenKind(accessToken) === 'unified_login';
+  if (kind === 'comment') {
+    return isMissingPermission(error)
+      ? `${instagram} Cek izin ${unified ? 'instagram_manage_comments' : 'instagram_business_manage_comments'} di token akun ini.`
+      : instagram;
   }
-  const detail = error instanceof Error ? error.message : 'Kesalahan tak terduga.';
-  if (kind === 'dm') {
-    return `${detail} Pastikan "Izinkan akses ke pesan" (connected tools) aktif di setelan pesan Instagram${
-      instagramTokenKind(accessToken) === 'unified_login'
-        ? '; untuk token Unified login, Instagram mungkin juga meminta akun terhubung ke Facebook Page'
-        : ''
-    }.`;
-  }
-  return detail;
+  const causes = [
+    `izin ${unified ? 'instagram_manage_messages' : 'instagram_business_manage_messages'} di token`,
+    '"Izinkan akses ke pesan" (connected tools) di setelan pesan Instagram',
+    'app Meta masih mode Development/akses Standard: hanya bisa membalas akun yang punya peran di app',
+    ...(unified ? ['akun Instagram terhubung ke Facebook Page'] : []),
+  ];
+  return `${instagram} Kemungkinan penyebab: ${causes.join('; ')}.`;
 }
 
 export interface AdminRunner {
