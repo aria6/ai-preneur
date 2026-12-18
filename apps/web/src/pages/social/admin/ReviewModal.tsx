@@ -69,6 +69,14 @@ export function ReviewModal({
     item && canManage && (EDITABLE as readonly string[]).includes(item.status),
   );
   const deadline = item ? deadlineText(item.replyDeadline) : null;
+  // Once pulled back from Instagram the sent reply is in the thread: don't show it twice.
+  const replyInThread = Boolean(
+    item?.status === 'sent' &&
+    item.finalText &&
+    detail?.context.some(
+      (line) => line.isFromAccount && line.text.trim() === item.finalText!.trim(),
+    ),
+  );
 
   const footer = item && canManage && (
     <>
@@ -142,24 +150,38 @@ export function ReviewModal({
             {deadline && item.status !== 'sent' && item.status !== 'expired' && (
               <span className="text-xs text-amber-700">{deadline}</span>
             )}
+            {item.status === 'sent' && item.sentAt && (
+              <span className="text-xs text-slate-500">{formatDateTime(item.sentAt)}</span>
+            )}
           </div>
 
           {item.post && (
-            <p className="line-clamp-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              Di postingan:{' '}
-              {item.post.permalink ? (
+            <div className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2">
+              {item.post.thumbnailUrl && (
+                <img
+                  src={item.post.thumbnailUrl}
+                  alt=""
+                  className="size-10 shrink-0 rounded object-cover"
+                  // Instagram thumbnail links expire: hide a broken one.
+                  onError={(event) => {
+                    event.currentTarget.hidden = true;
+                  }}
+                />
+              )}
+              <p className="min-w-0 flex-1 truncate text-xs text-slate-500">
+                {item.post.caption || 'Postingan tanpa caption'}
+              </p>
+              {item.post.permalink && (
                 <a
                   href={item.post.permalink}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-primary-700 hover:underline"
+                  className="shrink-0 text-xs font-medium text-primary-700 hover:underline"
                 >
-                  {item.post.caption || 'tanpa caption'}
+                  Buka postingan ↗
                 </a>
-              ) : (
-                item.post.caption || 'tanpa caption'
               )}
-            </p>
+            </div>
           )}
 
           <ol className="max-h-64 space-y-2 overflow-y-auto rounded-lg border border-slate-100 p-3">
@@ -236,7 +258,8 @@ export function ReviewModal({
               )}
             </>
           ) : (
-            (item.finalText || item.draft) && (
+            (item.finalText || item.draft) &&
+            !replyInThread && (
               <div className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
                 <p className="text-xs text-slate-500">
                   {item.status === 'approved'
