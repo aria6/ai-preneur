@@ -389,7 +389,12 @@ export function createAdminRunner(deps: {
         const target = row.comment.parentExternalId ?? row.comment.externalCommentId;
         replyId = await replyToComment(accessToken, target, text);
       } else {
-        const recipient = row.conversation?.participantExternalId;
+        // The sender of the message being answered is the surest recipient; the
+        // conversation's participant list can name the account itself.
+        const recipient =
+          row.message && !row.message.isFromAccount && row.message.senderExternalId
+            ? row.message.senderExternalId
+            : row.conversation?.participantExternalId;
         if (!recipient) throw new Error('Penerima DM tidak diketahui.');
         replyId = await sendDirectMessage(
           accessToken,
