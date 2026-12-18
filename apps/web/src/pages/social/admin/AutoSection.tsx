@@ -9,7 +9,7 @@ import {
 import { useEffect, useState } from 'react';
 
 import { Button } from '../../../components/ui/Button';
-import { Alert, Card } from '../../../components/ui/feedback';
+import { Alert } from '../../../components/ui/feedback';
 import { SelectField, TextField, Toggle } from '../../../components/ui/fields';
 import { Spinner } from '../../../components/ui/Spinner';
 import { errorMessage } from '../../../lib/errors';
@@ -74,7 +74,7 @@ function LabelChecks({
 }
 
 /** Mode Otomatis of one account: which confident drafts go out without review. */
-export function AutoPanel({ accountId, canManage }: { accountId: string; canManage: boolean }) {
+export function AutoSection({ accountId, canManage }: { accountId: string; canManage: boolean }) {
   const [data, setData] = useState<AdminAutoResponse | null>(null);
   const [form, setForm] = useState<AdminAutoSettings | null>(null);
   const [limitText, setLimitText] = useState('');
@@ -137,120 +137,106 @@ export function AutoPanel({ accountId, canManage }: { accountId: string; canMana
   };
 
   return (
-    <div className="max-w-3xl space-y-4">
-      <Card>
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-semibold">Mode Otomatis</h2>
-          <p className="text-sm text-slate-500">
-            Draf yang AI yakini dan kategorinya diizinkan langsung dijadwalkan tanpa review, tetap
-            dengan jeda acak. Sebelum terkirim masih bisa dibatalkan dari tab Terjadwal.
-          </p>
-        </div>
-        <div className="space-y-5 px-5 py-4">
-          {status && <Alert variant={status.type}>{status.message}</Alert>}
-          {!data.notesReady && (
-            <Alert variant="warning">
-              Catatan Akun masih kosong atau masih draf AI. Selama belum Anda simpan, semua balasan
-              tetap masuk kotak masuk untuk direview.
-            </Alert>
-          )}
-          <Toggle
-            checked={form.enabled}
-            onChange={(enabled) => set({ enabled })}
-            disabled={disabled}
-            label={form.enabled ? 'Mode Otomatis aktif' : 'Mode Otomatis nonaktif'}
-            description={`Hari ini ${data.todayCount} dari ${form.dailyLimit} balasan otomatis terpakai.`}
-          />
-          <LabelChecks
-            title="Komentar yang boleh dibalas otomatis"
-            value={form.commentLabels}
-            disabled={disabled}
-            onChange={(commentLabels) => set({ commentLabels })}
-          />
-          <LabelChecks
-            title="DM yang boleh dibalas otomatis"
-            hint="Balasan DM otomatis hanya dijadwalkan bila masih sempat terkirim dalam batas 24 jam."
-            value={form.dmLabels}
-            disabled={disabled}
-            onChange={(dmLabels) => set({ dmLabels })}
-          />
-          <div className="grid gap-4 sm:grid-cols-3">
-            <TextField
-              label="Batas per hari"
-              type="number"
-              min={1}
-              max={500}
-              inputMode="numeric"
-              value={limitText}
-              onChange={(event) => setLimitText(event.target.value)}
-              hint="Sisanya masuk kotak masuk."
-              disabled={disabled}
-            />
-            <SelectField
-              label="Jam aktif mulai (WIB)"
-              value={form.activeStartHour}
-              onChange={(event) => set({ activeStartHour: Number(event.target.value) })}
-              disabled={disabled}
-            >
-              {HOURS.slice(0, 24).map((hour) => (
-                <option key={hour} value={hour}>
-                  {hourText(hour)}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              label="Sampai (WIB)"
-              value={form.activeEndHour}
-              onChange={(event) => set({ activeEndHour: Number(event.target.value) })}
-              disabled={disabled}
-              hint="Di luar jam ini balasan ditahan sampai jam mulai."
-            >
-              {HOURS.slice(1).map((hour) => (
-                <option key={hour} value={hour}>
-                  {hourText(hour)}
-                </option>
-              ))}
-            </SelectField>
-          </div>
-          <p className="text-xs text-slate-500">
-            Selalu direview, apa pun setelannya: minat beli, keluhan, &ldquo;Perlu jawaban
-            Anda&rdquo;, draf yang AI ragukan, dan pesan yang Anda minta draf ulang.
-          </p>
-        </div>
-        {canManage && (
-          <div className="flex justify-end border-t border-slate-100 px-5 py-3">
-            <Button onClick={() => void save()} loading={saving}>
-              Simpan
-            </Button>
-          </div>
-        )}
-      </Card>
+    <section className="space-y-5">
+      <div>
+        <h3 className="font-semibold text-slate-900">Mode Otomatis</h3>
+        <p className="text-sm text-slate-500">
+          Draf yang AI yakini dan kategorinya diizinkan langsung dijadwalkan tanpa review, tetap
+          dengan jeda acak. Sebelum terkirim masih bisa dibatalkan dari tab Terjadwal.
+        </p>
+      </div>
+      {status && <Alert variant={status.type}>{status.message}</Alert>}
+      {!data.notesReady && (
+        <Alert variant="warning">
+          Catatan Akun masih kosong atau masih draf AI. Selama belum Anda simpan, semua balasan
+          tetap masuk kotak masuk untuk direview.
+        </Alert>
+      )}
+      <Toggle
+        checked={form.enabled}
+        onChange={(enabled) => set({ enabled })}
+        disabled={disabled}
+        label={form.enabled ? 'Mode Otomatis aktif' : 'Mode Otomatis nonaktif'}
+        description={`Hari ini ${data.todayCount} dari ${form.dailyLimit} balasan otomatis terpakai.`}
+      />
+      <LabelChecks
+        title="Komentar yang boleh dibalas otomatis"
+        value={form.commentLabels}
+        disabled={disabled}
+        onChange={(commentLabels) => set({ commentLabels })}
+      />
+      <LabelChecks
+        title="DM yang boleh dibalas otomatis"
+        hint="Balasan DM otomatis hanya dijadwalkan bila masih sempat terkirim dalam batas 24 jam."
+        value={form.dmLabels}
+        disabled={disabled}
+        onChange={(dmLabels) => set({ dmLabels })}
+      />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <TextField
+          label="Batas per hari"
+          type="number"
+          min={1}
+          max={500}
+          inputMode="numeric"
+          value={limitText}
+          onChange={(event) => setLimitText(event.target.value)}
+          hint="Sisanya masuk kotak masuk."
+          disabled={disabled}
+        />
+        <SelectField
+          label="Jam aktif mulai (WIB)"
+          value={form.activeStartHour}
+          onChange={(event) => set({ activeStartHour: Number(event.target.value) })}
+          disabled={disabled}
+        >
+          {HOURS.slice(0, 24).map((hour) => (
+            <option key={hour} value={hour}>
+              {hourText(hour)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label="Sampai (WIB)"
+          value={form.activeEndHour}
+          onChange={(event) => set({ activeEndHour: Number(event.target.value) })}
+          disabled={disabled}
+          hint="Di luar jam ini balasan ditahan sampai jam mulai."
+        >
+          {HOURS.slice(1).map((hour) => (
+            <option key={hour} value={hour}>
+              {hourText(hour)}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <p className="text-xs text-slate-500">
+        Selalu direview, apa pun setelannya: minat beli, keluhan, &ldquo;Perlu jawaban Anda&rdquo;,
+        draf yang AI ragukan, dan pesan yang Anda minta draf ulang.
+      </p>
 
-      <Card>
-        <div className="border-b border-slate-100 px-5 py-4">
-          <h2 className="text-base font-semibold">Seberapa sering draf AI disetujui apa adanya</h2>
-          <p className="text-sm text-slate-500">
-            Dari draf yang Anda setujui sendiri. Kategori dengan persentase tinggi aman dicoba
-            otomatis.
-          </p>
-        </div>
+      <div className="rounded-lg border border-slate-200">
+        <p className="border-b border-slate-100 px-4 py-2 text-xs text-slate-500">
+          Seberapa sering draf AI Anda setujui apa adanya. Kategori dengan persentase tinggi aman
+          dicoba otomatis.
+        </p>
         {data.stats.length === 0 ? (
-          <p className="px-5 py-4 text-sm text-slate-500">Belum ada draf yang Anda setujui.</p>
+          <p className="px-4 py-3 text-sm text-slate-500">Belum ada draf yang Anda setujui.</p>
         ) : (
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500">
-                <th className="px-5 py-2 font-medium">Jenis</th>
-                <th className="px-5 py-2 font-medium">Kategori</th>
-                <th className="px-5 py-2 text-right font-medium">Tanpa diubah</th>
+                <th className="px-4 py-2 font-medium">Jenis</th>
+                <th className="px-4 py-2 font-medium">Kategori</th>
+                <th className="px-4 py-2 text-right font-medium">Tanpa diubah</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {data.stats.map((stat) => (
                 <tr key={`${stat.kind}:${stat.label}`}>
-                  <td className="px-5 py-2">{stat.kind === 'dm' ? 'DM' : 'Komentar'}</td>
-                  <td className="px-5 py-2">{LABEL_TEXT[stat.label]}</td>
-                  <td className="px-5 py-2 text-right tabular-nums">
+                  <td className="px-4 py-2">{stat.kind === 'dm' ? 'DM' : 'Komentar'}</td>
+                  <td className="px-4 py-2">{LABEL_TEXT[stat.label]}</td>
+                  <td className="px-4 py-2 text-right tabular-nums">
                     {stat.unchanged} dari {stat.approved} (
                     {Math.round((stat.unchanged / stat.approved) * 100)}%)
                   </td>
@@ -259,7 +245,15 @@ export function AutoPanel({ accountId, canManage }: { accountId: string; canMana
             </tbody>
           </table>
         )}
-      </Card>
-    </div>
+      </div>
+
+      {canManage && (
+        <div className="flex justify-end">
+          <Button onClick={() => void save()} loading={saving}>
+            Simpan Mode Otomatis
+          </Button>
+        </div>
+      )}
+    </section>
   );
 }

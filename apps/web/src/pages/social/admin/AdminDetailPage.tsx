@@ -29,12 +29,10 @@ import {
   TAB_LABELS,
   timeOfDay,
 } from './admin-ui';
-import { AutoPanel } from './AutoPanel';
-import { NotesPanel } from './NotesPanel';
 import { ReviewModal } from './ReviewModal';
 
-type View = AdminTab | 'auto' | 'notes';
-const VIEWS: readonly View[] = [...ADMIN_TABS, 'auto', 'notes'];
+type View = AdminTab;
+const VIEWS: readonly View[] = ADMIN_TABS;
 const REFRESH_MS = 15_000;
 
 function useView(): [View, (view: View) => void] {
@@ -351,6 +349,16 @@ export function AdminDetailPage() {
         backTo="/social/admin"
         backLabel="Admin Sosmed AIgent"
         account={account}
+        actions={
+          <Link
+            to={`/social/admin/${account.id}/pengaturan`}
+            title="Pengaturan Admin Sosmed (Mode Otomatis, Catatan Akun)"
+            aria-label="Pengaturan Admin Sosmed"
+            className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+          >
+            <Icon name="settings" className="size-5" />
+          </Link>
+        }
       />
       <div className="space-y-4">
         <ControlCard account={account} canManage={canManage} onChanged={setAccount} />
@@ -374,24 +382,14 @@ export function AdminDetailPage() {
                   : 'text-slate-600 hover:bg-slate-100',
               )}
             >
-              {candidate === 'notes'
-                ? 'Catatan Akun'
-                : candidate === 'auto'
-                  ? 'Otomatis'
-                  : TAB_LABELS[candidate]}
+              {TAB_LABELS[candidate]}
               {tabCount[candidate] ? ` (${tabCount[candidate]})` : ''}
             </button>
           ))}
         </div>
 
         <div role="tabpanel">
-          {view === 'notes' ? (
-            <NotesPanel account={account} canManage={canManage} onChanged={setAccount} />
-          ) : view === 'auto' ? (
-            <AutoPanel accountId={account.id} canManage={canManage} />
-          ) : (
-            <ItemList accountId={account.id} tab={view} version={version} onOpen={setOpenItem} />
-          )}
+          <ItemList accountId={account.id} tab={view} version={version} onOpen={setOpenItem} />
         </div>
       </div>
 

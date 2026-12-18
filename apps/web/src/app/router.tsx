@@ -24,6 +24,7 @@ import { RolesPage } from '../pages/roles/RolesPage';
 import { StoragePage } from '../pages/system/StoragePage';
 import { AdminDetailPage } from '../pages/social/admin/AdminDetailPage';
 import { AdminListPage } from '../pages/social/admin/AdminListPage';
+import { AdminSettingsPage } from '../pages/social/admin/AdminSettingsPage';
 import { AudienceInsightPage } from '../pages/social/analysis/AudienceInsightPage';
 import { DataCollectionDetailPage } from '../pages/social/analysis/DataCollectionDetailPage';
 import { DataCollectionListPage } from '../pages/social/analysis/DataCollectionListPage';
@@ -190,6 +191,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.SOCIAL_ADMIN_VIEW}>
             <AdminDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'social/admin/:id/pengaturan',
+        element: (
+          <RequirePermission permission={PERMISSIONS.SOCIAL_ADMIN_VIEW}>
+            <AdminSettingsPage />
           </RequirePermission>
         ),
       },

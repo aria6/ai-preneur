@@ -252,7 +252,7 @@ account; detail `/social/admin/:id`). Permissions `social.admin.view` / `social.
    becomes _Gagal_ with the reason. A send cut off by a server stop becomes _Gagal_ (never
    re-sent automatically — it may already be on Instagram).
 
-**Mode Otomatis** (tab "Otomatis" per account, off by default; migration `0033`). Right after the
+**Mode Otomatis** (per account, on the settings page `/social/admin/:id/pengaturan` — gear icon on the account page, together with the Catatan Akun; off by default; migration `0033`). Right after the
 AI drafts, `autoApprove` in the runner schedules the reply without review when **all** hold: the
 mode is on; the Catatan Akun is saved by the owner (not an unsaved AI draft); the AI marked its
 draft `confidence: high`; the label is allowed for that kind (`ADMIN_AUTO_LABELS` = pujian,

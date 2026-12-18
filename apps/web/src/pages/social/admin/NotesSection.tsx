@@ -2,7 +2,7 @@ import { ADMIN_NOTES_MAX, type AdminAccountDto } from '@ai-preneur/shared';
 import { useState } from 'react';
 
 import { Button } from '../../../components/ui/Button';
-import { Alert, Card } from '../../../components/ui/feedback';
+import { Alert } from '../../../components/ui/feedback';
 import { TextAreaField } from '../../../components/ui/fields';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
@@ -26,7 +26,7 @@ Larangan
 - jangan janji diskon`;
 
 /** Catatan Akun: what the AI may say when it answers comments and DMs. */
-export function NotesPanel({
+export function NotesSection({
   account,
   canManage,
   onChanged,
@@ -73,52 +73,48 @@ export function NotesPanel({
   };
 
   return (
-    <Card className="max-w-3xl">
-      <div className="border-b border-slate-100 px-5 py-4">
-        <h2 className="text-base font-semibold">Catatan Akun</h2>
+    <section className="space-y-4">
+      <div>
+        <h3 className="font-semibold text-slate-900">Catatan Akun</h3>
         <p className="text-sm text-slate-500">
           Contekan untuk AI saat membalas: produk, harga, cara order, FAQ, gaya bahasa, dan
           larangan. Yang tidak ada di sini tidak akan dikarang AI; pesannya ditandai &ldquo;Perlu
           jawaban Anda&rdquo;.
         </p>
       </div>
-      <div className="space-y-4 px-5 py-4">
-        {working && (
-          <Alert variant="info">
-            <span className="flex items-center gap-2">
-              <Spinner className="size-4" /> AI sedang menulis draf Catatan Akun dari data campaign
-              dan komentar/DM yang masuk…
-            </span>
-          </Alert>
-        )}
-        {admin.notesStatus === 'failed' && admin.notesError && (
-          <Alert>Draf AI gagal: {admin.notesError}</Alert>
-        )}
-        {admin.notesSource === 'ai' && !working && admin.notes && (
-          <Alert variant="warning">
-            Ini draf dari AI. Lengkapi bagian bertanda [isi: ...], koreksi yang keliru, lalu simpan.
-          </Alert>
-        )}
-        {status && <Alert variant={status.type}>{status.message}</Alert>}
-        <TextAreaField
-          label="Isi catatan"
-          rows={16}
-          value={text}
-          onChange={(event) => {
-            setEdited(event.target.value);
-          }}
-          maxLength={ADMIN_NOTES_MAX}
-          placeholder={PLACEHOLDER}
-          disabled={!canManage || working}
-          hint={
-            admin.notesUpdatedAt
-              ? `Terakhir diubah ${formatDateTime(admin.notesUpdatedAt)} · ${text.length.toLocaleString('id-ID')}/${ADMIN_NOTES_MAX.toLocaleString('id-ID')} karakter`
-              : undefined
-          }
-        />
-      </div>
+      {working && (
+        <Alert variant="info">
+          <span className="flex items-center gap-2">
+            <Spinner className="size-4" /> AI sedang menulis draf Catatan Akun dari data campaign
+            dan komentar/DM yang masuk…
+          </span>
+        </Alert>
+      )}
+      {admin.notesStatus === 'failed' && admin.notesError && (
+        <Alert>Draf AI gagal: {admin.notesError}</Alert>
+      )}
+      {admin.notesSource === 'ai' && !working && admin.notes && (
+        <Alert variant="warning">
+          Ini draf dari AI. Lengkapi bagian bertanda [isi: ...], koreksi yang keliru, lalu simpan.
+        </Alert>
+      )}
+      {status && <Alert variant={status.type}>{status.message}</Alert>}
+      <TextAreaField
+        label="Isi catatan"
+        rows={16}
+        value={text}
+        onChange={(event) => setEdited(event.target.value)}
+        maxLength={ADMIN_NOTES_MAX}
+        placeholder={PLACEHOLDER}
+        disabled={!canManage || working}
+        hint={
+          admin.notesUpdatedAt
+            ? `Terakhir diubah ${formatDateTime(admin.notesUpdatedAt)} · ${text.length.toLocaleString('id-ID')}/${ADMIN_NOTES_MAX.toLocaleString('id-ID')} karakter`
+            : undefined
+        }
+      />
       {canManage && (
-        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 px-5 py-3">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button
             variant="secondary"
             onClick={() => void draft()}
@@ -133,10 +129,10 @@ export function NotesPanel({
             loading={busy === 'save'}
             disabled={busy !== null || working || (!dirty && admin.notesSource === 'owner')}
           >
-            Simpan
+            Simpan Catatan Akun
           </Button>
         </div>
       )}
-    </Card>
+    </section>
   );
 }
