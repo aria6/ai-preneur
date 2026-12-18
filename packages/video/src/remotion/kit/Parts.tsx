@@ -41,18 +41,30 @@ export const Flok: React.FC<{ x: number; y: number; s?: number; phase?: number }
   );
 };
 
-/** Batu aerator + gelembung oksigen naik setinggi h */
+/**
+ * Batu aerator + gelembung oksigen naik setinggi h. Selang udaranya naik sampai `selang`
+ * (y ujung atas; bawaan sedikit di atas gelembung — inside a Tank that is its rim), lalu
+ * membelok ke samping; tidak pernah menembus layar.
+ */
 export const Aerator: React.FC<{
   x: number;
   y: number;
   h: number;
   on: number;
   spread?: number;
-}> = ({ x, y, h, on, spread = 40 }) => {
+  selang?: number;
+}> = ({ x, y, h, on, spread = 40, selang }) => {
   const frame = useCurrentFrame();
+  const top = Math.min(y - 20, selang ?? y - h - 70);
   return (
     <g>
-      <line x1={x} y1={y} x2={x} y2={-40} stroke="#7F8C8D" strokeWidth={6} />
+      <path
+        d={`M${x} ${y} L${x} ${top + 24} Q${x} ${top} ${x + 24} ${top} L${x + 60} ${top}`}
+        fill="none"
+        stroke="#7F8C8D"
+        strokeWidth={6}
+        strokeLinecap="round"
+      />
       <rect x={x - 34} y={y - 14} width={68} height={28} rx={12} fill="#95A5A6" />
       {on > 0 &&
         Array.from({ length: 14 }).map((_, i) => {
