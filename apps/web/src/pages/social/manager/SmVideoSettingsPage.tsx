@@ -78,10 +78,10 @@ export function SmVideoSettingsPage() {
       </div>
 
       {actionError && <Alert className="mb-4">{actionError}</Alert>}
-      <div className="gap-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:items-start">
+      <div className="gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start">
         <nav
           aria-label="Bagian pengaturan video"
-          className="mb-4 flex gap-1 overflow-x-auto lg:sticky lg:top-6 lg:mb-0 lg:flex-col"
+          className="mb-4 flex gap-1 overflow-x-auto lg:sticky lg:top-6 lg:order-2 lg:mb-0 lg:flex-col"
         >
           {VIDEO_SECTIONS.map((section) => (
             <a
