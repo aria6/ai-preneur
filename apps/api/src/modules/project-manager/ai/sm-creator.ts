@@ -449,9 +449,12 @@ const AUDIENCE_KIND = { comment: 'komentar', dm: 'DM' } as const;
 function audienceBlock(audience: SocialAudienceData | null): string {
   if (!audience) return '(tidak tersedia)';
   if (!audience.enabled) return '(Admin Sosmed belum aktif untuk akun ini)';
-  const labels = SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0)
-    .map((label) => `${SM_AUDIENCE_LABEL_NAMES[label]} ${audience.byLabel[label]}`)
-    .join(', ');
+  const labels = [
+    ...SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0).map(
+      (label) => `${SM_AUDIENCE_LABEL_NAMES[label]} ${audience.byLabel[label]}`,
+    ),
+    ...(audience.unsorted > 0 ? [`belum dipilah ${audience.unsorted}`] : []),
+  ].join(', ');
   const samples = audience.samples.length
     ? audience.samples
         .map(

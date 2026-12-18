@@ -540,7 +540,20 @@ export function createSmService(deps: {
           ? lastProduce
           : undefined;
     const failed = !activeJob && last?.status === 'failed';
+    const adminAccountId = live?.accountId ?? null;
+    let adminSosmed: SmMandateDetailResponse['adminSosmed'] = null;
+    if (adminAccountId) {
+      try {
+        adminSosmed = { accountId: adminAccountId, ...(await social.adminStatus(adminAccountId)) };
+      } catch (error) {
+        logger.warn('Admin Sosmed status unavailable', {
+          accountId: adminAccountId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     return {
+      adminSosmed,
       ...toItem(row, campaign, counts.get(projectId) ?? 0),
       strategies:
         campaign && campaign.status !== 'cancelled'

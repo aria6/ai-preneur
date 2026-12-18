@@ -249,7 +249,11 @@ Hari pertama campaign tidak bisa digeser lagi setelah produksi dimulai (jadwal u
 **Admin Sosmed otomatis**: saat strategi pertama kali disetujui dengan akun terpasang, atau saat akun
 dipasang/diganti, Admin Sosmed dinyalakan untuk akun itu (`SocialMediaLookup.enableAdminSosmed`; Mode
 Otomatis tidak diubah, tetap mati kecuali owner menyalakannya). Best effort: gagal tidak menghentikan campaign.
-Bila owner mematikannya, campaign tidak menyalakannya lagi (kecuali akun dipasang ulang).
+Bila owner mematikannya, campaign tidak menyalakannya lagi (kecuali akun dipasang ulang). Setelah campaign
+selesai Admin Sosmed tetap menyala; owner mematikannya sendiri. Halaman campaign menampilkan kartu
+**Admin Sosmed** (`adminSosmed` di detail: aktif/mati, Mode Otomatis, draf yang menunggu, balasan gagal, error
+tarikan terakhir) dengan tautan ke `/social/admin/:accountId`. Suara audiens juga mencatat item yang belum
+dipilah AI (`unsorted`).
 
 ### Sistem → Penyimpanan Aset
 

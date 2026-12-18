@@ -57,6 +57,8 @@ export interface SocialAudienceData {
   comments: number;
   dms: number;
   byLabel: Record<SmAudienceLabel, number>;
+  /** Not sorted by the AI yet. */
+  unsorted: number;
   replied: number;
   waiting: number;
   /** Questions, complaints and leads (most important first), text only, no names. */
@@ -124,6 +126,14 @@ export interface SocialMediaLookup {
    * when it was already on.
    */
   enableAdminSosmed(accountId: string): Promise<boolean>;
+  /** Admin Sosmed's state on the account (off when it was never switched on). */
+  adminStatus(accountId: string): Promise<{
+    enabled: boolean;
+    autoEnabled: boolean;
+    waiting: number;
+    failed: number;
+    lastPullError: string | null;
+  }>;
   /** Comments/DMs Admin Sosmed handled for the account between `from` and `to`. */
   audience(accountId: string, from: Date, to: Date): Promise<SocialAudienceData>;
 }
@@ -252,6 +262,22 @@ export function createSocialMediaLookup(deps: {
       return switched;
     },
 
+    async adminStatus(accountId) {
+      const repo = createAdminRepository(deps.db);
+      const [profile, counts] = await Promise.all([
+        repo.findProfile(accountId),
+        repo.countsByAccount([accountId]),
+      ]);
+      const count = counts.get(accountId);
+      return {
+        enabled: Boolean(profile?.enabled),
+        autoEnabled: Boolean(profile?.autoEnabled),
+        waiting: count?.review ?? 0,
+        failed: count?.failed ?? 0,
+        lastPullError: profile?.enabled ? (profile.lastPullError ?? null) : null,
+      };
+    },
+
     async audience(accountId, from, to) {
       const repo = createAdminRepository(deps.db);
       const [profile, items] = await Promise.all([
@@ -264,12 +290,13 @@ export function createSocialMediaLookup(deps: {
       >;
       const samples: SocialAudienceData['samples'] = [];
       let comments = 0;
+      let unsorted = 0;
       let replied = 0;
       let waiting = 0;
       for (const item of items) {
         const label = toLabel(item.label);
-        // Not sorted yet by the AI: counted, but without a label.
         if (item.label) byLabel[label] += 1;
+        else unsorted += 1;
         if (item.kind === 'comment') comments += 1;
         if (item.status === 'sent') replied += 1;
         if (WAITING.has(item.status)) waiting += 1;
@@ -282,6 +309,7 @@ export function createSocialMediaLookup(deps: {
         comments,
         dms: items.length - comments,
         byLabel,
+        unsorted,
         replied,
         waiting,
         samples,

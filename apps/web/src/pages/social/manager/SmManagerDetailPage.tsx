@@ -21,6 +21,7 @@ import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
 import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-ui';
 import { AccountPicker } from '../accounts/AccountPicker';
+import { AdminSosmedCard } from './admin-sosmed-card';
 import { ContentCalendar } from './ContentCalendar';
 import { ContentPanel } from './content-review';
 import { productionStatus } from './production-status';
@@ -500,6 +501,13 @@ export function SmManagerDetailPage() {
               productionOf={(item) => productionStatus(item, detail)}
             />
           </Card>
+        )}
+
+        {detail.adminSosmed && (
+          <AdminSosmedCard
+            status={detail.adminSosmed}
+            canOpen={can(PERMISSIONS.SOCIAL_ADMIN_VIEW)}
+          />
         )}
 
         <EvaluationPanel evaluations={detail.evaluations} />

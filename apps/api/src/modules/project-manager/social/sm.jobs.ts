@@ -584,6 +584,7 @@ export function createSmJobs(deps: {
               comments: audience.comments,
               dms: audience.dms,
               byLabel: audience.byLabel,
+              unsorted: audience.unsorted,
               replied: audience.replied,
               waiting: audience.waiting,
               highlights,
@@ -678,9 +679,12 @@ const numberText = (value: number | null) =>
 function audienceMarkdown(audience: SmEvaluationContent['audience']): string {
   if (!audience) return '';
   if (!audience.enabled) return '### Suara audiens\nAdmin Sosmed belum aktif untuk akun ini.';
-  const labels = SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0)
-    .map((label) => `${SM_AUDIENCE_LABEL_NAMES[label]} ${audience.byLabel[label]}`)
-    .join(', ');
+  const labels = [
+    ...SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0).map(
+      (label) => `${SM_AUDIENCE_LABEL_NAMES[label]} ${audience.byLabel[label]}`,
+    ),
+    ...(audience.unsorted > 0 ? [`Belum dipilah ${audience.unsorted}`] : []),
+  ].join(', ');
   return [
     '### Suara audiens',
     `${audience.comments} komentar dan ${audience.dms} DM${labels ? ` (${labels})` : ''}; ${audience.replied} dibalas, ${audience.waiting} masih menunggu keputusan owner.`,

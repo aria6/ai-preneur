@@ -373,6 +373,8 @@ export const smAudienceSummarySchema = z.object({
   dms: z.number().int(),
   byLabel: z.record(z.enum(SM_AUDIENCE_LABELS), z.number().int()),
   /** Replies sent. */
+  /** Not sorted by the AI yet (not in byLabel). */
+  unsorted: z.number().int().default(0),
   replied: z.number().int(),
   /** Still waiting for the owner (review / needs answer / failed). */
   waiting: z.number().int(),
@@ -460,6 +462,20 @@ export type SmMandateItemDto = z.infer<typeof smMandateItemSchema>;
 export const smMandateListResponseSchema = z.object({ items: z.array(smMandateItemSchema) });
 export type SmMandateListResponse = z.infer<typeof smMandateListResponseSchema>;
 
+/** Admin Sosmed on the campaign's account, for the Manager page. */
+export const smAdminStatusSchema = z.object({
+  accountId: z.string(),
+  enabled: z.boolean(),
+  /** Mode Otomatis (praise replies without review). */
+  autoEnabled: z.boolean(),
+  /** Drafts waiting for the owner (review + needs an answer). */
+  waiting: z.number().int(),
+  failed: z.number().int(),
+  /** The latest pull from Instagram failed: its message. */
+  lastPullError: z.string().nullable(),
+});
+export type SmAdminStatusDto = z.infer<typeof smAdminStatusSchema>;
+
 export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
   /** Newest version first. */
   strategies: z.array(smStrategySchema),
@@ -475,6 +491,8 @@ export const smMandateDetailResponseSchema = smMandateItemSchema.extend({
     .nullable(),
   /** Weekly evaluations, newest first (the final one is the report to HQ). */
   evaluations: z.array(smEvaluationSchema),
+  /** Admin Sosmed on the campaign's account; null without an account. */
+  adminSosmed: smAdminStatusSchema.nullable(),
   /** The last strategy job failed: its message (shown with "Coba lagi"). */
   failure: z
     .object({

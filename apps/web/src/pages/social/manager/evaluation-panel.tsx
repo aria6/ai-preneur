@@ -33,6 +33,9 @@ function AudienceSection({ audience }: { audience: SmAudienceSummary }) {
                 {SM_AUDIENCE_LABEL_NAMES[label]} {number(audience.byLabel[label])}
               </Badge>
             ))}
+            {(audience.unsorted ?? 0) > 0 && (
+              <Badge color="gray">Belum dipilah {number(audience.unsorted ?? 0)}</Badge>
+            )}
           </div>
           {audience.highlights.length > 0 ? (
             <ul className="list-disc space-y-0.5 pl-5 text-slate-700">
