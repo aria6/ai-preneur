@@ -32,6 +32,7 @@ import { Alert, Badge, Card } from '../../../components/ui/feedback';
 import { SelectField, TextField } from '../../../components/ui/fields';
 import { Icon } from '../../../components/ui/Icon';
 import { Spinner } from '../../../components/ui/Spinner';
+import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import * as smService from '../../../services/pm-social.service';
 
@@ -566,7 +567,7 @@ type VideoProps = {
   themes: SmThemeDto[];
 };
 
-/** The parts of the "Pengaturan video" page; the page's side navigation links to these ids. */
+/** The parts of the "Pengaturan video" page, shown one at a time from its side menu. */
 export const VIDEO_SECTIONS = [
   { id: 'suara', label: 'Suara narasi' },
   { id: 'tema', label: 'Tema, motif & musik' },
@@ -582,8 +583,12 @@ function SectionHeading({ title, description }: { title: string; description: st
   );
 }
 
-/** The "Pengaturan video" page body: voice, look and samples, each saved on its own. */
+/**
+ * The "Pengaturan video" page body: voice, look and samples, each saved on its own. All stay
+ * mounted (only the open one shown) so unsaved edits survive switching parts.
+ */
 export function VideoSettings({
+  active,
   projectId,
   campaign,
   samples,
@@ -593,14 +598,15 @@ export function VideoSettings({
   busy,
   act,
 }: VideoProps & {
+  active: (typeof VIDEO_SECTIONS)[number]['id'];
   themeJob: SmMandateDetailResponse['themeJob'];
   canManage: boolean;
   busy: string | null;
   act: (key: string, action: () => Promise<SmMandateDetailResponse>) => Promise<boolean>;
 }) {
   return (
-    <div className="space-y-5">
-      <Card id="suara" className="scroll-mt-6 p-4">
+    <>
+      <Card className={cn('p-4', active !== 'suara' && 'hidden')}>
         <SectionHeading
           title="Suara narasi"
           description="Suara pembaca narasi untuk semua video campaign ini."
@@ -613,7 +619,7 @@ export function VideoSettings({
           onSave={(settings) => void act('voice', () => smService.setVoice(projectId, settings))}
         />
       </Card>
-      <Card id="tema" className="scroll-mt-6 p-4">
+      <Card className={cn('p-4', active !== 'tema' && 'hidden')}>
         <SectionHeading
           title="Tema, motif & musik"
           description="Satu tema untuk semua video campaign ini agar feed konsisten; dipakai juga untuk cover."
@@ -636,7 +642,7 @@ export function VideoSettings({
           }
         />
       </Card>
-      <Card id="contoh" className="scroll-mt-6 p-4">
+      <Card className={cn('p-4', active !== 'contoh' && 'hidden')}>
         <SampleList
           projectId={projectId}
           samples={samples}
@@ -645,7 +651,7 @@ export function VideoSettings({
           act={act}
         />
       </Card>
-    </div>
+    </>
   );
 }
 
