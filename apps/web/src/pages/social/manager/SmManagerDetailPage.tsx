@@ -4,7 +4,6 @@ import {
   SM_LANGUAGE_LABELS,
   SM_LANGUAGES,
   type SmLanguage,
-  type SmMandateDetailResponse,
 } from '@ai-preneur/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -17,8 +16,6 @@ import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../../components/ui/Modal';
 import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
-import { notifyPmHqChanged } from '../../../hooks/use-pm-inbox-count';
-import { errorMessage } from '../../../lib/errors';
 import * as smService from '../../../services/pm-social.service';
 import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
@@ -29,9 +26,8 @@ import { ContentPanel } from './content-review';
 import { productionStatus } from './production-status';
 import { EvaluationPanel } from './evaluation-panel';
 import { StrategyPanel } from './strategy-panel';
-import { VideoPanel } from './video-panel';
-
-const POLL_MS = 5_000;
+import { useSmMandate } from './use-sm-mandate';
+import { VideoSummary } from './video-panel';
 
 const BackLink = () => (
   <Link
@@ -176,10 +172,7 @@ export function SmManagerDetailPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.SOCIAL_MANAGER_MANAGE);
 
-  const [detail, setDetail] = useState<SmMandateDetailResponse | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  const { detail, loadError, actionError, busy, act } = useSmMandate(projectId);
   const [strategyOpen, setStrategyOpen] = useState(() => searchParams.get('buka') === 'strategi');
   const [mandateOpen, setMandateOpen] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -190,63 +183,6 @@ export function SmManagerDetailPage() {
   useEffect(() => {
     if (searchParams.has('buka')) setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
-
-  const reload = useCallback(
-    async (signal?: AbortSignal) => {
-      try {
-        setDetail(await smService.getMandate(projectId, signal));
-        setLoadError(null);
-      } catch (error) {
-        if (!signal?.aborted) setLoadError(errorMessage(error));
-      }
-    },
-    [projectId],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    smService
-      .getMandate(projectId, controller.signal)
-      .then((next) => {
-        setDetail(next);
-        setLoadError(null);
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) setLoadError(errorMessage(error));
-      });
-    return () => controller.abort();
-  }, [projectId]);
-
-  const polling =
-    detail !== null &&
-    (detail.activeJob !== null ||
-      (detail.campaign?.status === 'strategy_drafting' && detail.failure === null) ||
-      detail.samples.some((sample) => sample.status === 'queued' || sample.status === 'running') ||
-      detail.contents.some((c) => ['scripting', 'rendering', 'publishing'].includes(c.status)));
-  useEffect(() => {
-    if (!polling) return;
-    const controller = new AbortController();
-    const timer = setInterval(() => void reload(controller.signal), POLL_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-    };
-  }, [polling, reload]);
-
-  const act = async (key: string, action: () => Promise<SmMandateDetailResponse>) => {
-    setActionError(null);
-    setBusy(key);
-    try {
-      setDetail(await action());
-      notifyPmHqChanged();
-      return true;
-    } catch (error) {
-      setActionError(errorMessage(error));
-      return false;
-    } finally {
-      setBusy(null);
-    }
-  };
 
   if (loadError && !detail) {
     return (
@@ -572,15 +508,11 @@ export function SmManagerDetailPage() {
           (open.status === 'running' ||
             open.status === 'waiting_account' ||
             open.status === 'strategy_review') && (
-            <VideoPanel
+            <VideoSummary
               projectId={projectId}
               campaign={open}
               samples={detail.samples}
               themes={detail.themes}
-              themeJob={detail.themeJob}
-              canManage={canManage && projectRunning}
-              busy={busy}
-              act={act}
             />
           )}
       </div>
