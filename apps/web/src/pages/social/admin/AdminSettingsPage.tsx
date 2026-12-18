@@ -1,4 +1,9 @@
-import { PERMISSIONS, type AdminAccountDto } from '@ai-preneur/shared';
+import {
+  PERMISSIONS,
+  type AdminAccountDto,
+  type AdminAutoLabel,
+  type AdminAutoSettings,
+} from '@ai-preneur/shared';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 
@@ -8,14 +13,28 @@ import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
 import { errorMessage } from '../../../lib/errors';
 import * as adminService from '../../../services/social-admin.service';
-import { AccountDetailHeader } from '../accounts/AccountDetailHeader';
 import { AutoSection } from './AutoSection';
 import { NotesSection } from './NotesSection';
+
+const SECTIONS = [
+  { id: 'otomatis', label: 'Mode Otomatis' },
+  { id: 'catatan', label: 'Catatan Akun' },
+] as const;
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+const LABEL_HINT: Record<AdminAutoLabel, string> = {
+  praise: 'pujian',
+  question: 'pertanyaan',
+  other: 'lainnya',
+};
 
 /** While the AI writes the Catatan Akun draft, the page checks again this often. */
 const NOTES_POLL_MS = 5_000;
 
-/** Pengaturan Admin Sosmed of one account: Mode Otomatis and Catatan Akun, stacked. */
+/**
+ * Pengaturan Admin Sosmed of one account (gear on the account page): Mode Otomatis and Catatan
+ * Akun, with a side menu that jumps to each part — same layout as Pengaturan video.
+ */
 export function AdminSettingsPage() {
   const { id = '' } = useParams();
   const { can } = useAuth();
@@ -23,6 +42,7 @@ export function AdminSettingsPage() {
   const [account, setAccount] = useState<AdminAccountDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);
+  const [auto, setAuto] = useState<AdminAutoSettings | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -64,24 +84,75 @@ export function AdminSettingsPage() {
     );
   }
 
+  const { admin } = account;
+  const hints: Record<SectionId, string> = {
+    otomatis: !auto
+      ? '…'
+      : auto.enabled
+        ? `Aktif · ${
+            [
+              ...auto.commentLabels.map((label) => `komentar ${LABEL_HINT[label]}`),
+              ...auto.dmLabels.map((label) => `DM ${LABEL_HINT[label]}`),
+            ].join(', ') || 'belum ada kategori'
+          }`
+        : 'Nonaktif',
+    catatan: notesWorking
+      ? 'AI sedang menulis draf…'
+      : !admin.notes.trim()
+        ? 'Masih kosong'
+        : admin.notesSource === 'ai'
+          ? 'Draf AI, belum disimpan'
+          : `Tersimpan · ${admin.notes.length.toLocaleString('id-ID')} karakter`,
+  };
+
   return (
     <>
-      <AccountDetailHeader
-        backTo={`/social/admin/${account.id}`}
-        backLabel="Kotak masuk Admin Sosmed"
-        account={account}
-      />
-      <Card className="max-w-3xl p-5">
-        <h2 className="font-semibold text-slate-900">Pengaturan Admin Sosmed</h2>
-        <p className="text-sm text-slate-500">
+      <Link
+        to={`/social/admin/${account.id}`}
+        className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
+      >
+        <Icon name="chevronLeft" className="size-4" /> @
+        {account.username ?? account.externalAccountId}
+      </Link>
+      <div className="mb-5">
+        <h1 className="text-xl font-semibold text-slate-900">Pengaturan Admin Sosmed</h1>
+        <p className="mt-1 max-w-3xl text-sm text-slate-600">
           Berlaku untuk akun ini saja. Interval tarikan dan jeda kirim diatur di Peralatan →
           Pengaturan.
         </p>
-        <div className="mt-5 divide-y divide-slate-100 [&>*]:py-6 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
-          <AutoSection accountId={account.id} canManage={canManage} />
-          <NotesSection account={account} canManage={canManage} onChanged={setAccount} />
+      </div>
+
+      <div className="gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_14rem] lg:items-start">
+        <nav
+          aria-label="Bagian pengaturan Admin Sosmed"
+          className="mb-4 flex gap-1 overflow-x-auto lg:sticky lg:top-6 lg:order-2 lg:mb-0 lg:flex-col"
+        >
+          {SECTIONS.map((section) => (
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              className="shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 hover:text-slate-900"
+            >
+              {section.label}
+              <span className="block truncate text-xs font-normal text-slate-500">
+                {hints[section.id]}
+              </span>
+            </a>
+          ))}
+        </nav>
+        <div className="space-y-5">
+          <div id="otomatis" className="scroll-mt-6">
+            <Card className="p-4">
+              <AutoSection accountId={account.id} canManage={canManage} onSettings={setAuto} />
+            </Card>
+          </div>
+          <div id="catatan" className="scroll-mt-6">
+            <Card className="p-4">
+              <NotesSection account={account} canManage={canManage} onChanged={setAccount} />
+            </Card>
+          </div>
         </div>
-      </Card>
+      </div>
     </>
   );
 }

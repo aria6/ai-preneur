@@ -74,7 +74,16 @@ function LabelChecks({
 }
 
 /** Mode Otomatis of one account: which confident drafts go out without review. */
-export function AutoSection({ accountId, canManage }: { accountId: string; canManage: boolean }) {
+export function AutoSection({
+  accountId,
+  canManage,
+  onSettings,
+}: {
+  accountId: string;
+  canManage: boolean;
+  /** Reports the saved settings (side menu summary). Must be stable (e.g. a state setter). */
+  onSettings?: (settings: AdminAutoSettings) => void;
+}) {
   const [data, setData] = useState<AdminAutoResponse | null>(null);
   const [form, setForm] = useState<AdminAutoSettings | null>(null);
   const [limitText, setLimitText] = useState('');
@@ -89,12 +98,13 @@ export function AutoSection({ accountId, canManage }: { accountId: string; canMa
         setData(result);
         setForm(result.settings);
         setLimitText(String(result.settings.dailyLimit));
+        onSettings?.(result.settings);
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) setStatus({ type: 'error', message: errorMessage(error) });
       });
     return () => controller.abort();
-  }, [accountId]);
+  }, [accountId, onSettings]);
 
   if (!data || !form) {
     return status ? (
@@ -128,6 +138,7 @@ export function AutoSection({ accountId, canManage }: { accountId: string; canMa
       setData(result);
       setForm(result.settings);
       setLimitText(String(result.settings.dailyLimit));
+      onSettings?.(result.settings);
       setStatus({ type: 'success', message: 'Mode Otomatis disimpan.' });
     } catch (error) {
       setStatus({ type: 'error', message: errorMessage(error) });
