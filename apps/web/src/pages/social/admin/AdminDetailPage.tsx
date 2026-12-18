@@ -135,18 +135,58 @@ function ControlCard({
   );
 }
 
+const KINDS = [
+  ['', 'Semua'],
+  ['comment', 'Komentar'],
+  ['dm', 'DM'],
+] as const;
+
+function KindFilter({
+  kind,
+  onChange,
+}: {
+  kind: AdminItemKind | '';
+  onChange: (kind: AdminItemKind | '') => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Jenis pesan"
+      className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5"
+    >
+      {KINDS.map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={kind === value}
+          onClick={() => onChange(value)}
+          className={cn(
+            'h-8 rounded-md px-3 text-sm',
+            kind === value
+              ? 'bg-slate-800 font-medium text-white'
+              : 'text-slate-600 hover:bg-slate-100',
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ItemList({
   accountId,
   tab,
+  kind,
   version,
   onOpen,
 }: {
   accountId: string;
   tab: AdminTab;
+  kind: AdminItemKind | '';
   version: number;
   onOpen: (itemId: string) => void;
 }) {
-  const [kind, setKind] = useState<AdminItemKind | ''>('');
   const [paging, setPaging] = useState({ key: `${tab}:${kind}`, page: 1 });
   const page = paging.key === `${tab}:${kind}` ? paging.page : 1;
   const [data, setData] = useState<AdminItemPageDto | null>(null);
@@ -173,32 +213,6 @@ function ItemList({
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <div className="inline-flex rounded-lg border border-slate-300 bg-white p-0.5">
-          {(
-            [
-              ['', 'Semua'],
-              ['comment', 'Komentar'],
-              ['dm', 'DM'],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={kind === value}
-              onClick={() => setKind(value)}
-              className={cn(
-                'h-7 rounded-md px-3 text-xs',
-                kind === value
-                  ? 'bg-slate-800 font-medium text-white'
-                  : 'text-slate-600 hover:bg-slate-100',
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
       {error && <Alert>{error}</Alert>}
       {!data ? (
         <div className="flex justify-center py-12 text-slate-400">
@@ -299,6 +313,7 @@ export function AdminDetailPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const [openItem, setOpenItem] = useState<string | null>(null);
+  const [kind, setKind] = useState<AdminItemKind | ''>('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -363,33 +378,42 @@ export function AdminDetailPage() {
       <div className="space-y-4">
         <ControlCard account={account} canManage={canManage} onChanged={setAccount} />
 
-        <div
-          role="tablist"
-          aria-label="Admin Sosmed"
-          className="inline-flex flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
-        >
-          {VIEWS.map((candidate) => (
-            <button
-              key={candidate}
-              type="button"
-              role="tab"
-              aria-selected={view === candidate}
-              onClick={() => setView(candidate)}
-              className={cn(
-                'h-8 rounded-md px-4 text-sm',
-                view === candidate
-                  ? 'bg-primary-600 font-medium text-white'
-                  : 'text-slate-600 hover:bg-slate-100',
-              )}
-            >
-              {TAB_LABELS[candidate]}
-              {tabCount[candidate] ? ` (${tabCount[candidate]})` : ''}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="Admin Sosmed"
+            className="inline-flex flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
+          >
+            {VIEWS.map((candidate) => (
+              <button
+                key={candidate}
+                type="button"
+                role="tab"
+                aria-selected={view === candidate}
+                onClick={() => setView(candidate)}
+                className={cn(
+                  'h-8 rounded-md px-4 text-sm',
+                  view === candidate
+                    ? 'bg-primary-600 font-medium text-white'
+                    : 'text-slate-600 hover:bg-slate-100',
+                )}
+              >
+                {TAB_LABELS[candidate]}
+                {tabCount[candidate] ? ` (${tabCount[candidate]})` : ''}
+              </button>
+            ))}
+          </div>
+          <KindFilter kind={kind} onChange={setKind} />
         </div>
 
         <div role="tabpanel">
-          <ItemList accountId={account.id} tab={view} version={version} onOpen={setOpenItem} />
+          <ItemList
+            accountId={account.id}
+            tab={view}
+            kind={kind}
+            version={version}
+            onOpen={setOpenItem}
+          />
         </div>
       </div>
 
