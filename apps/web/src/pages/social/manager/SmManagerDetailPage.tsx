@@ -438,6 +438,21 @@ export function SmManagerDetailPage() {
                 icon: 'inbox',
                 onSelect: () => setMandateOpen(true),
               },
+              ...(open?.accountId && can(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW)
+                ? [
+                    {
+                      label: 'Performance akun',
+                      icon: 'chart' as const,
+                      onSelect: () =>
+                        navigate(
+                          withOrigin(
+                            `/social/performance/${open.accountId}`,
+                            `/social/manager/${projectId}`,
+                          ),
+                        ),
+                    },
+                  ]
+                : []),
               {
                 label: 'Project di PM HQ',
                 icon: 'briefcase',
