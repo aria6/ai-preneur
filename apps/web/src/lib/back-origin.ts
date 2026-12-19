@@ -4,7 +4,10 @@ import { useSearchParams } from 'react-router';
 export const ORIGIN_PARAM = 'from';
 
 /** Pages that may send the owner elsewhere and get them back (no open redirects). */
-const ORIGINS = [{ prefix: '/social/manager/', label: 'Social Media Manager AIgent' }] as const;
+const ORIGINS = [
+  { prefix: '/social/manager/', label: 'Social Media Manager AIgent' },
+  { prefix: '/social/accounts', label: 'Akun Sosial Media' },
+] as const;
 
 /** `path` opened from `origin`: its "Kembali" returns to `origin`. */
 export function withOrigin(path: string, origin: string): string {

@@ -480,9 +480,22 @@ export const socialAccountUsageSchema = z.object({
 });
 export type SocialAccountUsageDto = z.infer<typeof socialAccountUsageSchema>;
 
+/** A Social Media Manager campaign (PM HQ) on the account. */
+export const socialAccountCampaignSchema = z.object({
+  projectId: z.string(),
+  title: z.string(),
+  /** Still going (holds the account) vs completed. */
+  active: z.boolean(),
+});
+export type SocialAccountCampaignDto = z.infer<typeof socialAccountCampaignSchema>;
+
 export const socialAccountItemSchema = socialAccountSchema.extend({
   tokenExpiresAt: z.string().nullable(),
   usage: socialAccountUsageSchema,
+  /** Campaigns on the account, newest first (cancelled ones left out). */
+  campaigns: z.array(socialAccountCampaignSchema).default([]),
+  /** Admin Sosmed is on for the account. */
+  adminEnabled: z.boolean().default(false),
 });
 export type SocialAccountItemDto = z.infer<typeof socialAccountItemSchema>;
 

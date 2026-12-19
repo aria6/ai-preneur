@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-import { isForeignKeyViolation, isUniqueViolation, type Database } from '@ai-preneur/database';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+  type Database,
+  type SmAccountRow,
+} from '@ai-preneur/database';
 import type {
+  SocialAccountCampaignDto,
   BatchDetailDto,
   ConnectInstagramRequest,
   InstagramAccountOption,
@@ -18,6 +24,7 @@ import {
   type InstagramAccount,
 } from '../integrations/instagram.client.js';
 import { createAccountsRepository } from '../repositories/accounts.repository.js';
+import { createAdminRepository } from '../repositories/admin.repository.js';
 import {
   credentialsContext,
   CredentialsKeyMissingError,
@@ -77,29 +84,45 @@ async function accountsForToken(accessToken: string): Promise<InstagramAccount[]
  * Ideas link to an account per platform; a busy account (running schedule / held by a
  * campaign) is refused when another schedule or campaign tries to take it.
  */
+/** Campaigns (Social Media Manager, PM HQ) per account; supplied by the composition root. */
+export type CampaignsForAccounts = (
+  accountIds: readonly string[],
+) => Promise<Map<string, SocialAccountCampaignDto[]>>;
+
 export function createAccountsService(deps: {
   db: Database;
   cipher: CredentialsCipher;
   logger: Logger;
+  campaignsFor?: CampaignsForAccounts | undefined;
 }) {
   const { db, cipher, logger } = deps;
   const accounts = createAccountsRepository(db);
 
+  async function items(rows: SmAccountRow[]): Promise<SocialAccountItemDto[]> {
+    const ids = rows.map((row) => row.id);
+    const [usage, profiles, campaigns] = await Promise.all([
+      accountUsage(db, ids),
+      createAdminRepository(db).listProfiles(ids),
+      deps.campaignsFor ? deps.campaignsFor(ids) : new Map<string, SocialAccountCampaignDto[]>(),
+    ]);
+    return rows.map((row) =>
+      toAccountItemDto(row, usage.get(row.id)!, {
+        campaigns: campaigns.get(row.id) ?? [],
+        adminEnabled: profiles.some((profile) => profile.accountId === row.id && profile.enabled),
+      }),
+    );
+  }
+
   async function item(id: string): Promise<SocialAccountItemDto> {
     const account = await accounts.findById(id);
     if (!account) throw notFound('Akun tidak ditemukan.');
-    const usage = await accountUsage(db, [id]);
-    return toAccountItemDto(account, usage.get(id)!);
+    const [dto] = await items([account]);
+    return dto!;
   }
 
   return {
     async list(): Promise<SocialAccountItemDto[]> {
-      const rows = await accounts.listAll();
-      const usage = await accountUsage(
-        db,
-        rows.map((row) => row.id),
-      );
-      return rows.map((row) => toAccountItemDto(row, usage.get(row.id)!));
+      return items(await accounts.listAll());
     },
 
     get: item,

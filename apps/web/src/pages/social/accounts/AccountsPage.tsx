@@ -1,93 +1,219 @@
 import { PERMISSIONS, type SocialAccountItemDto } from '@ai-preneur/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 
+import { ActionMenu } from '../../../components/ui/ActionMenu';
 import { Button } from '../../../components/ui/Button';
 import { Alert, Badge, Card, EmptyState, PageHeader } from '../../../components/ui/feedback';
 import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../../components/ui/Modal';
 import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
+import { withOrigin } from '../../../lib/back-origin';
+import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
 import * as accountsService from '../../../services/social-accounts.service';
 import { InstagramConnectForm } from './InstagramConnectForm';
 
+const DAY_MS = 86_400_000;
+const EXPIRY_WARNING_DAYS = 7;
+
+/** A token problem worth a red badge (and "Perbarui token"), or null. */
+function tokenProblem(account: SocialAccountItemDto, now: number): string | null {
+  if (account.status === 'error') return 'Perlu token baru';
+  if (!account.tokenExpiresAt) return null;
+  const left = Date.parse(account.tokenExpiresAt) - now;
+  if (left <= 0) return 'Token kedaluwarsa';
+  if (left <= EXPIRY_WARNING_DAYS * DAY_MS) {
+    const days = Math.ceil(left / DAY_MS);
+    return days <= 1 ? 'Token habis besok' : `Token habis ${days} hari lagi`;
+  }
+  return null;
+}
+
+type Filter = 'all' | 'used' | 'free' | 'problem';
+const FILTER_LABELS: Record<Filter, string> = {
+  all: 'Semua',
+  used: 'Dipakai',
+  free: 'Bebas',
+  problem: 'Bermasalah',
+};
+
+function inFilter(account: SocialAccountItemDto, filter: Filter, now: number): boolean {
+  if (filter === 'used') return account.usage.busyReason !== null;
+  if (filter === 'free') return account.usage.busyReason === null;
+  if (filter === 'problem') return tokenProblem(account, now) !== null;
+  return true;
+}
+
+const SHOWN_USES = 3;
+
+/** Campaigns (active first) and Publisher ideas that use the account, as links. */
+function UsedBy({ account }: { account: SocialAccountItemDto }) {
+  const uses = [
+    ...account.campaigns.map((campaign) => ({
+      key: `c-${campaign.projectId}`,
+      to: `/social/manager/${campaign.projectId}`,
+      icon: 'megaphone' as const,
+      text: `Campaign: ${campaign.title}`,
+      note: campaign.active ? null : 'selesai',
+    })),
+    ...account.usage.ideas.map((idea) => ({
+      key: `i-${idea.id}`,
+      to: `/social/publisher/${idea.id}`,
+      icon: 'play' as const,
+      text: `Publisher: Ide #${idea.ideaNumber} ${idea.title}`,
+      note: idea.archived ? 'arsip' : null,
+    })),
+  ];
+  return (
+    <div>
+      <p className="mb-1 text-xs text-slate-400">Dipakai oleh</p>
+      {uses.length === 0 ? (
+        <p className="text-sm text-slate-500">Belum dipakai</p>
+      ) : (
+        <ul className="space-y-1">
+          {uses.slice(0, SHOWN_USES).map((use) => (
+            <li key={use.key} className="flex min-w-0 items-center gap-1.5 text-sm">
+              <Icon name={use.icon} className="size-4 shrink-0 text-slate-400" />
+              <Link to={use.to} className="truncate text-primary-700 hover:underline">
+                {use.text}
+              </Link>
+              {use.note && <span className="shrink-0 text-xs text-slate-400">({use.note})</span>}
+            </li>
+          ))}
+          {uses.length > SHOWN_USES && (
+            <li className="text-xs text-slate-500">+{uses.length - SHOWN_USES} lainnya</li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+const SHORTCUT =
+  'inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-slate-400';
+
 function AccountCard({
   account,
+  now,
   canManage,
+  canPerformance,
+  canAdmin,
+  canCollection,
   onReconnect,
   onRemove,
 }: {
   account: SocialAccountItemDto;
+  now: number;
   canManage: boolean;
+  canPerformance: boolean;
+  canAdmin: boolean;
+  canCollection: boolean;
   onReconnect: () => void;
   onRemove: () => void;
 }) {
   const { usage } = account;
+  const problem = tokenProblem(account, now);
+  const inUse = usage.ideas.length > 0 || usage.busyReason !== null;
+  const activeCampaign = account.campaigns.some((campaign) => campaign.active);
+  const here = '/social/accounts';
   return (
-    <Card className="space-y-2 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2">
-            <span className="truncate font-semibold text-slate-900">
-              @{account.username ?? account.externalAccountId}
-            </span>
-            <Badge color="violet">Instagram</Badge>
-            <Badge color={account.status === 'connected' ? 'green' : 'red'}>
-              {account.status === 'connected' ? 'Terhubung' : 'Perlu token baru'}
-            </Badge>
-            {usage.busyReason && <Badge color="amber">Sedang dipakai</Badge>}
+    <Card className={cn('flex flex-col gap-3 p-4', problem && 'border-red-300')}>
+      <div className="flex items-start gap-3">
+        <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet-100 text-sm font-semibold text-violet-800">
+          IG
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-semibold text-slate-900">
+            @{account.username ?? account.externalAccountId}
           </p>
-          <p className="mt-0.5 text-xs text-slate-500">
-            Ditambahkan {formatDateTime(account.connectedAt)}
-            {account.tokenExpiresAt &&
-              ` · token berlaku s.d. ${formatDateTime(account.tokenExpiresAt)}`}
-          </p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {problem ? (
+              <Badge color="red">{problem}</Badge>
+            ) : (
+              <Badge color="green">Terhubung</Badge>
+            )}
+            {usage.busyReason ? (
+              <Badge color="violet">
+                {activeCampaign ? 'Dipakai campaign' : 'Dipakai Publisher'}
+              </Badge>
+            ) : (
+              <Badge color="gray">Bebas</Badge>
+            )}
+          </div>
         </div>
         {canManage && (
-          <div className="flex gap-1">
-            <Button variant="secondary" size="sm" onClick={onReconnect}>
-              <Icon name="refresh" className="size-4" /> Token baru
-            </Button>
-            <Button
-              variant="dangerGhost"
-              size="sm"
-              onClick={onRemove}
-              disabled={usage.ideas.length > 0 || usage.busyReason !== null}
-              title={
-                usage.ideas.length > 0 || usage.busyReason
-                  ? 'Akun yang masih dipakai tidak bisa dihapus'
-                  : undefined
-              }
-            >
-              <Icon name="trash" className="size-4" />
-            </Button>
-          </div>
+          <ActionMenu
+            items={[
+              { label: 'Token baru', icon: 'refresh', onSelect: onReconnect },
+              {
+                label: 'Hapus akun',
+                icon: 'trash',
+                danger: true,
+                onSelect: onRemove,
+                disabled: inUse,
+                disabledReason: 'Akun yang masih dipakai tidak bisa dihapus',
+              },
+            ]}
+          />
         )}
       </div>
+
       {account.lastError && <p className="text-xs text-red-600">{account.lastError}</p>}
-      {usage.busyReason && <p className="text-xs text-amber-700">{usage.busyReason}.</p>}
-      <p className="text-xs text-slate-600">
-        {usage.ideas.length === 0 ? (
-          'Belum dipakai ide Publisher.'
-        ) : (
-          <>
-            Dipakai di Publisher:{' '}
-            {usage.ideas.map((idea, index) => (
-              <span key={idea.id}>
-                {index > 0 && ', '}
-                <Link
-                  to={`/social/publisher/${idea.id}`}
-                  className="text-primary-700 hover:underline"
-                >
-                  Ide #{idea.ideaNumber} {idea.title}
-                </Link>
-              </span>
-            ))}
-          </>
+      <UsedBy account={account} />
+
+      <div className="flex flex-wrap gap-1.5">
+        {problem && canManage && (
+          <button
+            type="button"
+            onClick={onReconnect}
+            className={cn(SHORTCUT, 'border-red-300 text-red-700 hover:bg-red-50')}
+          >
+            <Icon name="refresh" className="size-3.5" /> Perbarui token
+          </button>
         )}
-      </p>
+        {canPerformance && (
+          <Link to={withOrigin(`/social/performance/${account.id}`, here)} className={SHORTCUT}>
+            <Icon name="chart" className="size-3.5" /> Performance
+          </Link>
+        )}
+        {canAdmin && (
+          <Link
+            to={withOrigin(`/social/admin/${account.id}`, here)}
+            className={SHORTCUT}
+            title={account.adminEnabled ? 'Admin Sosmed aktif' : 'Admin Sosmed mati'}
+          >
+            <Icon name="inbox" className="size-3.5" /> Admin Sosmed
+            <span
+              aria-hidden="true"
+              className={cn(
+                'size-2 rounded-full',
+                account.adminEnabled ? 'bg-emerald-500' : 'bg-slate-300',
+              )}
+            />
+          </Link>
+        )}
+        {canCollection && (
+          <Link
+            to={withOrigin(`/social/analysis/collection/${account.id}`, here)}
+            className={SHORTCUT}
+          >
+            <Icon name="folder" className="size-3.5" /> Data Collection
+          </Link>
+        )}
+      </div>
+
+      <div className="flex-1" />
+      <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
+        <span>
+          {account.tokenExpiresAt
+            ? `Token berlaku s.d. ${formatDateTime(account.tokenExpiresAt)}`
+            : 'Token tanpa tanggal kedaluwarsa'}
+        </span>
+        <span>Ditambahkan {formatDateTime(account.connectedAt)}</span>
+      </div>
     </Card>
   );
 }
@@ -105,6 +231,20 @@ export function AccountsPage() {
   const [removing, setRemoving] = useState<SocialAccountItemDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [query, setQuery] = useState('');
+  const [now] = useState(() => Date.now());
+
+  const visible = useMemo(() => {
+    if (!items) return null;
+    const q = query.trim().toLowerCase().replace(/^@/, '');
+    return items.filter(
+      (account) =>
+        inFilter(account, filter, now) &&
+        (!q || (account.username ?? account.externalAccountId).toLowerCase().includes(q)),
+    );
+  }, [items, filter, query, now]);
+  const problems = items?.filter((account) => tokenProblem(account, now) !== null).length ?? 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -175,12 +315,73 @@ export function AccountsPage() {
         />
       )}
       {items && items.length > 0 && (
-        <div className="space-y-3">
-          {items.map((account) => (
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <div className="relative min-w-48 flex-1">
+            <Icon
+              name="search"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              aria-label="Cari akun"
+              placeholder="Cari username"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-9 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
+            />
+          </div>
+          <div
+            className="ml-auto flex w-fit flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
+            role="group"
+            aria-label="Filter akun"
+          >
+            {(Object.keys(FILTER_LABELS) as Filter[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  'inline-flex h-8 items-center rounded-md px-3 text-sm sm:px-4',
+                  filter === key
+                    ? 'bg-primary-600 font-medium text-white'
+                    : 'text-slate-600 hover:bg-slate-100',
+                )}
+              >
+                {FILTER_LABELS[key]}
+                {key === 'problem' && problems > 0 && (
+                  <span
+                    className={cn(
+                      'ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums',
+                      filter === key ? 'bg-white/25 text-white' : 'bg-red-100 text-red-700',
+                    )}
+                  >
+                    {problems}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {visible && items && items.length > 0 && visible.length === 0 && (
+        <EmptyState
+          icon="users"
+          title={query.trim() ? 'Tidak ada akun yang cocok' : 'Tidak ada akun di sini'}
+          description="Coba filter lain atau ubah kata pencarian."
+        />
+      )}
+      {visible && visible.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((account) => (
             <AccountCard
               key={account.id}
               account={account}
+              now={now}
               canManage={canManage}
+              canPerformance={can(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW)}
+              canAdmin={can(PERMISSIONS.SOCIAL_ADMIN_VIEW)}
+              canCollection={can(PERMISSIONS.SOCIAL_ANALYSIS_VIEW)}
               onReconnect={() => setReconnecting(account)}
               onRemove={() => setRemoving(account)}
             />

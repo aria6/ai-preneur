@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   inArray,
+  ne,
   pmDocuments,
   pmProjects,
   pmSmCampaigns,
@@ -18,6 +19,42 @@ export function createCampaignContextLookup(deps: { db: Database }) {
   const { db } = deps;
 
   return {
+    /** Campaigns per account (cancelled left out), newest first. */
+    async campaignsFor(
+      accountIds: readonly string[],
+    ): Promise<Map<string, { projectId: string; title: string; active: boolean }[]>> {
+      const result = new Map<string, { projectId: string; title: string; active: boolean }[]>();
+      if (accountIds.length === 0) return result;
+      const rows = await db
+        .select({
+          accountId: pmSmCampaigns.accountId,
+          projectId: pmSmCampaigns.projectId,
+          title: pmProjects.title,
+          status: pmSmCampaigns.status,
+        })
+        .from(pmSmCampaigns)
+        .innerJoin(pmProjects, eq(pmProjects.id, pmSmCampaigns.projectId))
+        .where(
+          and(
+            inArray(pmSmCampaigns.accountId, [...accountIds]),
+            ne(pmSmCampaigns.status, 'cancelled'),
+          ),
+        )
+        .orderBy(desc(pmSmCampaigns.updatedAt));
+      for (const row of rows) {
+        if (!row.accountId) continue;
+        const list = result.get(row.accountId) ?? [];
+        if (list.some((entry) => entry.projectId === row.projectId)) continue;
+        list.push({
+          projectId: row.projectId,
+          title: row.title,
+          active: row.status !== 'completed',
+        });
+        result.set(row.accountId, list);
+      }
+      return result;
+    },
+
     async contextFor(accountId: string): Promise<string | null> {
       const [campaign] = await db
         .select({
