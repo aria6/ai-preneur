@@ -29,6 +29,7 @@ import {
   TAB_LABELS,
   timeOfDay,
 } from './admin-ui';
+import { useAdminOrigin } from './admin-origin';
 import { ReviewModal } from './ReviewModal';
 
 type View = AdminTab;
@@ -52,14 +53,17 @@ function useView(): [View, (view: View) => void] {
   ];
 }
 
-const BackLink = () => (
-  <Link
-    to="/social/admin"
-    className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
-  >
-    <Icon name="chevronLeft" className="size-4" /> Admin Sosmed AIgent
-  </Link>
-);
+function BackLink() {
+  const { backTo, backLabel } = useAdminOrigin();
+  return (
+    <Link
+      to={backTo}
+      className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
+    >
+      <Icon name="chevronLeft" className="size-4" /> {backLabel}
+    </Link>
+  );
+}
 
 function ControlCard({
   account,
@@ -309,6 +313,7 @@ export function AdminDetailPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.SOCIAL_ADMIN_MANAGE);
   const [view, setView] = useView();
+  const origin = useAdminOrigin();
   const [account, setAccount] = useState<AdminAccountDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -361,12 +366,12 @@ export function AdminDetailPage() {
   return (
     <>
       <AccountDetailHeader
-        backTo="/social/admin"
-        backLabel="Admin Sosmed AIgent"
+        backTo={origin.backTo}
+        backLabel={origin.backLabel}
         account={account}
         actions={
           <Link
-            to={`/social/admin/${account.id}/pengaturan`}
+            to={`/social/admin/${account.id}/pengaturan${origin.suffix}`}
             title="Pengaturan Admin Sosmed (Mode Otomatis, Catatan Akun)"
             aria-label="Pengaturan Admin Sosmed"
             className="inline-flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"

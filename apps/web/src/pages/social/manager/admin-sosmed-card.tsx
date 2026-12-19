@@ -2,14 +2,18 @@ import type { SmAdminStatusDto } from '@ai-preneur/shared';
 import { Link } from 'react-router';
 
 import { Alert, Badge, Card } from '../../../components/ui/feedback';
+import { ORIGIN_PARAM } from '../admin/admin-origin';
 
 /** Admin Sosmed on the campaign's account: state, what waits for the owner, a link to it. */
 export function AdminSosmedCard({
   status,
   canOpen,
+  projectId,
 }: {
   status: SmAdminStatusDto;
   canOpen: boolean;
+  /** The campaign page: Admin Sosmed's "Kembali" returns here. */
+  projectId: string;
 }) {
   return (
     <Card className="p-4">
@@ -37,7 +41,7 @@ export function AdminSosmedCard({
         </div>
         {canOpen && (
           <Link
-            to={`/social/admin/${status.accountId}`}
+            to={`/social/admin/${status.accountId}?${new URLSearchParams({ [ORIGIN_PARAM]: `/social/manager/${projectId}` }).toString()}`}
             className="text-sm font-medium text-primary-700 hover:underline"
           >
             Buka Admin Sosmed

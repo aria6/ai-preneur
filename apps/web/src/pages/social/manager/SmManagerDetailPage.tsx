@@ -507,6 +507,7 @@ export function SmManagerDetailPage() {
           <AdminSosmedCard
             status={detail.adminSosmed}
             canOpen={can(PERMISSIONS.SOCIAL_ADMIN_VIEW)}
+            projectId={projectId}
           />
         )}
 
