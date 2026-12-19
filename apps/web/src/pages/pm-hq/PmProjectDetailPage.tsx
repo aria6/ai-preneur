@@ -720,14 +720,6 @@ export function PmProjectDetailPage() {
                         Buka di Social Media Manager AIgent →
                       </Link>
                     )}
-                    {mandate.department === 'business_development' && (
-                      <Link
-                        to={`/bd/manager/${project.id}`}
-                        className="text-xs font-medium text-primary-700 hover:underline"
-                      >
-                        Buka di BD Manager AIgent →
-                      </Link>
-                    )}
                   </p>
                 }
               />

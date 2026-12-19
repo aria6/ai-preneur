@@ -1,64 +1,54 @@
-# BD Manager AIgent (Business Development AIgency)
+# BD Manager AIgent: Cek Proyeksi (Business Development AIgency)
 
-Departemen Business Development dari Project Manager HQ. Menjawab satu pertanyaan owner: **apakah
-proyeksi bisnis ini cukup bagus untuk saya jalankan?** Satu mandat business development = satu
-**Business Case**, disusun AI dalam 5 tahap yang di-review owner satu per satu.
+Menjawab satu pertanyaan owner: **apakah bisnis ini layak saya jalankan?** Satu Cek Proyeksi =
+satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak lewat PM HQ.
 
 - Menu: **Business Development AIgency** → **BD Manager AIgent** (`/bd/manager`, detail
-  `/bd/manager/:projectId`) dan **Kriteria Proyeksi** (`/bd/settings`)
-- Backend: `apps/api/src/modules/project-manager/bd/` · AI: `ai/bd-prompts.ts` · API: `/api/pm-hq/bd`
-- Kontrak: `packages/shared/src/schemas/pm-bd.ts` · Tabel: `pm_bd_cases`, `pm_bd_settings` (migrasi `0034`)
-- Permission: `bd.manager.view`, `bd.manager.manage` (migrasi memberikannya ke role yang punya
-  `pm_hq.view` / `pm_hq.manage`)
+  `/bd/manager/:id`) dan **Kriteria Proyeksi** (`/bd/settings`)
+- Pintu masuk: tombol **Cek Proyeksi** di detail ide Bank Idea (ide + riset Bank Idea jadi bahan,
+  tidak diriset ulang), atau **Cek Proyeksi baru** di BD Manager (judul + cerita ide + catatan)
+- Backend: `apps/api/src/modules/business-development/` · API `/api/bd` · kontrak
+  `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings` (migrasi `0035`)
+- Permission: `bd.manager.view`, `bd.manager.manage`
+- Worker sendiri (`BD_WORKER_ENABLED`, `BD_WORKER_INTERVAL_SECONDS`, `BD_DRAFT_TIMEOUT_MINUTES`),
+  memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI se-platform)
 
 ## Alur
 
-1. Owner memberi perintah di PM HQ (mis. "Menarik idenya, coba bawa ke BD buat dianalisa proyeksi
-   bisnisnya"). Rencana Delegasi HQ mengenal kemampuan BD (`DEPARTMENT_CAPABILITIES` di
-   `ai/prompts.ts`), jadi HQ tidak membuat task riset harga/HPP/proyeksi sendiri.
-2. Setelah delegasi disetujui, **business case mulai otomatis** (`startReadyBdCase`, dipanggil dari
-   `advanceProject`) begitu tugas yang menjadi syarat task departemen selesai/dibatalkan dan instruksi
-   mandat sudah sinkron. Mandat → `in_progress`, job `bd_stage` diantrekan.
-3. Tiap tahap: AI menyusun (job `bd_stage`, worker PM HQ, web search kecuali kesimpulan) → keputusan
-   `bd_stage_review` di Inbox → owner **Setujui**, **Ubah lalu setujui**, atau **Minta revisi**.
-   Disetujui → tahap berikutnya diantrekan.
-   1. **Model Bisnis** — value proposition, siapa yang membayar, produk/paket + unit jual, saluran,
-      sumber pendapatan, mitra, risiko awal, asumsi.
-   2. **Kebutuhan Modal** — item per kelompok (`capex` sekali beli, `monthly` biaya tetap, `launch`
-      peluncuran) dengan jumlah & harga versi **Minimal** dan **Ideal**, sumber harga (riset + URL /
-      perkiraan AI / input anda), `owned` = sudah dimiliki (tidak dihitung).
-   3. **Sistem Harga & Margin** — model & dasar harga + alasan, per produk: rincian HPP, harga
-      hemat/standar/premium, tingkat yang dipakai, porsi penjualan, harga kompetitor.
-   4. **Proyeksi** — per skenario (pesimis/normal/optimis): terjual bulan pertama, kenaikan % per
-      bulan, batas per bulan, alasan; patokan yang dipakai.
-   5. **Kesimpulan & Risiko** — Lanjut/Ubah dulu/Stop, alasan, risiko (level, dampak ke proyeksi,
-      mitigasi), perubahan (bila "Ubah"), langkah validasi.
-4. Kesimpulan disetujui → laporan Markdown (`caseMarkdown`) menjadi hasil task departemen (`done`),
-   mandat `completed`, `advanceProject` (task HQ yang menunggu ikut jalan).
+1. Case dibuat → `queued`. Worker mengambilnya (`running`) dan menjalankan **dua panggilan AI**:
+   1. **Draf** (web search, ~10 pencarian): model bisnis, kebutuhan modal versi Minimal & Ideal,
+      sistem harga & margin, asumsi penjualan 24 bulan (3 skenario). Disimpan dulu, lalu
+   2. **Kesimpulan** (tanpa tool): Lanjut / Ubah dulu / Stop, alasan, risiko (level, dampak,
+      mitigasi), dan langkah validasi berurutan dengan ukuran lolos. Ketidakpastian riset meja
+      dijawab lewat langkah validasi, bukan daftar keterbatasan.
+2. Status `review`. Owner membaca semua bagian (tab), dan bisa:
+   - **Ubah / Ubah angka** (model, modal, harga, proyeksi) → semua total dihitung ulang seketika;
+     kesimpulan ditandai usang → **Perbarui kesimpulan** (hanya panggilan kesimpulan, cepat)
+   - ganti versi modal yang dipakai proyeksi (Minimal/Ideal)
+   - **Minta revisi** (catatan) → draf + kesimpulan disusun ulang
+   - **Setujui** → `completed`. Mengubah angka setelah disetujui mengembalikan ke `review`.
+3. Gagal → `failed` + "Coba lagi" (kesimpulan yang gagal tidak mengulang draf).
 
 ## Angka: dihitung kode, bukan AI
 
-`bd/bd.calc.ts` (deterministik): total modal per versi, HPP & margin per tingkat, harga/HPP
-rata-rata per unit (tertimbang porsi penjualan), lalu tabel 24 bulan per skenario —
-unit = `start × (1+growth)^(bulan−1)` dibatasi `maxUnits`; laba = unit × (harga − HPP) − biaya tetap;
-kas kumulatif dimulai dari −(capex + peluncuran). Hasil: bulan mulai untung bulanan, **balik modal**
-(kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap, total modal, laba
-bulan terakhir. Versi modal yang dipakai proyeksi (`capital_version`, default Minimal) bisa diganti.
-
-Setelah tahap disetujui, owner tetap bisa **Ubah angka** (modal, harga, proyeksi) — semua total
-langsung dihitung ulang. Bila kesimpulan sudah ada, case ditandai `conclusion_stale` dan muncul tombol
-**Perbarui kesimpulan** (AI menulis ulang dengan angka terbaru → review lagi → hasil task mendapat versi baru).
+`business-development/bd.calc.ts` (deterministik): total modal per versi, HPP & margin per
+tingkat harga, harga/HPP rata-rata per unit (tertimbang porsi penjualan), lalu tabel 24 bulan per
+skenario — unit = `start × (1+growth)^(bulan−1)` dibatasi `maxUnits`; laba = unit × (harga − HPP) −
+biaya tetap; kas kumulatif mulai dari −(peralatan + peluncuran). Hasil: bulan mulai untung bulanan,
+**balik modal** (kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap,
+total modal, laba bulan terakhir.
 
 ## Kriteria Proyeksi
 
-Satu baris `pm_bd_settings`: balik modal maks skenario normal (default 12 bulan) dan pesimis
-(24 bulan), modal maksimal (opsional), target laba bulanan di bulan ke-24 (opsional). Dicek kode
-(`criteriaChecks`), diberikan ke AI kesimpulan, dan ditampilkan sebagai Lolos/Tidak lolos.
+Satu baris `bd_settings`: balik modal maks skenario normal (default 12 bulan) dan pesimis (24
+bulan), modal maksimal (opsional), target laba bulanan di bulan ke-24 (opsional). Dicek kode,
+diberikan ke AI kesimpulan, ditampilkan Lolos/Tidak lolos.
 
-## Status
+## Riwayat
 
-`pm_bd_cases.status`: `drafting` (AI) → `review` (owner) → … → `completed`; `cancelled` saat project
-dibatalkan (`cancelBdCase`). Kolom tahap yang sedang di-review berisi draf; angka di daftar memakai
-tahap yang sudah disetujui saja. Job gagal → "Coba lagi" di halaman detail.
+Versi pertama (`0034`) menjalankan BD sebagai departemen PM HQ dengan 5 review bertahap. Terlalu
+panjang untuk pertanyaan "lihat proyeksinya saja" (charter, delegasi, riset HQ dobel, 5 gerbang),
+jadi diganti Cek Proyeksi mandiri (`0035` menghapus jalur itu). PM HQ tidak lagi punya departemen
+Business Development.
 
-Belum: menu agen terpisah, Validation/Partnership AIgent, mode klien, export PDF.
+Belum: meneruskan hasil "Lanjut" ke PM HQ sebagai bahan project, Validation/Partnership AIgent.

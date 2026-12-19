@@ -10,8 +10,7 @@ import { BANK_IDEA_LABELS } from './bank-idea.js';
  *
  * HQ itself runs research/analysis tasks; owner tasks are ticked by hand; department
  * mandates go to the department's manager (phase 2: Social Media Manager AIgent, see
- * pm-social.ts; Business Development: BD Manager AIgent, see pm-bd.ts); other departments'
- * mandates wait until that department exists.
+ * pm-social.ts); other departments' mandates wait until that department exists.
  */
 
 // ---- Departments ---------------------------------------------------------------------
@@ -50,12 +49,11 @@ export const PM_DEPARTMENT_INFO: Record<PmDepartment, PmDepartmentInfo> = {
     availabilityNote: '',
   },
   business_development: {
-    label: 'Business Development AIgency',
-    manager: 'BD Manager AIgent',
-    description:
-      'Business case: model bisnis, kebutuhan modal (minimal & ideal), sistem harga & margin, proyeksi 24 bulan (BEP, balik modal), risiko, dan rekomendasi Lanjut/Ubah/Stop.',
-    available: true,
-    availabilityNote: '',
+    label: 'Business Development Agency',
+    manager: 'PM Business Development',
+    description: 'Kemitraan, supplier, model bisnis, penjualan B2B, dan negosiasi.',
+    available: false,
+    availabilityNote: 'Belum tersedia',
   },
   software_house: {
     label: 'Software House Agency',
@@ -462,7 +460,6 @@ export const PM_DECISION_KINDS = [
   'sm_strategy_review',
   'sm_content_review',
   'sm_content_issue',
-  'bd_stage_review',
 ] as const;
 export type PmDecisionKind = (typeof PM_DECISION_KINDS)[number];
 export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
@@ -473,7 +470,6 @@ export const PM_DECISION_KIND_LABELS: Record<PmDecisionKind, string> = {
   sm_strategy_review: 'Review strategi & kalender campaign',
   sm_content_review: 'Tinjau video konten',
   sm_content_issue: 'Konten perlu keputusan',
-  bd_stage_review: 'Review business case',
 };
 export const PM_DECISION_RESOLUTIONS = ['approved', 'revised', 'cancelled'] as const;
 export type PmDecisionResolution = (typeof PM_DECISION_RESOLUTIONS)[number];
@@ -496,7 +492,6 @@ export const PM_JOB_KINDS = [
   'sm_produce',
   'sm_evaluation',
   'sm_theme',
-  'bd_stage',
 ] as const;
 export type PmJobKind = (typeof PM_JOB_KINDS)[number];
 export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
@@ -509,7 +504,6 @@ export const PM_JOB_KIND_LABELS: Record<PmJobKind, string> = {
   sm_produce: 'Menulis naskah video minggu ini',
   sm_evaluation: 'Mengevaluasi hasil minggu ini',
   sm_theme: 'Merancang tema video',
-  bd_stage: 'Menyusun business case',
 };
 export const PM_JOB_STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'] as const;
 export type PmJobStatus = (typeof PM_JOB_STATUSES)[number];

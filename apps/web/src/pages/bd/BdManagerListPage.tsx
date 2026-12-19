@@ -1,113 +1,183 @@
-import { type BdMandateItemDto } from '@ai-preneur/shared';
+import {
+  BD_DESCRIPTION_MAX,
+  BD_NOTES_MAX,
+  PERMISSIONS,
+  type BdCaseItemDto,
+} from '@ai-preneur/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 
-import { Alert, Badge, EmptyState, PageHeader } from '../../components/ui/feedback';
+import { Button } from '../../components/ui/Button';
+import { Alert, EmptyState, PageHeader } from '../../components/ui/feedback';
+import { TextAreaField, TextField } from '../../components/ui/fields';
 import { Icon } from '../../components/ui/Icon';
+import { Modal } from '../../components/ui/Modal';
 import { Spinner } from '../../components/ui/Spinner';
+import { useAuth } from '../../hooks/use-auth';
 import { useDebouncedValue } from '../../hooks/use-debounced-value';
 import { cn } from '../../lib/cn';
-import { errorMessage } from '../../lib/errors';
+import { apiFieldErrors, errorMessage, type FieldErrors } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
-import * as bdService from '../../services/pm-bd.service';
-import { CaseStatusBadge, monthText, rupiah, StageStepper, VerdictBadge } from './bd-ui';
+import * as bdService from '../../services/bd.service';
+import { CaseStatusBadge, monthText, rupiah, VerdictBadge } from './bd-ui';
 
-const POLL_MS = 15_000;
+const POLL_MS = 10_000;
 
-type Tab = 'decision' | 'running' | 'closed';
+type Tab = 'review' | 'working' | 'done';
 const TAB_LABELS: Record<Tab, string> = {
-  decision: 'Butuh keputusan',
-  running: 'Berjalan',
-  closed: 'Selesai',
+  review: 'Perlu review',
+  working: 'Diproses',
+  done: 'Disetujui',
 };
 
-const closed = (item: BdMandateItemDto) =>
-  item.case?.status === 'completed' ||
-  item.case?.status === 'cancelled' ||
-  item.project.status === 'cancelled' ||
-  item.project.status === 'completed';
-
-function inTab(item: BdMandateItemDto, tab: Tab): boolean {
-  if (tab === 'decision') return item.openDecisions > 0;
-  if (tab === 'running') return !closed(item);
-  return closed(item);
+function inTab(item: BdCaseItemDto, tab: Tab): boolean {
+  if (tab === 'review') return item.status === 'review';
+  if (tab === 'done') return item.status === 'completed';
+  return item.status === 'queued' || item.status === 'running' || item.status === 'failed';
 }
 
-const CARD_BASE =
-  'group flex flex-col rounded-xl border bg-white p-4 shadow-xs transition-colors hover:border-primary-300 focus-visible:outline-2 focus-visible:outline-primary-500';
-
-function CaseCard({ item }: { item: BdMandateItemDto }) {
-  const c = item.case;
+function CaseCard({ item }: { item: BdCaseItemDto }) {
+  const working = item.status === 'queued' || item.status === 'running';
   return (
     <Link
-      to={`/bd/manager/${item.project.id}`}
+      to={`/bd/manager/${item.id}`}
       className={cn(
-        CARD_BASE,
-        item.openDecisions > 0
+        'group flex flex-col rounded-xl border bg-white p-4 shadow-xs transition-colors hover:border-primary-300 focus-visible:outline-2 focus-visible:outline-primary-500',
+        item.status === 'review'
           ? 'border-amber-300'
-          : c?.status === 'completed'
+          : item.status === 'completed'
             ? 'border-emerald-300'
-            : c?.status === 'drafting'
+            : working
               ? 'border-dashed border-violet-300'
-              : 'border-slate-200',
+              : item.status === 'failed'
+                ? 'border-red-300'
+                : 'border-slate-200',
       )}
     >
       <div className="flex gap-3">
         <span
           className={cn(
             'inline-flex size-12 shrink-0 items-center justify-center rounded-full',
-            c?.status === 'drafting' || item.working
-              ? 'bg-violet-50 text-violet-600'
-              : 'bg-slate-50 text-slate-500',
+            working ? 'bg-violet-50 text-violet-600' : 'bg-slate-50 text-slate-500',
           )}
         >
-          {c?.status === 'drafting' || item.working ? (
-            <Spinner className="size-5" />
-          ) : (
-            <Icon name="chart" className="size-5" />
-          )}
+          {working ? <Spinner className="size-5" /> : <Icon name="chart" className="size-5" />}
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="line-clamp-2 font-semibold text-slate-900 group-hover:text-primary-700">
-            {item.project.title}
+            {item.title}
           </h2>
           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <CaseStatusBadge status={c?.status ?? null} />
-            {c?.verdict && <VerdictBadge verdict={c.verdict} />}
-            {item.openDecisions > 0 && c?.status !== 'review' && (
-              <Badge color="amber">Butuh keputusan</Badge>
-            )}
+            <CaseStatusBadge status={item.status} />
+            {item.verdict && <VerdictBadge verdict={item.verdict} />}
           </span>
         </div>
       </div>
-      <div className="mt-3">
-        <StageStepper status={c?.status ?? null} stage={c?.stage ?? 'model'} />
-      </div>
       <div className="flex-1" />
       <div className="mt-3 flex flex-col gap-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
-        {c && c.totalCapital !== null ? (
+        {item.totalCapital !== null ? (
           <span>
-            Total modal {rupiah(c.totalCapital)} · balik modal{' '}
-            {monthText(c.paybackMonth).toLowerCase()}
+            Total modal {rupiah(item.totalCapital)} · balik modal{' '}
+            {monthText(item.paybackMonth).toLowerCase()}
           </span>
         ) : (
           <span>Angka proyeksi belum ada</span>
         )}
-        <span>Mandat masuk {formatDateTime(item.mandate.createdAt)}</span>
+        <span>
+          {item.source === 'bank_idea' ? 'Dari Bank Idea' : 'Input manual'} ·{' '}
+          {formatDateTime(item.createdAt)}
+        </span>
       </div>
     </Link>
   );
 }
 
-/** BD Manager AIgent: the mandates PM HQ sent to the business development department. */
-export function BdManagerListPage() {
-  const [items, setItems] = useState<BdMandateItemDto[] | null>(null);
+/** Manual Cek Proyeksi: the owner describes the idea in their own words. */
+function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const navigate = useNavigate();
+  const [title, setTitle] = useState('');
+  const [description, setDescription] = useState('');
+  const [notes, setNotes] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const working = items?.some((item) => item.working || item.case?.status === 'drafting') ?? false;
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    setFieldErrors({});
+    try {
+      const created = await bdService.createCase({ title, description, notes });
+      void navigate(`/bd/manager/${created.case.id}`);
+    } catch (reason) {
+      setFieldErrors(apiFieldErrors(reason));
+      setError(errorMessage(reason));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      busy={busy}
+      title="Cek Proyeksi baru"
+      description="AI menyusun model bisnis, kebutuhan modal, harga, proyeksi 24 bulan, dan kesimpulan sekaligus. Anda review sekali di akhir."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Batal
+          </Button>
+          <Button loading={busy} onClick={() => void submit()}>
+            <Icon name="sparkles" className="size-4" /> Mulai cek
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {error && <Alert>{error}</Alert>}
+        <TextField
+          label="Judul"
+          placeholder="Mis. Jasa print 3D custom"
+          value={title}
+          error={fieldErrors.title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+        <TextAreaField
+          label="Ceritakan idenya"
+          hint="Apa yang dijual, ke siapa, dan bagaimana kira-kira jalannya."
+          rows={5}
+          maxLength={BD_DESCRIPTION_MAX}
+          value={description}
+          error={fieldErrors.description}
+          onChange={(event) => setDescription(event.target.value)}
+        />
+        <TextAreaField
+          label="Catatan (opsional)"
+          hint="Mis. aset yang sudah anda punya, modal yang siap, batasan waktu."
+          rows={3}
+          maxLength={BD_NOTES_MAX}
+          value={notes}
+          error={fieldErrors.notes}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </div>
+    </Modal>
+  );
+}
+
+/** BD Manager AIgent: Cek Proyeksi list (from Bank Idea or manual). */
+export function BdManagerListPage() {
+  const { can } = useAuth();
+  const canManage = can(PERMISSIONS.BD_MANAGER_MANAGE);
+  const [items, setItems] = useState<BdCaseItemDto[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const working = items?.some((i) => i.status === 'queued' || i.status === 'running') ?? false;
 
   const [searchParams, setSearchParams] = useSearchParams();
   const raw = searchParams.get('view');
-  const tab: Tab = raw === 'decision' || raw === 'closed' ? raw : 'running';
+  const tab: Tab = raw === 'review' || raw === 'done' ? raw : 'working';
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query);
 
@@ -115,7 +185,7 @@ export function BdManagerListPage() {
     const controller = new AbortController();
     const load = () =>
       bdService
-        .listMandates(controller.signal)
+        .listCases({}, controller.signal)
         .then((list) => {
           setItems(list);
           setError(null);
@@ -134,18 +204,23 @@ export function BdManagerListPage() {
   const visible = useMemo(() => {
     if (!items) return null;
     const q = debouncedQuery.trim().toLowerCase();
-    return items.filter(
-      (item) => inTab(item, tab) && (!q || item.project.title.toLowerCase().includes(q)),
-    );
+    return items.filter((item) => inTab(item, tab) && (!q || item.title.toLowerCase().includes(q)));
   }, [items, tab, debouncedQuery]);
 
-  const decisionCount = items?.filter((item) => item.openDecisions > 0).length ?? 0;
+  const reviewCount = items?.filter((item) => item.status === 'review').length ?? 0;
 
   return (
     <>
       <PageHeader
         title="BD Manager AIgent"
-        description="Mandat Business Development dari Project Manager HQ disusun jadi business case: model bisnis, kebutuhan modal, harga, proyeksi, dan kesimpulan — anda review tiap tahap."
+        description="Cek Proyeksi: apakah bisnis ini layak anda jalankan? Model bisnis, kebutuhan modal, harga, proyeksi 24 bulan, dan kesimpulan — mulai dari ide di Bank Idea atau tulis sendiri."
+        actions={
+          canManage && (
+            <Button onClick={() => setCreating(true)}>
+              <Icon name="plus" className="size-4" /> Cek Proyeksi baru
+            </Button>
+          )
+        }
       />
 
       {items && items.length > 0 && (
@@ -157,8 +232,8 @@ export function BdManagerListPage() {
             />
             <input
               type="search"
-              aria-label="Cari business case"
-              placeholder="Cari judul project"
+              aria-label="Cari Cek Proyeksi"
+              placeholder="Cari judul"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               className="h-9 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
@@ -167,15 +242,15 @@ export function BdManagerListPage() {
           <div
             className="ml-auto flex w-fit flex-wrap rounded-lg border border-slate-300 bg-white p-0.5"
             role="group"
-            aria-label="Filter business case"
+            aria-label="Filter Cek Proyeksi"
           >
-            {(Object.keys(TAB_LABELS) as Tab[]).map((key) => (
+            {(['review', 'working', 'done'] as const).map((key) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={tab === key}
                 onClick={() =>
-                  setSearchParams(key === 'running' ? {} : { view: key }, { replace: true })
+                  setSearchParams(key === 'working' ? {} : { view: key }, { replace: true })
                 }
                 className={cn(
                   'inline-flex h-8 items-center rounded-md px-3 text-sm sm:px-4',
@@ -185,14 +260,14 @@ export function BdManagerListPage() {
                 )}
               >
                 {TAB_LABELS[key]}
-                {key === 'decision' && decisionCount > 0 && (
+                {key === 'review' && reviewCount > 0 && (
                   <span
                     className={cn(
                       'ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums',
                       tab === key ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800',
                     )}
                   >
-                    {decisionCount}
+                    {reviewCount}
                   </span>
                 )}
               </button>
@@ -210,26 +285,26 @@ export function BdManagerListPage() {
       {items && items.length === 0 && (
         <EmptyState
           icon="chart"
-          title="Belum ada mandat"
-          description="Mandat muncul di sini setelah anda menyetujui Rencana Delegasi project PM HQ yang memakai Business Development AIgency — misalnya perintah “bawa ide ini ke BD untuk dianalisa proyeksi bisnisnya”."
+          title="Belum ada Cek Proyeksi"
+          description="Buka ide di Bank Idea lalu tekan “Cek Proyeksi”, atau mulai dari sini dengan menulis idenya sendiri."
         />
       )}
       {visible && items && items.length > 0 && visible.length === 0 && (
         <EmptyState
           icon="chart"
-          title={
-            query.trim() ? 'Tidak ada business case yang cocok' : 'Tidak ada business case di sini'
-          }
+          title={query.trim() ? 'Tidak ada yang cocok' : 'Tidak ada Cek Proyeksi di sini'}
           description="Coba tab lain atau ubah kata pencarian."
         />
       )}
       {visible && visible.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((item) => (
-            <CaseCard key={item.mandate.id} item={item} />
+            <CaseCard key={item.id} item={item} />
           ))}
         </div>
       )}
+
+      <CreateModal open={creating} onClose={() => setCreating(false)} />
     </>
   );
 }

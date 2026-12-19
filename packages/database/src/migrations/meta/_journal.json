@@ -246,6 +246,13 @@
       "when": 1797670868068,
       "tag": "0034_bd_manager",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797701397051,
+      "tag": "0035_bd_cek_proyeksi",
+      "breakpoints": true
     }
   ]
 }

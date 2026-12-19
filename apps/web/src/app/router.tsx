@@ -143,7 +143,7 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: 'bd/manager/:projectId',
+        path: 'bd/manager/:id',
         element: (
           <RequirePermission permission={PERMISSIONS.BD_MANAGER_VIEW}>
             <BdManagerDetailPage />

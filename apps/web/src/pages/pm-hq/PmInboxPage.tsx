@@ -28,12 +28,8 @@ const RESOLUTION_TEXT = {
   cancelled: 'Dibatalkan',
 } as const;
 
-/** Where a decision is reviewed: the project, or the department's page. */
+/** Where a decision is reviewed: the project, or the Social Media Manager page. */
 function decisionLink(decision: PmDecisionDto): string {
-  if (decision.kind === 'bd_stage_review')
-    return decision.status === 'open'
-      ? `/bd/manager/${decision.projectId}?buka=review`
-      : `/bd/manager/${decision.projectId}`;
   if (decision.kind === 'sm_content_review' || decision.kind === 'sm_content_issue')
     return decision.status === 'open'
       ? `/social/manager/${decision.projectId}?konten=${decision.refId}`
@@ -50,8 +46,7 @@ function decisionLink(decision: PmDecisionDto): string {
 // ---- Kinds -------------------------------------------------------------------------------
 
 /** Filter chips; the two content kinds share one chip. */
-type Chip =
-  'all' | 'charter' | 'delegation' | 'task' | 'report' | 'strategy' | 'content' | 'business';
+type Chip = 'all' | 'charter' | 'delegation' | 'task' | 'report' | 'strategy' | 'content';
 const CHIP_TEXT: Record<Chip, string> = {
   all: 'Semua',
   charter: 'Charter',
@@ -60,7 +55,6 @@ const CHIP_TEXT: Record<Chip, string> = {
   report: 'Laporan',
   strategy: 'Strategi campaign',
   content: 'Konten',
-  business: 'Business case',
 };
 const CHIP_OF: Record<PmDecisionKind, Exclude<Chip, 'all'>> = {
   charter_review: 'charter',
@@ -70,7 +64,6 @@ const CHIP_OF: Record<PmDecisionKind, Exclude<Chip, 'all'>> = {
   sm_strategy_review: 'strategy',
   sm_content_review: 'content',
   sm_content_issue: 'content',
-  bd_stage_review: 'business',
 };
 const CHIPS = Object.keys(CHIP_TEXT) as Chip[];
 
@@ -85,7 +78,6 @@ const KIND_STYLE: Record<
   sm_strategy_review: { icon: 'calendar', box: 'bg-pink-50 text-pink-700', action: 'Review' },
   sm_content_review: { icon: 'play', box: 'bg-pink-50 text-pink-700', action: 'Tinjau' },
   sm_content_issue: { icon: 'alert', box: 'bg-red-50 text-red-700', action: 'Buka' },
-  bd_stage_review: { icon: 'chart', box: 'bg-teal-50 text-teal-700', action: 'Review' },
 };
 
 const isSocial = (kind: PmDecisionKind) => kind.startsWith('sm_');
@@ -131,11 +123,7 @@ function byUrgency(now: number) {
 // ---- Pieces ------------------------------------------------------------------------------
 
 function SubText({ decision, now }: { decision: PmDecisionDto; now: number }) {
-  const agent = isSocial(decision.kind)
-    ? 'Social Media Manager'
-    : decision.kind === 'bd_stage_review'
-      ? 'BD Manager'
-      : 'PM HQ';
+  const agent = isSocial(decision.kind) ? 'Social Media Manager' : 'PM HQ';
   const days = daysLeft(decision, now);
   if (decision.dueAt && days !== null && decision.status === 'open') {
     const when =

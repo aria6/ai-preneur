@@ -1,12 +1,9 @@
 import {
   BD_CASE_STATUS_LABELS,
   BD_PROJECTION_MONTHS,
-  BD_STAGE_LABELS,
-  BD_STAGES,
   BD_VERDICT_LABELS,
   type BdCaseStatus,
   type BdScenario,
-  type BdStage,
   type BdVerdict,
 } from '@ai-preneur/shared';
 import { useState } from 'react';
@@ -35,88 +32,21 @@ export const SCENARIO_COLORS: Record<BdScenario, string> = {
   optimistic: '#00b894',
 };
 
-export function CaseStatusBadge({ status }: { status: BdCaseStatus | null }) {
-  if (!status) return <Badge color="amber">Menunggu tugas syarat</Badge>;
+export function CaseStatusBadge({ status }: { status: BdCaseStatus }) {
   const color =
     status === 'review'
       ? 'amber'
       : status === 'completed'
         ? 'green'
-        : status === 'drafting'
-          ? 'violet'
-          : 'gray';
+        : status === 'failed'
+          ? 'red'
+          : 'violet';
   return <Badge color={color}>{BD_CASE_STATUS_LABELS[status]}</Badge>;
 }
 
 export function VerdictBadge({ verdict }: { verdict: BdVerdict }) {
   const color = verdict === 'go' ? 'green' : verdict === 'pivot' ? 'amber' : 'red';
   return <Badge color={color}>{BD_VERDICT_LABELS[verdict]}</Badge>;
-}
-
-/** Index of the current stage in BD_STAGES; BD_STAGES.length once completed. */
-export function stageIndex(status: BdCaseStatus | null, stage: BdStage): number {
-  if (status === 'completed') return BD_STAGES.length;
-  return status === null ? 0 : BD_STAGES.indexOf(stage);
-}
-
-export function stageCaption(status: BdCaseStatus | null, stage: BdStage): string {
-  if (status === 'cancelled') return 'Business case dibatalkan';
-  if (status === 'completed') return 'Selesai · laporan terkirim ke HQ';
-  if (status === null) return `Tahap 1 dari ${BD_STAGES.length} · Belum dimulai`;
-  return `Tahap ${BD_STAGES.indexOf(stage) + 1} dari ${BD_STAGES.length} · ${BD_STAGE_LABELS[stage]}`;
-}
-
-/** Five dots joined by a line + one caption. */
-export function StageStepper({ status, stage }: { status: BdCaseStatus | null; stage: BdStage }) {
-  const cancelled = status === 'cancelled';
-  const current = stageIndex(status, stage);
-  const tone =
-    status === 'completed'
-      ? 'text-emerald-800'
-      : status === 'review'
-        ? 'text-amber-800'
-        : status === 'drafting'
-          ? 'text-violet-800'
-          : 'text-slate-500';
-  return (
-    <div aria-label={stageCaption(status, stage)}>
-      <ol className="flex items-center">
-        {BD_STAGES.map((name, index) => {
-          const done = !cancelled && index < current;
-          const isCurrent = !cancelled && index === current;
-          return (
-            <li
-              key={name}
-              title={BD_STAGE_LABELS[name]}
-              aria-current={isCurrent ? 'step' : undefined}
-              className={cn('flex items-center', index > 0 && 'flex-1')}
-            >
-              {index > 0 && (
-                <span
-                  className={cn(
-                    'h-0.5 flex-1',
-                    done || isCurrent ? 'bg-emerald-400' : 'bg-slate-200',
-                  )}
-                />
-              )}
-              <span
-                className={cn(
-                  'shrink-0 rounded-full',
-                  done && 'size-2.5 bg-emerald-500',
-                  isCurrent && `size-3.5 border-[3px] border-current bg-white ${tone}`,
-                  !done && !isCurrent && 'size-2.5 bg-slate-200',
-                )}
-              />
-              <span className="sr-only">{BD_STAGE_LABELS[name]}</span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className={cn('mt-1.5 truncate text-xs font-medium', tone)}>
-        {stageCaption(status, stage)}
-      </p>
-    </div>
-  );
 }
 
 const formatInput = (n: number, decimals: boolean) =>

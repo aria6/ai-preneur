@@ -20,6 +20,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bankIdeaService from '../../services/bank-idea.service';
 import * as pmService from '../../services/pm-hq.service';
+import { CekProyeksiButton } from '../bd/CekProyeksiButton';
 import { ProjectStatusBadge } from '../pm-hq/pm-ui';
 import { ActiveRunBadge, formatDuration, StageBadge } from './bank-idea-ui';
 import {
@@ -310,6 +311,13 @@ export function BankIdeaDetailPage() {
               <Icon name={succeeded.length > 0 ? 'refresh' : 'search'} className="size-4" />
               {succeeded.length > 0 ? 'Riset ulang' : 'Riset sekarang'}
             </Button>
+          )}
+          {!archived && (
+            <CekProyeksiButton
+              bankIdeaId={idea.id}
+              disabled={busy !== null}
+              onError={setActionError}
+            />
           )}
           {canFollowUp && !archived && (
             <Button

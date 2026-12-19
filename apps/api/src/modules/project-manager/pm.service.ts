@@ -39,7 +39,6 @@ import { advanceProject, queueJob } from './pm.workflow.js';
 import { campaignMediaPrefix, type MediaStorage } from '../../core/media-storage.js';
 import type { SocialMediaLookup } from '../social-media/index.js';
 import { createSmRepository } from './social/sm.repository.js';
-import { cancelBdCase } from './bd/bd.workflow.js';
 import { cancelOpenCampaign, releaseProjectAccounts } from './social/sm.workflow.js';
 
 type CreateInput = z.output<typeof createPmProjectRequestSchema>;
@@ -429,8 +428,6 @@ export function createPmService(deps: {
         await txRepo.supersedePending(id, 'report');
         // The social campaign stops too and its Instagram account is released.
         await cancelOpenCampaign(tx, social, id, auth.user.id);
-        // The Business Case stops too.
-        await cancelBdCase(tx, id, auth.user.id);
         await txRepo.updateProject(id, { status: 'cancelled', closedAt: new Date() });
         return job;
       });

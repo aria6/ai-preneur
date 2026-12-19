@@ -64,6 +64,9 @@ const envSchema = z.object({
   /** A research is stopped (and marked failed) after this long. */
   BANK_IDEA_RESEARCH_TIMEOUT_MINUTES: z.coerce.number().int().min(2).max(60).default(15),
   /** Runs queued Project Manager HQ AI jobs (charter, delegation, HQ tasks, final report). */
+  BD_WORKER_ENABLED: booleanString.default(true),
+  BD_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(2).max(600).default(10),
+  BD_DRAFT_TIMEOUT_MINUTES: z.coerce.number().int().min(2).max(60).default(15),
   PM_HQ_WORKER_ENABLED: booleanString.default(true),
   PM_HQ_WORKER_INTERVAL_SECONDS: z.coerce.number().int().min(2).max(600).default(10),
   /** An HQ research task is stopped (and marked failed) after this long. Uses the BANK_IDEA_CLAUDE_* CLI settings. */
@@ -124,6 +127,7 @@ export interface AppConfig {
   auth: AuthConfig;
   social: SocialConfig;
   bankIdea: BankIdeaConfig;
+  businessDevelopment: BusinessDevelopmentConfig;
   pmHq: PmHqConfig;
 }
 
@@ -161,6 +165,13 @@ export interface VideoConfig {
   /** Local clone of the scene-code repository, or null (no mirror). */
   repoDir: string | null;
   repoPush: boolean;
+}
+
+/** BD Manager AIgent "Cek Proyeksi" worker (same Claude CLI and AI slot as Bank Idea). */
+export interface BusinessDevelopmentConfig {
+  workerEnabled: boolean;
+  workerIntervalMs: number;
+  draftTimeoutMs: number;
 }
 
 export interface BankIdeaConfig {
@@ -254,6 +265,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): AppConfig {
       claudeBin: env.BANK_IDEA_CLAUDE_BIN,
       claudeModel: env.BANK_IDEA_CLAUDE_MODEL || null,
       researchTimeoutMs: env.BANK_IDEA_RESEARCH_TIMEOUT_MINUTES * 60_000,
+    },
+    businessDevelopment: {
+      workerEnabled: env.BD_WORKER_ENABLED,
+      workerIntervalMs: env.BD_WORKER_INTERVAL_SECONDS * 1000,
+      draftTimeoutMs: env.BD_DRAFT_TIMEOUT_MINUTES * 60_000,
     },
     pmHq: {
       workerEnabled: env.PM_HQ_WORKER_ENABLED,

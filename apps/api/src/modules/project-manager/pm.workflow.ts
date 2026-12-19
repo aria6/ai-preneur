@@ -1,7 +1,6 @@
 import { isUniqueViolation, type DatabaseExecutor, type PmAiJobRow } from '@ai-preneur/database';
 
 import { conflict } from '../../core/errors.js';
-import { startReadyBdCase } from './bd/bd.workflow.js';
 import { createPmRepository } from './pm.repository.js';
 
 /**
@@ -36,9 +35,8 @@ export async function queueJob(
 }
 
 /**
- * Queues every HQ task whose dependencies are resolved (done or cancelled), and starts
- * the Business Case of a business development mandate that is ready. Owner tasks are
- * ticked by hand; other department tasks wait for their department.
+ * Queues every HQ task whose dependencies are resolved (done or cancelled).
+ * Owner tasks are ticked by hand; department tasks wait for their department.
  * Returns how many tasks were queued.
  */
 export async function advanceProject(
@@ -64,7 +62,5 @@ export async function advanceProject(
     await queueJob(tx, { projectId, kind: 'task', taskId: task.id, requestedById });
     queued += 1;
   }
-  // The business development mandate starts by itself once its prerequisites are done.
-  if (await startReadyBdCase(tx, projectId)) queued += 1;
   return queued;
 }

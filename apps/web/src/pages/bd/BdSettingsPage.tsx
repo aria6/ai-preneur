@@ -6,7 +6,7 @@ import { Alert, Card, PageHeader } from '../../components/ui/feedback';
 import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../hooks/use-auth';
 import { apiFieldErrors, errorMessage, type FieldErrors } from '../../lib/errors';
-import * as bdService from '../../services/pm-bd.service';
+import * as bdService from '../../services/bd.service';
 import { NumberInput } from './bd-ui';
 
 const months = (value: number) => Math.max(1, Math.min(BD_PROJECTION_MONTHS, Math.round(value)));

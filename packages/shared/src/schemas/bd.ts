@@ -1,17 +1,11 @@
 import { z } from 'zod';
 
-import {
-  PM_PROJECT_STATUSES,
-  PM_TASK_STATUSES,
-  pmActiveJobSchema,
-  pmMandateSchema,
-} from './project-manager.js';
-
 /**
- * BD Manager AIgent — the Business Development department of PM HQ. A business
- * development mandate becomes one Business Case, worked out in five stages the owner
- * reviews one by one: business model → capital needs (minimal & ideal) → pricing &
- * margin → 24-month projection (3 scenarios) → conclusion & risks (Lanjut / Ubah / Stop).
+ * Business Development AIgency — BD Manager AIgent "Cek Proyeksi". One case answers: is
+ * this business worth running for me? It starts from a Bank Idea idea or a manual
+ * description; the AI drafts all sections in one go (business model, capital needs
+ * minimal & ideal, pricing & margin, 24-month projection with 3 scenarios), then writes
+ * the conclusion from the computed numbers. The owner reviews once at the end.
  *
  * The AI only writes text and assumptions; every total (capital, margin, monthly cash,
  * break-even, working capital) is computed by the API from those assumptions, so the
@@ -21,6 +15,7 @@ import {
 
 // ---- Stages & status -------------------------------------------------------------------
 
+/** Sections of a case (tabs on the page). */
 export const BD_STAGES = ['model', 'capital', 'pricing', 'projection', 'conclusion'] as const;
 export type BdStage = (typeof BD_STAGES)[number];
 export const BD_STAGE_LABELS: Record<BdStage, string> = {
@@ -31,14 +26,22 @@ export const BD_STAGE_LABELS: Record<BdStage, string> = {
   conclusion: 'Kesimpulan & Risiko',
 };
 
-export const BD_CASE_STATUSES = ['drafting', 'review', 'completed', 'cancelled'] as const;
+export const BD_CASE_STATUSES = ['queued', 'running', 'review', 'completed', 'failed'] as const;
 export type BdCaseStatus = (typeof BD_CASE_STATUSES)[number];
 export const BD_CASE_STATUS_LABELS: Record<BdCaseStatus, string> = {
-  drafting: 'AI bekerja',
+  queued: 'Menunggu giliran AI',
+  running: 'AI bekerja',
   review: 'Menunggu review anda',
-  completed: 'Selesai',
-  cancelled: 'Dibatalkan',
+  completed: 'Disetujui',
+  failed: 'Gagal',
 };
+
+/** What the AI does next: the whole draft, or only the conclusion (after numbers changed). */
+export const BD_PHASES = ['draft', 'conclusion'] as const;
+export type BdPhase = (typeof BD_PHASES)[number];
+
+export const BD_SOURCES = ['bank_idea', 'manual'] as const;
+export type BdSource = (typeof BD_SOURCES)[number];
 
 /** Months the projection covers. */
 export const BD_PROJECTION_MONTHS = 24;
@@ -54,7 +57,7 @@ const text = (max: number) => z.string().trim().max(max);
 const lines = (max: number, each = 500) => z.array(text(each)).max(max);
 
 export const bdSourceSchema = z.object({ title: z.string(), url: z.string() });
-export type BdSource = z.infer<typeof bdSourceSchema>;
+export type BdSourceLink = z.infer<typeof bdSourceSchema>;
 
 // ---- 1. Business model -----------------------------------------------------------------
 
@@ -397,88 +400,77 @@ export type BdCalc = z.infer<typeof bdCalcSchema>;
 
 const isoDate = z.string();
 
-export const bdCaseSchema = z.object({
+export const bdCaseItemSchema = z.object({
   id: z.string(),
+  title: z.string(),
+  source: z.enum(BD_SOURCES),
+  bankIdeaId: z.string().nullable(),
   status: z.enum(BD_CASE_STATUSES),
-  /** The stage being drafted / reviewed (conclusion once completed). */
-  stage: z.enum(BD_STAGES),
+  verdict: z.enum(BD_VERDICTS).nullable(),
+  /** Normal scenario, when the projection exists. */
+  paybackMonth: z.number().int().nullable(),
+  totalCapital: z.number().nullable(),
+  createdAt: isoDate,
+  updatedAt: isoDate,
+});
+export type BdCaseItemDto = z.infer<typeof bdCaseItemSchema>;
+
+export const bdCaseListResponseSchema = z.object({ items: z.array(bdCaseItemSchema) });
+
+export const bdCaseSchema = bdCaseItemSchema.extend({
+  /** What the owner wrote (manual) or the idea summary (Bank Idea). */
+  description: z.string(),
+  /** Extra notes for the AI (assets owned, constraints). */
+  notes: z.string(),
+  phase: z.enum(BD_PHASES),
   capitalVersion: z.enum(BD_CAPITAL_VERSIONS),
   model: bdModelContentSchema.nullable(),
   capital: bdCapitalContentSchema.nullable(),
   pricing: bdPricingContentSchema.nullable(),
   projection: bdProjectionContentSchema.nullable(),
   conclusion: bdConclusionContentSchema.nullable(),
-  /** Assumptions changed after the conclusion was written. */
+  /** Numbers changed after the conclusion was written. */
   conclusionStale: z.boolean(),
   calc: bdCalcSchema,
-  createdAt: isoDate,
-  updatedAt: isoDate,
-  completedAt: isoDate.nullable(),
+  /** Waiting cases ahead in the AI queue (queued only). */
+  queuePosition: z.number().int().nullable(),
+  errorMessage: z.string().nullable(),
+  startedAt: isoDate.nullable(),
+  approvedAt: isoDate.nullable(),
 });
 export type BdCaseDto = z.infer<typeof bdCaseSchema>;
 
-export const bdProjectRefSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  goal: z.string(),
-  status: z.enum(PM_PROJECT_STATUSES),
-});
-
-export const bdMandateItemSchema = z.object({
-  mandate: pmMandateSchema,
-  project: bdProjectRefSchema,
-  /** Null while the mandate waits for its prerequisite tasks. */
-  case: z
-    .object({
-      status: z.enum(BD_CASE_STATUSES),
-      stage: z.enum(BD_STAGES),
-      verdict: z.enum(BD_VERDICTS).nullable(),
-      /** Normal scenario, when the projection exists. */
-      paybackMonth: z.number().int().nullable(),
-      totalCapital: z.number().nullable(),
-    })
-    .nullable(),
-  openDecisions: z.number().int(),
-  /** An AI job for this case is queued or running. */
-  working: z.boolean(),
-});
-export type BdMandateItemDto = z.infer<typeof bdMandateItemSchema>;
-
-export const bdMandateListResponseSchema = z.object({ items: z.array(bdMandateItemSchema) });
-export type BdMandateListResponse = z.infer<typeof bdMandateListResponseSchema>;
-
-export const bdMandateDetailResponseSchema = bdMandateItemSchema.extend({
-  caseDetail: bdCaseSchema.nullable(),
-  activeJob: pmActiveJobSchema.nullable(),
-  /** The last stage job failed: its message (shown with "Coba lagi"). */
-  failure: z.object({ message: z.string(), at: isoDate }).nullable(),
-  prerequisites: z.array(
-    z.object({
-      ref: z.string(),
-      title: z.string(),
-      status: z.enum(PM_TASK_STATUSES),
-      resolved: z.boolean(),
-    }),
-  ),
-  settings: bdSettingsSchema,
-});
-export type BdMandateDetailResponse = z.infer<typeof bdMandateDetailResponseSchema>;
+export const bdCaseResponseSchema = z.object({ case: bdCaseSchema, settings: bdSettingsSchema });
+export type BdCaseResponse = z.infer<typeof bdCaseResponseSchema>;
 
 // ---- Requests ---------------------------------------------------------------------------
 
-/** Approve the stage under review, optionally with the owner's edited version. */
-export const approveBdStageRequestSchema = z.object({
-  stage: z.enum(BD_STAGES),
-  content: z.unknown().optional(),
-});
-export type ApproveBdStageRequest = z.infer<typeof approveBdStageRequestSchema>;
+export const BD_DESCRIPTION_MAX = 4_000;
+export const BD_NOTES_MAX = 2_000;
 
-/** Change the numbers of an approved stage (capital, pricing, projection). */
-export const updateBdStageRequestSchema = z.object({ content: z.unknown() });
-export type UpdateBdStageRequest = z.infer<typeof updateBdStageRequestSchema>;
+/** Start a Cek Proyeksi from a Bank Idea idea, or from a manual description. */
+export const createBdCaseRequestSchema = z.union([
+  z.object({
+    bankIdeaId: z.string().uuid(),
+    notes: z.string().trim().max(BD_NOTES_MAX).default(''),
+  }),
+  z.object({
+    title: z.string().trim().min(3, 'Judul minimal 3 karakter').max(200),
+    description: z
+      .string()
+      .trim()
+      .min(20, 'Ceritakan idenya minimal 20 karakter')
+      .max(BD_DESCRIPTION_MAX),
+    notes: z.string().trim().max(BD_NOTES_MAX).default(''),
+  }),
+]);
+export type CreateBdCaseRequest = z.input<typeof createBdCaseRequestSchema>;
 
-export const BD_EDITABLE_STAGES = ['capital', 'pricing', 'projection'] as const;
+/** Sections the owner may edit (numbers are recomputed; the conclusion becomes stale). */
+export const BD_EDITABLE_STAGES = ['model', 'capital', 'pricing', 'projection'] as const;
 export type BdEditableStage = (typeof BD_EDITABLE_STAGES)[number];
+
+export const updateBdStageRequestSchema = z.object({ content: z.unknown() });
 
 export const setBdCapitalVersionRequestSchema = z.object({
   version: z.enum(BD_CAPITAL_VERSIONS),

@@ -1,0 +1,75 @@
+import type { BdCaseRow } from '@ai-preneur/database';
+import type {
+  BdCapitalContent,
+  BdCaseDto,
+  BdCaseItemDto,
+  BdConclusionContent,
+  BdModelContent,
+  BdPricingContent,
+  BdProjectionContent,
+  BdSettings,
+} from '@ai-preneur/shared';
+
+import type { BdDraft } from './ai/bd-prompts.js';
+import { computeCase } from './bd.calc.js';
+
+export function contentsOf(row: BdCaseRow) {
+  return {
+    model: (row.model as BdModelContent | null) ?? null,
+    capital: (row.capital as BdCapitalContent | null) ?? null,
+    pricing: (row.pricing as BdPricingContent | null) ?? null,
+    projection: (row.projection as BdProjectionContent | null) ?? null,
+    conclusion: (row.conclusion as BdConclusionContent | null) ?? null,
+  };
+}
+
+/** The four drafted sections, or null when the draft is not complete. */
+export function draftOf(row: BdCaseRow): BdDraft | null {
+  const { model, capital, pricing, projection } = contentsOf(row);
+  return model && capital && pricing && projection ? { model, capital, pricing, projection } : null;
+}
+
+export function calcOf(row: BdCaseRow, settings: BdSettings) {
+  const { capital, pricing, projection } = contentsOf(row);
+  return computeCase(
+    { capital, pricing, projection, capitalVersion: row.capitalVersion },
+    settings,
+  );
+}
+
+export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
+  const normal = calcOf(row, settings).scenarios?.find((s) => s.scenario === 'normal') ?? null;
+  return {
+    id: row.id,
+    title: row.title,
+    source: row.source,
+    bankIdeaId: row.bankIdeaId,
+    status: row.status,
+    verdict: contentsOf(row).conclusion?.verdict ?? null,
+    paybackMonth: normal?.paybackMonth ?? null,
+    totalCapital: normal?.totalCapital ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function toCaseDto(
+  row: BdCaseRow,
+  settings: BdSettings,
+  queuePosition: number | null,
+): BdCaseDto {
+  return {
+    ...toItemDto(row, settings),
+    description: row.description,
+    notes: row.notes,
+    phase: row.phase,
+    capitalVersion: row.capitalVersion,
+    ...contentsOf(row),
+    conclusionStale: row.conclusionStale,
+    calc: calcOf(row, settings),
+    queuePosition,
+    errorMessage: row.errorMessage,
+    startedAt: row.startedAt?.toISOString() ?? null,
+    approvedAt: row.approvedAt?.toISOString() ?? null,
+  };
+}
