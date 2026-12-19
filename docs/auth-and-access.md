@@ -22,7 +22,7 @@ Each definition may also carry:
   checked, and the API adds it on create/update via `withRequiredPermissions()`.
 - `sensitive` / `usesAi` — shown as "Sensitif" / "Pakai kuota AI" tags in the role editor.
 
-The role editor (`/roles/new`, `/roles/:id/edit`, duplicate via `/roles/new?dari=<id>`) also shows
+The role editor (`/roles/new`, `/roles/:id/edit`) also shows
 which sidebar menus each permission opens, derived from `apps/web/src/lib/navigation.ts`.
 
 Every logged-in user can always view their profile, change their name and change their password.
