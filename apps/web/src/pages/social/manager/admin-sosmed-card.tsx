@@ -2,7 +2,7 @@ import type { SmAdminStatusDto } from '@ai-preneur/shared';
 import { Link } from 'react-router';
 
 import { Alert, Badge, Card } from '../../../components/ui/feedback';
-import { ORIGIN_PARAM } from '../admin/admin-origin';
+import { withOrigin } from '../../../lib/back-origin';
 
 /** Admin Sosmed on the campaign's account: state, what waits for the owner, a link to it. */
 export function AdminSosmedCard({
@@ -41,7 +41,7 @@ export function AdminSosmedCard({
         </div>
         {canOpen && (
           <Link
-            to={`/social/admin/${status.accountId}?${new URLSearchParams({ [ORIGIN_PARAM]: `/social/manager/${projectId}` }).toString()}`}
+            to={withOrigin(`/social/admin/${status.accountId}`, `/social/manager/${projectId}`)}
             className="text-sm font-medium text-primary-700 hover:underline"
           >
             Buka Admin Sosmed

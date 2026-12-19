@@ -24,6 +24,7 @@ const PATHS = {
   close: 'M18 6L6 18M6 6l12 12',
   search: 'M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.35-4.35',
   dots: 'M5 12h.01M12 12h.01M19 12h.01',
+  dotsVertical: 'M12 5h.01M12 12h.01M12 19h.01',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
   globe:

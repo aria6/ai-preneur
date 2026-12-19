@@ -15,9 +15,11 @@ import { useAuth } from '../../../hooks/use-auth';
 import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import * as adminService from '../../../services/social-admin.service';
+import { useBackOrigin } from '../../../lib/back-origin';
 import { AutoSection } from './AutoSection';
 import { NotesSection } from './NotesSection';
-import { useAdminOrigin } from './admin-origin';
+
+const ADMIN_LIST = { to: '/social/admin', label: 'Admin Sosmed AIgent' };
 
 const SECTIONS = [
   { id: 'otomatis', label: 'Mode Otomatis' },
@@ -42,7 +44,7 @@ export function AdminSettingsPage() {
   const { id = '' } = useParams();
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.SOCIAL_ADMIN_MANAGE);
-  const origin = useAdminOrigin();
+  const origin = useBackOrigin(ADMIN_LIST);
   const [account, setAccount] = useState<AdminAccountDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);

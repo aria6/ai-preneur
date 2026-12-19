@@ -13,7 +13,7 @@ export interface ActionMenuItem {
   disabledReason?: string;
 }
 
-/** "⋯" button that opens a small menu of less-used or risky actions. */
+/** "⋮" button that opens a small menu of less-used or risky actions. */
 export function ActionMenu({
   items,
   label = 'Aksi lainnya',
@@ -53,9 +53,9 @@ export function ActionMenu({
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 shadow-xs hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
+        className="inline-flex h-10 w-6 items-center justify-center rounded text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
       >
-        <Icon name="dots" className="size-5" strokeWidth={3} />
+        <Icon name="dotsVertical" className="size-5" strokeWidth={3} />
       </button>
       <div
         id={menuId}

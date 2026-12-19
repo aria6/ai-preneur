@@ -22,6 +22,7 @@ import { useAuth } from '../../hooks/use-auth';
 import { notifyPmHqChanged } from '../../hooks/use-pm-inbox-count';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
+import { useBackOrigin } from '../../lib/back-origin';
 import * as pmService from '../../services/pm-hq.service';
 import { CharterPanel } from './charter-panel';
 import { DelegationPanel, MandateCard } from './delegation-panel';
@@ -60,14 +61,17 @@ const DRAFTING_JOB: Partial<Record<string, PmJobKind>> = {
   report_drafting: 'report',
 };
 
-const BackLink = () => (
-  <Link
-    to="/pm-hq/projects"
-    className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
-  >
-    <Icon name="chevronLeft" className="size-4" /> Projects
-  </Link>
-);
+function BackLink() {
+  const { backTo, backLabel } = useBackOrigin({ to: '/pm-hq/projects', label: 'Projects' });
+  return (
+    <Link
+      to={backTo}
+      className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
+    >
+      <Icon name="chevronLeft" className="size-4" /> {backLabel}
+    </Link>
+  );
+}
 
 /** Opens the panel a link from the Inbox asks for (`?buka=charter_review:<id>`). */
 function panelFromParam(value: string | null): Panel | null {
@@ -119,7 +123,14 @@ export function PmProjectDetailPage() {
 
   // The Inbox link is used once; drop it from the URL so a refresh does not reopen it.
   useEffect(() => {
-    if (searchParams.has('buka')) setSearchParams({}, { replace: true });
+    if (searchParams.has('buka'))
+      setSearchParams(
+        (current) => {
+          current.delete('buka');
+          return current;
+        },
+        { replace: true },
+      );
   }, [searchParams, setSearchParams]);
 
   const reload = useCallback(

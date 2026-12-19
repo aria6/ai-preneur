@@ -19,6 +19,7 @@ import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import { formatDateTime } from '../../../lib/format';
 import * as adminService from '../../../services/social-admin.service';
+import { useBackOrigin } from '../../../lib/back-origin';
 import { AccountDetailHeader } from '../accounts/AccountDetailHeader';
 import { Pagination } from '../analysis/Pagination';
 import {
@@ -29,8 +30,9 @@ import {
   TAB_LABELS,
   timeOfDay,
 } from './admin-ui';
-import { useAdminOrigin } from './admin-origin';
 import { ReviewModal } from './ReviewModal';
+
+const ADMIN_LIST = { to: '/social/admin', label: 'Admin Sosmed AIgent' };
 
 type View = AdminTab;
 const VIEWS: readonly View[] = ADMIN_TABS;
@@ -54,7 +56,7 @@ function useView(): [View, (view: View) => void] {
 }
 
 function BackLink() {
-  const { backTo, backLabel } = useAdminOrigin();
+  const { backTo, backLabel } = useBackOrigin(ADMIN_LIST);
   return (
     <Link
       to={backTo}
@@ -313,7 +315,7 @@ export function AdminDetailPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.SOCIAL_ADMIN_MANAGE);
   const [view, setView] = useView();
-  const origin = useAdminOrigin();
+  const origin = useBackOrigin(ADMIN_LIST);
   const [account, setAccount] = useState<AdminAccountDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);

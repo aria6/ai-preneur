@@ -16,6 +16,7 @@ import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../../components/ui/Modal';
 import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
+import { withOrigin } from '../../../lib/back-origin';
 import * as smService from '../../../services/pm-social.service';
 import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
@@ -440,7 +441,10 @@ export function SmManagerDetailPage() {
               {
                 label: 'Project di PM HQ',
                 icon: 'briefcase',
-                onSelect: () => navigate(`/pm-hq/projects/${project.id}`),
+                onSelect: () =>
+                  navigate(
+                    withOrigin(`/pm-hq/projects/${project.id}`, `/social/manager/${projectId}`),
+                  ),
               },
               ...(canManage && active
                 ? [
