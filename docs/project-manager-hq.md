@@ -251,8 +251,9 @@ dipasang/diganti, Admin Sosmed dinyalakan untuk akun itu (`SocialMediaLookup.ena
 Otomatis tidak diubah, tetap mati kecuali owner menyalakannya). Best effort: gagal tidak menghentikan campaign.
 Bila owner mematikannya, campaign tidak menyalakannya lagi (kecuali akun dipasang ulang). Setelah campaign
 selesai Admin Sosmed tetap menyala; owner mematikannya sendiri. Halaman campaign menampilkan kartu
-**Admin Sosmed** (`adminSosmed` di detail: aktif/mati, Mode Otomatis, draf yang menunggu, balasan gagal, error
-tarikan terakhir) dengan tautan ke `/social/admin/:accountId`. Suara audiens juga mencatat item yang belum
+**Akun campaign** (`account-card.tsx`): akun + Ganti, tautan Performance & Admin Sosmed (kembali ke campaign
+lewat `?from=`), dan status Admin Sosmed (`adminSosmed` di detail: aktif/mati, Mode Otomatis, draf menunggu,
+balasan gagal, error tarikan terakhir). Suara audiens juga mencatat item yang belum
 dipilah AI (`unsorted`).
 
 ### Sistem → Penyimpanan Aset

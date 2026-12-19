@@ -22,7 +22,7 @@ import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
 import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-ui';
 import { AccountPicker } from '../accounts/AccountPicker';
-import { AdminSosmedCard } from './admin-sosmed-card';
+import { CampaignAccountCard } from './account-card';
 import { ContentCalendar } from './ContentCalendar';
 import { ContentPanel } from './content-review';
 import { productionStatus } from './production-status';
@@ -413,18 +413,20 @@ export function SmManagerDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{project.goal}</p>
           {open && (
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
-              <span>
-                Akun: {open.accountUsername ? `@${open.accountUsername}` : 'belum dipilih'}
-                {canManage && active && open.status !== 'waiting_account' && (
-                  <button
-                    type="button"
-                    className="ml-1 font-medium text-primary-700 hover:underline"
-                    onClick={() => setAccountOpen(true)}
-                  >
-                    {open.accountId ? 'Ganti' : 'Pilih'}
-                  </button>
-                )}
-              </span>
+              {!open.accountId && (
+                <span>
+                  Akun: belum dipilih
+                  {canManage && active && open.status !== 'waiting_account' && (
+                    <button
+                      type="button"
+                      className="ml-1 font-medium text-primary-700 hover:underline"
+                      onClick={() => setAccountOpen(true)}
+                    >
+                      Pilih
+                    </button>
+                  )}
+                </span>
+              )}
               <span>Bahasa: {SM_LANGUAGE_LABELS[open.language]}</span>
               <span>Mulai: {formatDay(open.startDate)}</span>
             </p>
@@ -438,21 +440,6 @@ export function SmManagerDetailPage() {
                 icon: 'inbox',
                 onSelect: () => setMandateOpen(true),
               },
-              ...(open?.accountId && can(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW)
-                ? [
-                    {
-                      label: 'Performance akun',
-                      icon: 'chart' as const,
-                      onSelect: () =>
-                        navigate(
-                          withOrigin(
-                            `/social/performance/${open.accountId}`,
-                            `/social/manager/${projectId}`,
-                          ),
-                        ),
-                    },
-                  ]
-                : []),
               {
                 label: 'Project di PM HQ',
                 icon: 'briefcase',
@@ -479,6 +466,22 @@ export function SmManagerDetailPage() {
       {actionError && <Alert className="mb-4">{actionError}</Alert>}
       <div className="space-y-5">
         {step}
+
+        {open?.accountId && (
+          <CampaignAccountCard
+            projectId={projectId}
+            accountId={open.accountId}
+            username={open.accountUsername}
+            admin={detail.adminSosmed}
+            onChange={
+              canManage && active && open.status !== 'waiting_account'
+                ? () => setAccountOpen(true)
+                : null
+            }
+            canPerformance={can(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW)}
+            canAdmin={can(PERMISSIONS.SOCIAL_ADMIN_VIEW)}
+          />
+        )}
 
         {produceFailed && (
           <Alert variant="warning">
@@ -520,14 +523,6 @@ export function SmManagerDetailPage() {
               productionOf={(item) => productionStatus(item, detail)}
             />
           </Card>
-        )}
-
-        {detail.adminSosmed && (
-          <AdminSosmedCard
-            status={detail.adminSosmed}
-            canOpen={can(PERMISSIONS.SOCIAL_ADMIN_VIEW)}
-            projectId={projectId}
-          />
         )}
 
         <EvaluationPanel evaluations={detail.evaluations} />
