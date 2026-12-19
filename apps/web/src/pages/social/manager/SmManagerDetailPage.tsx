@@ -464,7 +464,7 @@ export function SmManagerDetailPage() {
       </div>
 
       {actionError && <Alert className="mb-4">{actionError}</Alert>}
-      <div className="space-y-5">
+      <div className="space-y-3">
         {step}
 
         {open?.accountId && (

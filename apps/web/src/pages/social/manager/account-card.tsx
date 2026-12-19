@@ -97,8 +97,10 @@ export function CampaignAccountCard({
                 ? `${admin.waiting} draf balasan menunggu keputusan anda`
                 : 'Tidak ada draf balasan yang menunggu'
               : 'Komentar dan DM akun ini tidak ditarik dan tidak dibalas'}
-            {admin.enabled && admin.failed > 0 && ` · ${admin.failed} balasan gagal terkirim`}
           </span>
+          {admin.enabled && admin.failed > 0 && (
+            <Badge color="red">{admin.failed} balasan gagal terkirim</Badge>
+          )}
         </div>
       )}
       {admin?.lastPullError && (
