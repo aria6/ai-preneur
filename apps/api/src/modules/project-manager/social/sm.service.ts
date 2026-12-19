@@ -306,10 +306,28 @@ function toContentDto(
   };
 }
 
+type ContentSummary = { ref: string; status: string; scheduledAt: Date };
+
+/** Content progress of a campaign (null without a calendar). */
+function contentStats(contents: readonly ContentSummary[]): SmMandateItemDto['contentStats'] {
+  const counted = contents
+    .filter((c) => c.status !== 'cancelled')
+    .toSorted((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+  if (counted.length === 0) return null;
+  const next = counted.find((c) => c.status !== 'published');
+  return {
+    total: counted.length,
+    published: counted.filter((c) => c.status === 'published').length,
+    review: counted.filter((c) => c.status === 'review').length,
+    next: next ? { ref: next.ref, at: next.scheduledAt.toISOString() } : null,
+  };
+}
+
 function toItem(
   row: MandateWithProject,
   campaign: PmSmCampaignRow | undefined,
   openDecisions: number,
+  contents: readonly ContentSummary[] = [],
 ): SmMandateItemDto {
   return {
     mandate: toMandateDto(row.mandate),
@@ -322,6 +340,7 @@ function toItem(
     },
     campaign: campaign ? toCampaignDto(campaign) : null,
     openDecisions,
+    contentStats: campaign && campaign.status !== 'cancelled' ? contentStats(contents) : null,
   };
 }
 
@@ -554,7 +573,7 @@ export function createSmService(deps: {
     }
     return {
       adminSosmed,
-      ...toItem(row, campaign, counts.get(projectId) ?? 0),
+      ...toItem(row, campaign, counts.get(projectId) ?? 0, live ? contents : []),
       strategies:
         campaign && campaign.status !== 'cancelled'
           ? documents
@@ -613,9 +632,19 @@ export function createSmService(deps: {
       const rows = await sm.listMandates();
       const campaigns = await sm.campaignsOf(rows.map((row) => row.mandate.id));
       const counts = await sm.openDecisionCounts();
-      return rows.map((row) =>
-        toItem(row, campaignOf(campaigns, row.mandate.id), counts.get(row.project.id) ?? 0),
+      const shown = rows.map((row) => campaignOf(campaigns, row.mandate.id));
+      const summaries = await sm.contentSummaries(
+        shown.flatMap((campaign) => (campaign ? [campaign.id] : [])),
       );
+      return rows.map((row, index) => {
+        const campaign = shown[index];
+        return toItem(
+          row,
+          campaign,
+          counts.get(row.project.id) ?? 0,
+          campaign ? summaries.filter((c) => c.campaignId === campaign.id) : [],
+        );
+      });
     },
 
     detail,

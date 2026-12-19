@@ -123,6 +123,21 @@ export function createSmRepository(db: DatabaseExecutor) {
       if (values.length > 0) await db.insert(pmSmContents).values(values);
     },
 
+    /** Status, ref and schedule of the contents of several campaigns (list stats). */
+    async contentSummaries(campaignIds: string[]) {
+      if (campaignIds.length === 0) return [];
+      return db
+        .select({
+          campaignId: pmSmContents.campaignId,
+          ref: pmSmContents.ref,
+          status: pmSmContents.status,
+          scheduledAt: pmSmContents.scheduledAt,
+        })
+        .from(pmSmContents)
+        .where(inArray(pmSmContents.campaignId, campaignIds))
+        .orderBy(asc(pmSmContents.scheduledAt));
+    },
+
     async listContents(campaignId: string): Promise<PmSmContentRow[]> {
       return db
         .select()
