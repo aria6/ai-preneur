@@ -1,7 +1,7 @@
 import { useSearchParams } from 'react-router';
 
 /** Query parameter carrying the page Admin Sosmed was opened from (e.g. a campaign). */
-export const ORIGIN_PARAM = 'dari';
+export const ORIGIN_PARAM = 'from';
 
 /** Pages that may send the owner here and get them back (no open redirects). */
 const ORIGINS = [{ prefix: '/social/manager/', label: 'Social Media Manager AIgent' }] as const;
