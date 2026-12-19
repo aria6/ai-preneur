@@ -53,7 +53,10 @@ export function ActionMenu({
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((value) => !value)}
-        className="inline-flex h-10 w-6 items-center justify-center rounded text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400"
+        className={cn(
+          'inline-flex size-10 cursor-pointer items-center justify-center rounded-full text-slate-600 transition-colors hover:bg-slate-200/70 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-slate-400',
+          open && 'bg-slate-200/70 text-slate-900',
+        )}
       >
         <Icon name="dotsVertical" className="size-5" strokeWidth={3} />
       </button>
