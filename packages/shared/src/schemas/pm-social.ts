@@ -451,11 +451,25 @@ export const smProjectRefSchema = z.object({
 });
 export type SmProjectRefDto = z.infer<typeof smProjectRefSchema>;
 
+/** Content progress of a campaign, for the Manager list. */
+export const smContentStatsSchema = z.object({
+  /** Contents in the calendar (cancelled ones not counted). */
+  total: z.number().int(),
+  published: z.number().int(),
+  /** Videos waiting for the owner's review. */
+  review: z.number().int(),
+  /** The next content still to go out. */
+  next: z.object({ ref: z.string(), at: isoDate }).nullable(),
+});
+export type SmContentStatsDto = z.infer<typeof smContentStatsSchema>;
+
 export const smMandateItemSchema = z.object({
   mandate: pmMandateSchema,
   project: smProjectRefSchema,
   campaign: smCampaignSchema.nullable(),
   openDecisions: z.number().int(),
+  /** Null without a calendar. */
+  contentStats: smContentStatsSchema.nullable(),
 });
 export type SmMandateItemDto = z.infer<typeof smMandateItemSchema>;
 
