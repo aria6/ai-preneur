@@ -64,6 +64,14 @@ import {
   type SmDirectorInput,
 } from './sm-director.js';
 import {
+  BD_SHAPES,
+  BD_STAGE_USES_WEB,
+  bdStagePrompt,
+  parseBdStage,
+  type BdStageContent,
+  type BdStageInput,
+} from './bd-prompts.js';
+import {
   parseSmDesigner,
   SM_DESIGNER_SHAPE,
   smDesignerPrompt,
@@ -143,6 +151,11 @@ export interface PmAi {
     input: SmEvaluationInput,
     signal: AbortSignal,
   ): Promise<{ content: ReturnType<typeof parseSmEvaluation>; meta: Meta }>;
+  /** BD Manager AIgent: one Business Case stage (web search except the conclusion). */
+  bdStage(
+    input: BdStageInput,
+    signal: AbortSignal,
+  ): Promise<{ content: BdStageContent; meta: Meta }>;
 }
 
 function todayInJakarta(): string {
@@ -168,6 +181,11 @@ const SHAPES = {
   sm_creator: SM_CREATOR_SHAPE,
   sm_designer: SM_DESIGNER_SHAPE,
   sm_evaluation: SM_EVALUATION_SHAPE,
+  bd_model: BD_SHAPES.model,
+  bd_capital: BD_SHAPES.capital,
+  bd_pricing: BD_SHAPES.pricing,
+  bd_projection: BD_SHAPES.projection,
+  bd_conclusion: BD_SHAPES.conclusion,
 } as const;
 
 export function createPmAi(deps: {
@@ -347,6 +365,19 @@ export function createPmAi(deps: {
         parseSmEvaluation,
       );
       return { content: value, meta };
+    },
+
+    async bdStage(input, signal) {
+      const web = BD_STAGE_USES_WEB[input.stage];
+      const { value, meta } = await runParsed(
+        `bd_${input.stage}`,
+        bdStagePrompt(input, todayInJakarta()),
+        web
+          ? { tools: 'web', timeoutMs: taskTimeoutMs, maxTurns: 30, signal }
+          : { tools: 'none', timeoutMs: REPORT_TIMEOUT_MS, maxTurns: 3, signal },
+        (text) => parseBdStage(input.stage, text),
+      );
+      return { content: value, meta: { ...meta, stage: input.stage } };
     },
 
     async report(input, signal) {

@@ -29,7 +29,9 @@ setiap langkah, owner mengonfirmasi setiap langkah.
      prasyaratnya selesai/dibatalkan.
    - Task **manual**: owner menandai selesai + catatan (catatan ikut dibaca AI).
    - Task **departemen**: “Menunggu departemen”. Mandat Social Media dijalankan oleh **Social Media
-     Manager AIgent** (lihat di bawah); departemen lain belum tersedia.
+     Manager AIgent** (lihat di bawah); mandat Business Development oleh **BD Manager AIgent**
+     (business case, mulai otomatis saat syaratnya selesai — lihat `docs/bd-manager.md`);
+     departemen lain belum tersedia.
 5. **Laporan akhir** (AI, tanpa tool) dipicu owner saat kerja dirasa cukup (tidak bisa selama ada task yang
    dikerjakan AI atau menunggu review): jawaban atas goal, verdict Go/Pivot/Kill (hanya goal validasi),
    penilaian ukuran sukses, temuan, langkah berikutnya. → ✅ owner: Setujui (project selesai) / Minta revisi /

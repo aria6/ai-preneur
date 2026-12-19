@@ -164,6 +164,28 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   },
   {
     type: 'group',
+    id: 'business-development',
+    label: 'Business Development AIgency',
+    icon: 'chart',
+    children: [
+      {
+        type: 'link',
+        to: '/bd/manager',
+        label: 'BD Manager AIgent',
+        icon: 'briefcase',
+        permission: PERMISSIONS.BD_MANAGER_VIEW,
+      },
+      {
+        type: 'link',
+        to: '/bd/settings',
+        label: 'Kriteria Proyeksi',
+        icon: 'settings',
+        permission: PERMISSIONS.BD_MANAGER_VIEW,
+      },
+    ],
+  },
+  {
+    type: 'group',
     id: 'system',
     label: 'Sistem',
     icon: 'system',

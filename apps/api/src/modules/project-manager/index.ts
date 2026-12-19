@@ -22,6 +22,8 @@ import { createPmDrafts } from './pm.drafts.js';
 import { createPmRouter } from './pm.routes.js';
 import { createPmService } from './pm.service.js';
 import { createPmWorker, type PmWorker } from './pm.worker.js';
+import { createBdJobs } from './bd/bd.jobs.js';
+import { createBdService } from './bd/bd.service.js';
 import { createVideoRepo } from './social/sm.video-repo.js';
 import { createSmJobs } from './social/sm.jobs.js';
 import { createRenderWorker, type RenderWorker } from './social/sm.render-worker.js';
@@ -97,6 +99,7 @@ export function createPmModuleRouter(
       renders: deps.renderWorker,
       runner: deps.campaignRunner,
     }),
+    bd: createBdService({ db: deps.db, logger: deps.logger, worker: deps.worker }),
   });
 }
 
@@ -126,6 +129,7 @@ export function createPmHqWorker(
           : null,
       onRendersQueued: () => deps.renderWorker?.wake(),
     }),
+    bd: createBdJobs({ db: deps.db, logger: deps.logger, ai }),
     slot: deps.slot,
     intervalMs: deps.config.workerIntervalMs,
   });

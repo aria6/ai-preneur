@@ -31,6 +31,9 @@ import { DataCollectionListPage } from '../pages/social/analysis/DataCollectionL
 import { BatchDetailPage } from '../pages/social/BatchDetailPage';
 import { PerformanceDetailPage } from '../pages/social/performance/PerformanceDetailPage';
 import { AccountsPage } from '../pages/social/accounts/AccountsPage';
+import { BdManagerDetailPage } from '../pages/bd/BdManagerDetailPage';
+import { BdManagerListPage } from '../pages/bd/BdManagerListPage';
+import { BdSettingsPage } from '../pages/bd/BdSettingsPage';
 import { SmManagerDetailPage } from '../pages/social/manager/SmManagerDetailPage';
 import { SmManagerListPage } from '../pages/social/manager/SmManagerListPage';
 import { SmVideoSettingsPage } from '../pages/social/manager/SmVideoSettingsPage';
@@ -128,6 +131,30 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.SOCIAL_PUBLISHER_VIEW}>
             <AccountsPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'bd/manager',
+        element: (
+          <RequirePermission permission={PERMISSIONS.BD_MANAGER_VIEW}>
+            <BdManagerListPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'bd/manager/:projectId',
+        element: (
+          <RequirePermission permission={PERMISSIONS.BD_MANAGER_VIEW}>
+            <BdManagerDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'bd/settings',
+        element: (
+          <RequirePermission permission={PERMISSIONS.BD_MANAGER_VIEW}>
+            <BdSettingsPage />
           </RequirePermission>
         ),
       },

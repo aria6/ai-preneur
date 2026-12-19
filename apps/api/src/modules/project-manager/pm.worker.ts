@@ -24,6 +24,7 @@ import { ideaSnapshotOf, taskResultsOf } from './pm.mappers.js';
 import { createPmRepository, type PmDocumentKind } from './pm.repository.js';
 import { advanceProject } from './pm.workflow.js';
 import type { BankIdeaLookup } from '../bank-idea/index.js';
+import { BdJobDiscarded, type BdJobs } from './bd/bd.jobs.js';
 import { SmJobDiscarded, type SmJobs } from './social/sm.jobs.js';
 
 const HEARTBEAT_MS = 30_000;
@@ -78,10 +79,12 @@ export function createPmWorker(deps: {
   ideas: Pick<BankIdeaLookup, 'brief'>;
   /** Social Media Manager AIgent jobs (kinds sm_*). */
   social: SmJobs;
+  /** BD Manager AIgent jobs (kind bd_stage). */
+  bd: BdJobs;
   slot: AiSlot;
   intervalMs: number;
 }): PmWorker {
-  const { db, logger, ai, ideas, social, slot, intervalMs } = deps;
+  const { db, logger, ai, ideas, social, bd, slot, intervalMs } = deps;
   const repo = createPmRepository(db);
 
   let timer: NodeJS.Timeout | undefined;
@@ -422,6 +425,8 @@ export function createPmWorker(deps: {
       else if (job.kind === 'sm_produce') await social.produce(job, project, controller.signal);
       else if (job.kind === 'sm_evaluation') await social.evaluate(job, project, controller.signal);
       else if (job.kind === 'sm_theme') await social.theme(job, project, controller.signal);
+      else if (job.kind === 'bd_stage')
+        await bd.stage(job, project, await projectContext(project, ideas), controller.signal);
       else await runReport(job, project, controller.signal);
       logger.info('PM HQ job succeeded', {
         jobId: job.id,
@@ -430,7 +435,11 @@ export function createPmWorker(deps: {
       });
     } catch (error) {
       const durationMs = Date.now() - started;
-      if (error instanceof Discarded || error instanceof SmJobDiscarded) {
+      if (
+        error instanceof Discarded ||
+        error instanceof SmJobDiscarded ||
+        error instanceof BdJobDiscarded
+      ) {
         await repo.finishJob(job.id, 'cancelled', { durationMs: null });
         return;
       }

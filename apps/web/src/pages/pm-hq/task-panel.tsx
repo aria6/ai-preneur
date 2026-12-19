@@ -39,7 +39,9 @@ function TaskResults({ task }: { task: PmTaskDto }) {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-slate-900">Hasil HQ</h3>
+        <h3 className="text-sm font-semibold text-slate-900">
+          {task.assignee === 'department' ? 'Laporan departemen' : 'Hasil HQ'}
+        </h3>
         {results.length > 1 &&
           results.map((result) => (
             <button
@@ -241,7 +243,27 @@ export function TaskPanel({
       {task.assignee === 'department' &&
         task.department &&
         task.status === 'waiting_department' &&
-        !progress && (
+        !progress &&
+        task.department === 'business_development' && (
+          <Alert variant="info">
+            <p>
+              Dikerjakan {PM_DEPARTMENT_INFO[task.department].manager}: business case disusun tahap
+              demi tahap dan anda review di sana. Task ini selesai otomatis saat kesimpulannya anda
+              setujui.
+            </p>
+            <Link
+              to={`/bd/manager/${projectId}`}
+              className="mt-2 inline-flex items-center gap-1 font-medium text-primary-700 hover:underline"
+            >
+              Buka business case <Icon name="external" className="size-3.5" />
+            </Link>
+          </Alert>
+        )}
+      {task.assignee === 'department' &&
+        task.department &&
+        task.status === 'waiting_department' &&
+        !progress &&
+        !PM_DEPARTMENT_INFO[task.department].available && (
           <Alert variant="info">
             Mandat sudah dikirim ke {PM_DEPARTMENT_INFO[task.department].manager}. Departemen ini{' '}
             {PM_DEPARTMENT_INFO[task.department].availabilityNote.toLowerCase()}, jadi task menunggu
@@ -249,7 +271,10 @@ export function TaskPanel({
           </Alert>
         )}
 
-      {task.assignee === 'hq' && <TaskResults task={task} />}
+      {(task.assignee === 'hq' ||
+        (task.department === 'business_development' && task.results.length > 0)) && (
+        <TaskResults task={task} />
+      )}
       {task.assignee === 'owner' && (
         <OwnerTaskForm task={task} busy={busy} canManage={can} actions={actions} />
       )}

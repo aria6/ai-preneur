@@ -8,6 +8,7 @@
  */
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
   date,
   index,
@@ -86,6 +87,8 @@ export const pmDecisionKind = pgEnum('pm_decision_kind', [
   'sm_content_review',
   /** A content piece needs the owner: postponed (not approved in time) or failed. */
   'sm_content_issue',
+  /** A Business Case stage is ready for the owner (BD Manager AIgent). */
+  'bd_stage_review',
 ]);
 export const pmDecisionStatus = pgEnum('pm_decision_status', ['open', 'resolved']);
 export const pmDecisionResolution = pgEnum('pm_decision_resolution', [
@@ -106,6 +109,8 @@ export const pmJobKind = pgEnum('pm_job_kind', [
   'sm_evaluation',
   /** AI Designer: 3 video themes (color palettes) for the campaign. */
   'sm_theme',
+  /** BD Manager AIgent: drafts the case's current stage. */
+  'bd_stage',
 ]);
 export const pmJobStatus = pgEnum('pm_job_status', [
   'queued',
@@ -530,3 +535,71 @@ export const pmSmThemes = pgTable('pm_sm_themes', {
 });
 
 export type PmSmThemeRow = typeof pmSmThemes.$inferSelect;
+
+// ---- BD Manager AIgent (Business Development department of PM HQ) ----------------------
+
+export const pmBdCaseStatus = pgEnum('pm_bd_case_status', [
+  'drafting',
+  'review',
+  'completed',
+  'cancelled',
+]);
+export const pmBdStage = pgEnum('pm_bd_stage', [
+  'model',
+  'capital',
+  'pricing',
+  'projection',
+  'conclusion',
+]);
+export const pmBdCapitalVersion = pgEnum('pm_bd_capital_version', ['minimal', 'ideal']);
+
+/**
+ * One Business Case per business development mandate. Each stage's content (shared
+ * BdModelContent, BdCapitalContent …) lives in its own column; the column of `stage`
+ * holds the draft while `status` = review. Totals are computed, never stored.
+ */
+export const pmBdCases = pgTable(
+  'pm_bd_cases',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => pmProjects.id, { onDelete: 'cascade' }),
+    mandateId: uuid()
+      .notNull()
+      .references(() => pmMandates.id, { onDelete: 'cascade' }),
+    status: pmBdCaseStatus().notNull().default('drafting'),
+    stage: pmBdStage().notNull().default('model'),
+    capitalVersion: pmBdCapitalVersion().notNull().default('minimal'),
+    model: jsonb(),
+    capital: jsonb(),
+    pricing: jsonb(),
+    projection: jsonb(),
+    conclusion: jsonb(),
+    /** Numbers changed after the conclusion was written. */
+    conclusionStale: boolean().notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    completedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index('pm_bd_cases_project_idx').on(t.projectId),
+    // One open case per mandate (a cancelled one may be followed by a new one).
+    uniqueIndex('pm_bd_cases_one_open_per_mandate')
+      .on(t.mandateId)
+      .where(sql`${t.status} <> 'cancelled'`),
+  ],
+);
+export type PmBdCaseRow = typeof pmBdCases.$inferSelect;
+
+/** Single row (id = 1): Kriteria Proyeksi the conclusion is checked against. */
+export const pmBdSettings = pgTable('pm_bd_settings', {
+  id: integer().primaryKey().default(1),
+  paybackNormalMaxMonths: integer().notNull().default(12),
+  paybackPessimisticMaxMonths: integer().notNull().default(24),
+  maxCapital: bigint({ mode: 'number' }),
+  targetMonthlyProfit: bigint({ mode: 'number' }),
+  updatedById: uuid(),
+  updatedAt: updatedAt(),
+});
+export type PmBdSettingsRow = typeof pmBdSettings.$inferSelect;
