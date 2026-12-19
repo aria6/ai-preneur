@@ -257,8 +257,11 @@ function NextText({ item }: { item: SmMandateItemDto }) {
   }
   if (status === 'running' && next) {
     return (
-      <span className="truncate">
-        Tayang berikutnya: {next.ref} · {nextFormatter.format(new Date(next.at))}
+      <span className="inline-flex min-w-0 items-center gap-1">
+        <Icon name="calendar" className="size-3.5 shrink-0 text-slate-400" />
+        <span className="truncate">
+          Tayang berikutnya {next.ref} · {nextFormatter.format(new Date(next.at))}
+        </span>
       </span>
     );
   }
@@ -289,7 +292,7 @@ function CampaignCard({ item }: { item: SmMandateItemDto }) {
         <CampaignStepper item={item} />
       </div>
       <div className="flex-1" />
-      <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+      <div className="mt-3 flex flex-col gap-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
         <AccountText item={item} />
         <NextText item={item} />
       </div>
