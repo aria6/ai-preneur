@@ -470,7 +470,7 @@ export function SmManagerListPage() {
                   setSearchParams(key === 'running' ? {} : { lihat: key }, { replace: true })
                 }
                 className={cn(
-                  'h-8 rounded-md px-3 text-sm sm:px-4',
+                  'inline-flex h-8 items-center rounded-md px-3 text-sm sm:px-4',
                   tab === key
                     ? 'bg-primary-600 font-medium text-white'
                     : 'text-slate-600 hover:bg-slate-100',
@@ -478,7 +478,14 @@ export function SmManagerListPage() {
               >
                 {TAB_LABELS[key]}
                 {key === 'decision' && decisionCount > 0 && (
-                  <span className="ml-1.5 tabular-nums">{decisionCount}</span>
+                  <span
+                    className={cn(
+                      'ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums',
+                      tab === key ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800',
+                    )}
+                  >
+                    {decisionCount}
+                  </span>
                 )}
               </button>
             ))}
