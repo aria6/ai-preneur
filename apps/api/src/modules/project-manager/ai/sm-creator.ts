@@ -1,4 +1,6 @@
 import {
+  SM_AUDIENCE_LABEL_NAMES,
+  SM_AUDIENCE_LABELS,
   SM_LANGUAGE_LABELS,
   SM_COMPOSE_CONNECTORS,
   SM_COMPOSE_LAYOUTS,
@@ -18,6 +20,7 @@ import {
 } from '@ai-preneur/shared';
 
 import { extractJson, OutputError } from '../../../core/ai/json-output.js';
+import type { SocialAudienceData } from '../../social-media/index.js';
 import { RULES } from './prompts.js';
 
 /**
@@ -371,10 +374,12 @@ export interface SmEvaluationInput {
   missed: { ref: string; title: string; status: string; reason: string | null }[];
   /** Why Instagram numbers could not be read, if so. */
   insightsError: string | null;
+  /** Comments/DMs handled by Admin Sosmed in the period; null = no account / not readable. */
+  audience: SocialAudienceData | null;
 }
 
 export const SM_EVALUATION_SHAPE =
-  '{ "summary": "", "learnings": [""], "recommendations": [""], "kpis": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }] }';
+  '{ "summary": "", "learnings": [""], "recommendations": [""], "kpis": [{ "metric": "", "target": "", "actual": "", "status": "unclear" }], "audience": [""] }';
 
 export function smEvaluationPrompt(input: SmEvaluationInput, today: string): string {
   const fmt = (value: number | null) => (value === null ? '–' : String(value));
@@ -398,6 +403,8 @@ export function smEvaluationPrompt(input: SmEvaluationInput, today: string): str
         .join('\n\n')
     : '';
 
+  const audience = audienceBlock(input.audience);
+
   const task = input.final
     ? `Ini evaluasi TERAKHIR sekaligus LAPORAN DEPARTEMEN ke Project Manager HQ: simpulkan seluruh campaign (gunakan juga <sebelumnya>), apakah mandat & ukuran sukses tercapai, dan apa yang sebaiknya dilakukan berikutnya.`
     : `Ini evaluasi MINGGU ke-${input.week}. Rekomendasimu akan dipakai Creator untuk naskah minggu depan, jadi buat yang konkret dan bisa langsung diterapkan pada naskah (hook, panjang, topik, CTA, jam tayang).`;
@@ -420,6 +427,9 @@ ${posts}
 
 Tidak tayang (ditunda/gagal/batal):
 ${missed}
+
+Suara audiens (komentar & DM yang ditangani Admin Sosmed${input.final ? ', seluruh campaign' : ''}):
+${audience}
 ${earlier ? `\n<sebelumnya>\n${earlier}\n</sebelumnya>` : ''}
 </data>
 
@@ -428,14 +438,42 @@ Isi JSON (Bahasa Indonesia, untuk owner — jelas, tanpa istilah teknis yang tid
 - learnings: 2–5 pelajaran, satu kalimat masing-masing.
 - recommendations: 2–5 ${input.final ? 'langkah berikutnya untuk HQ/owner' : 'perubahan konkret untuk naskah minggu depan'}.
 - kpis: status tiap ukuran sukses campaign (metric, target, actual dari data, status met/not_met/unclear).
+- audience: 0–4 kalimat tentang apa yang paling sering ditanyakan, dikeluhkan, atau diminati audiens menurut "Suara audiens" (tema, bukan kutipan; tanpa nama/username). Kosongkan bila tidak ada contoh. Pertanyaan atau keluhan yang berulang juga layak masuk recommendations (mis. dijadikan topik konten).
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
 ${SM_EVALUATION_SHAPE}`;
 }
 
-export function parseSmEvaluation(
-  text: string,
-): Pick<SmEvaluationContent, 'summary' | 'learnings' | 'recommendations' | 'kpis'> {
+const AUDIENCE_KIND = { comment: 'komentar', dm: 'DM' } as const;
+
+function audienceBlock(audience: SocialAudienceData | null): string {
+  if (!audience) return '(tidak tersedia)';
+  if (!audience.enabled) return '(Admin Sosmed belum aktif untuk akun ini)';
+  const labels = [
+    ...SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0).map(
+      (label) => `${SM_AUDIENCE_LABEL_NAMES[label]} ${audience.byLabel[label]}`,
+    ),
+    ...(audience.unsorted > 0 ? [`belum dipilah ${audience.unsorted}`] : []),
+  ].join(', ');
+  const samples = audience.samples.length
+    ? audience.samples
+        .map(
+          (sample) =>
+            `- (${AUDIENCE_KIND[sample.kind]}, ${SM_AUDIENCE_LABEL_NAMES[sample.label].toLowerCase()}) ${sample.text.replace(/\s+/g, ' ')}`,
+        )
+        .join('\n')
+    : '(tidak ada pertanyaan, keluhan, atau calon pembeli)';
+  return `${audience.comments} komentar, ${audience.dms} DM${labels ? ` — ${labels}` : ''}; ${audience.replied} dibalas, ${audience.waiting} menunggu owner.
+Contoh (pertanyaan/keluhan/calon pembeli, terpenting dulu):
+${samples}`;
+}
+
+export function parseSmEvaluation(text: string): Pick<
+  SmEvaluationContent,
+  'summary' | 'learnings' | 'recommendations' | 'kpis'
+> & {
+  audienceHighlights: string[];
+} {
   const value = record(extractJson(text));
   const summary =
     typeof value.summary === 'string'
@@ -466,5 +504,6 @@ export function parseSmEvaluation(
     learnings: strings(value.learnings),
     recommendations: strings(value.recommendations),
     kpis,
+    audienceHighlights: strings(value.audience).slice(0, 4),
   };
 }

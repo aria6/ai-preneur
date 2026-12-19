@@ -10,6 +10,8 @@ import {
 import {
   needsDirection,
   recipeScreens,
+  SM_AUDIENCE_LABEL_NAMES,
+  SM_AUDIENCE_LABELS,
   SM_CONTENT_STATUS_LABELS,
   SM_LANGUAGE_LABELS,
   SM_PALETTE_COLORS,
@@ -28,7 +30,11 @@ import { PictureLibrary } from '@ai-preneur/video';
 import type { VideoConfig } from '../../../config/env.js';
 import { AiError } from '../../../core/ai/llm-runner.js';
 import type { Logger } from '../../../core/logger.js';
-import type { SocialMediaLookup, SocialPostSummary } from '../../social-media/index.js';
+import type {
+  SocialAudienceData,
+  SocialMediaLookup,
+  SocialPostSummary,
+} from '../../social-media/index.js';
 import type { PmAi } from '../ai/pm-ai.js';
 import type { ProjectContext } from '../ai/prompts.js';
 import { createPmRepository } from '../pm.repository.js';
@@ -511,6 +517,23 @@ export function createSmJobs(deps: {
           saved: post?.saved ?? null,
         };
       });
+      // Suara audiens from Admin Sosmed: the week, or the whole campaign for the final report.
+      let audience: SocialAudienceData | null = null;
+      if (campaign.accountId) {
+        try {
+          audience = await social.audience(
+            campaign.accountId,
+            new Date(`${final ? campaign.startDate : periodStart}T00:00:00+07:00`),
+            new Date(`${periodEnd}T23:59:59+07:00`),
+          );
+        } catch (error) {
+          logger.warn('Campaign evaluation: audience summary unavailable', {
+            projectId: project.id,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+
       const earlier = final
         ? (await pm.listDocuments(project.id))
             .filter((doc) => doc.kind === 'sm_evaluation')
@@ -520,7 +543,10 @@ export function createSmJobs(deps: {
         : [];
 
       const started = Date.now();
-      const { content, meta } = await ai.smEvaluation(
+      const {
+        content: { audienceHighlights: highlights, ...content },
+        meta,
+      } = await ai.smEvaluation(
         {
           language: campaign.language as SmLanguage,
           accountUsername: campaign.accountUsername,
@@ -541,6 +567,7 @@ export function createSmJobs(deps: {
               reason: c.errorMessage,
             })),
           insightsError,
+          audience,
         },
         signal,
       );
@@ -551,6 +578,18 @@ export function createSmJobs(deps: {
         periodEnd,
         posts,
         ...content,
+        audience: audience
+          ? {
+              enabled: audience.enabled,
+              comments: audience.comments,
+              dms: audience.dms,
+              byLabel: audience.byLabel,
+              unsorted: audience.unsorted,
+              replied: audience.replied,
+              waiting: audience.waiting,
+              highlights,
+            }
+          : null,
       };
 
       let completed = false;
@@ -636,6 +675,25 @@ export function campaignFinished(contents: readonly PmSmContentRow[]): boolean {
 const numberText = (value: number | null) =>
   value === null ? '–' : new Intl.NumberFormat('id-ID').format(value);
 
+/** Suara audiens (Admin Sosmed) as a Markdown section, or '' for older evaluations. */
+function audienceMarkdown(audience: SmEvaluationContent['audience']): string {
+  if (!audience) return '';
+  if (!audience.enabled) return '### Suara audiens\nAdmin Sosmed belum aktif untuk akun ini.';
+  const labels = [
+    ...SM_AUDIENCE_LABELS.filter((label) => audience.byLabel[label] > 0).map(
+      (label) => `${SM_AUDIENCE_LABEL_NAMES[label]} ${audience.byLabel[label]}`,
+    ),
+    ...(audience.unsorted > 0 ? [`Belum dipilah ${audience.unsorted}`] : []),
+  ].join(', ');
+  return [
+    '### Suara audiens',
+    `${audience.comments} komentar dan ${audience.dms} DM${labels ? ` (${labels})` : ''}; ${audience.replied} dibalas, ${audience.waiting} masih menunggu keputusan owner.`,
+    audience.highlights.map((h) => `- ${h}`).join('\n'),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
 /** The evaluation as Markdown (the department's report on its HQ tasks). */
 export function evaluationMarkdown(report: SmEvaluationContent): string {
   const rows = report.posts
@@ -659,6 +717,7 @@ export function evaluationMarkdown(report: SmEvaluationContent): string {
     rows
       ? `### Konten tayang (minggu terakhir)\n| Ref | Konten | Views | Reach | Like | Komentar | Share | Simpan |\n|---|---|---|---|---|---|---|---|\n${rows}`
       : '',
+    audienceMarkdown(report.audience),
     report.learnings.length
       ? `### Pelajaran\n${report.learnings.map((l) => `- ${l}`).join('\n')}`
       : '',

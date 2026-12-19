@@ -271,6 +271,12 @@ draft from the account's campaign (Project Manager HQ: project, idea, approved s
 `[isi: ...]`. The page shows it as "draf AI" until the owner saves it. "Lengkapi dengan AI"
 re-drafts while keeping what is written.
 
+**PM HQ campaigns.** A Social Media Manager campaign switches Admin Sosmed on for its account when
+it starts on it (first strategy approval with an account, or attaching/changing the account); Mode
+Otomatis is left as it is. Its weekly evaluations (and the final report to HQ) read the period's
+items through `SocialMediaLookup.audience` (counts per label, sent, waiting, and question /
+complaint / lead texts without names) as "Suara audiens".
+
 **Instagram limits.** DMs can only be answered within **24 hours** of the person's latest message:
 older items become _Lewat 24 jam_. Needs `instagram_manage_comments` +
 `instagram_manage_messages` (Unified login) or the `instagram_business_*` equivalents, and the

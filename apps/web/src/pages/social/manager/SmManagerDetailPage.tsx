@@ -16,11 +16,13 @@ import { Icon } from '../../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../../components/ui/Modal';
 import { Spinner } from '../../../components/ui/Spinner';
 import { useAuth } from '../../../hooks/use-auth';
+import { withOrigin } from '../../../lib/back-origin';
 import * as smService from '../../../services/pm-social.service';
 import { MandateCard } from '../../pm-hq/delegation-panel';
 import { jobText } from '../../pm-hq/pm-ui';
 import { CampaignStatusBadge, formatDay, nextWeekWib, tomorrowWib } from './sm-ui';
 import { AccountPicker } from '../accounts/AccountPicker';
+import { CampaignAccountCard } from './account-card';
 import { ContentCalendar } from './ContentCalendar';
 import { ContentPanel } from './content-review';
 import { productionStatus } from './production-status';
@@ -411,18 +413,20 @@ export function SmManagerDetailPage() {
           <p className="mt-1 text-sm text-slate-600">{project.goal}</p>
           {open && (
             <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-slate-500">
-              <span>
-                Akun: {open.accountUsername ? `@${open.accountUsername}` : 'belum dipilih'}
-                {canManage && active && open.status !== 'waiting_account' && (
-                  <button
-                    type="button"
-                    className="ml-1 font-medium text-primary-700 hover:underline"
-                    onClick={() => setAccountOpen(true)}
-                  >
-                    {open.accountId ? 'Ganti' : 'Pilih'}
-                  </button>
-                )}
-              </span>
+              {!open.accountId && (
+                <span>
+                  Akun: belum dipilih
+                  {canManage && active && open.status !== 'waiting_account' && (
+                    <button
+                      type="button"
+                      className="ml-1 font-medium text-primary-700 hover:underline"
+                      onClick={() => setAccountOpen(true)}
+                    >
+                      Pilih
+                    </button>
+                  )}
+                </span>
+              )}
               <span>Bahasa: {SM_LANGUAGE_LABELS[open.language]}</span>
               <span>Mulai: {formatDay(open.startDate)}</span>
             </p>
@@ -439,7 +443,10 @@ export function SmManagerDetailPage() {
               {
                 label: 'Project di PM HQ',
                 icon: 'briefcase',
-                onSelect: () => navigate(`/pm-hq/projects/${project.id}`),
+                onSelect: () =>
+                  navigate(
+                    withOrigin(`/pm-hq/projects/${project.id}`, `/social/manager/${projectId}`),
+                  ),
               },
               ...(canManage && active
                 ? [
@@ -457,8 +464,24 @@ export function SmManagerDetailPage() {
       </div>
 
       {actionError && <Alert className="mb-4">{actionError}</Alert>}
-      <div className="space-y-5">
+      <div className="space-y-3">
         {step}
+
+        {open?.accountId && (
+          <CampaignAccountCard
+            projectId={projectId}
+            accountId={open.accountId}
+            username={open.accountUsername}
+            admin={detail.adminSosmed}
+            onChange={
+              canManage && active && open.status !== 'waiting_account'
+                ? () => setAccountOpen(true)
+                : null
+            }
+            canPerformance={can(PERMISSIONS.SOCIAL_PERFORMANCE_VIEW)}
+            canAdmin={can(PERMISSIONS.SOCIAL_ADMIN_VIEW)}
+          />
+        )}
 
         {produceFailed && (
           <Alert variant="warning">

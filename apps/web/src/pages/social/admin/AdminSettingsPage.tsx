@@ -15,8 +15,11 @@ import { useAuth } from '../../../hooks/use-auth';
 import { cn } from '../../../lib/cn';
 import { errorMessage } from '../../../lib/errors';
 import * as adminService from '../../../services/social-admin.service';
+import { useBackOrigin } from '../../../lib/back-origin';
 import { AutoSection } from './AutoSection';
 import { NotesSection } from './NotesSection';
+
+const ADMIN_LIST = { to: '/social/admin', label: 'Admin Sosmed AIgent' };
 
 const SECTIONS = [
   { id: 'otomatis', label: 'Mode Otomatis' },
@@ -41,6 +44,7 @@ export function AdminSettingsPage() {
   const { id = '' } = useParams();
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.SOCIAL_ADMIN_MANAGE);
+  const origin = useBackOrigin(ADMIN_LIST);
   const [account, setAccount] = useState<AdminAccountDto | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [poll, setPoll] = useState(0);
@@ -70,7 +74,7 @@ export function AdminSettingsPage() {
     return (
       <div className="space-y-4">
         <Link
-          to={`/social/admin/${id}`}
+          to={`/social/admin/${id}${origin.suffix}`}
           className="inline-flex items-center gap-1 text-sm text-slate-600 hover:text-slate-900"
         >
           <Icon name="chevronLeft" className="size-4" /> Kembali
@@ -111,7 +115,7 @@ export function AdminSettingsPage() {
   return (
     <>
       <Link
-        to={`/social/admin/${account.id}`}
+        to={`/social/admin/${account.id}${origin.suffix}`}
         className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
       >
         <Icon name="chevronLeft" className="size-4" /> @

@@ -413,6 +413,21 @@ export function createSmService(deps: {
   const sm = createSmRepository(db);
   const pm = createPmRepository(db);
 
+  /**
+   * A campaign's account gets Admin Sosmed switched on (Mode Otomatis stays off unless the
+   * owner turned it on). Best effort: never blocks the campaign.
+   */
+  async function enableAdmin(accountId: string): Promise<void> {
+    try {
+      await social.enableAdminSosmed(accountId);
+    } catch (error) {
+      logger.warn('Could not switch Admin Sosmed on for a campaign account', {
+        accountId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   /** Mandates are addressed by their project: one social media mandate per project. */
   async function requireMandate(projectId: string): Promise<MandateWithProject> {
     const row = await sm.findMandateOfProject(projectId);
@@ -525,7 +540,20 @@ export function createSmService(deps: {
           ? lastProduce
           : undefined;
     const failed = !activeJob && last?.status === 'failed';
+    const adminAccountId = live?.accountId ?? null;
+    let adminSosmed: SmMandateDetailResponse['adminSosmed'] = null;
+    if (adminAccountId) {
+      try {
+        adminSosmed = { accountId: adminAccountId, ...(await social.adminStatus(adminAccountId)) };
+      } catch (error) {
+        logger.warn('Admin Sosmed status unavailable', {
+          accountId: adminAccountId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
     return {
+      adminSosmed,
       ...toItem(row, campaign, counts.get(projectId) ?? 0),
       strategies:
         campaign && campaign.status !== 'cancelled'
@@ -702,6 +730,7 @@ export function createSmService(deps: {
           ...(campaign.status === 'waiting_account' ? { status: 'running' as const } : {}),
         });
       });
+      await enableAdmin(input.accountId);
       logger.info('Social campaign account attached', {
         projectId,
         accountId: input.accountId,
@@ -715,6 +744,8 @@ export function createSmService(deps: {
       projectId: string,
       edited: SmStrategyContent | undefined,
     ): Promise<SmMandateDetailResponse> {
+      // First approval with an account: the campaign starts running on it.
+      let startedOn = null as string | null;
       await withMandate(projectId, async (tx, row, project) => {
         if (project.archivedAt || project.status !== 'running')
           throw conflict('Project tidak sedang berjalan.');
@@ -744,6 +775,7 @@ export function createSmService(deps: {
         // A revision after an earlier approval replaces that version.
         const earlier = await txPm.findApprovedDocument(project.id, 'sm_strategy');
         if (earlier) await txPm.setDocumentStatus(earlier.id, 'superseded');
+        else startedOn = campaign.accountId;
         if (edited) {
           await txPm.setDocumentStatus(pending.id, 'superseded');
           await txPm.insertDocument({
@@ -770,6 +802,7 @@ export function createSmService(deps: {
           await queueJob(tx, { projectId: project.id, kind: 'sm_theme', requestedById: null });
       });
       worker?.wake();
+      if (startedOn) await enableAdmin(startedOn);
       logger.info('Social campaign strategy approved', { projectId, edited: Boolean(edited) });
       return detail(projectId);
     },

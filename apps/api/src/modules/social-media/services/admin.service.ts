@@ -32,6 +32,7 @@ import { createCollectionRepository } from '../repositories/collection.repositor
 import type { CredentialsCipher } from '../security/credentials-cipher.js';
 import { toAccountItemDto } from '../social.mappers.js';
 import { accountUsage } from './account-usage.js';
+import { switchAdminOn } from './admin-enable.js';
 import { nextSendSlot, startOfDayWib } from './admin-schedule.js';
 import { createInstagramAccess } from './instagram-access.js';
 
@@ -205,16 +206,7 @@ export function createAdminService(deps: {
       if (enabled && !profile.enabled) {
         const resolved = await access.resolve(accountId);
         if (resolved.problem) throw resolved.problem;
-        // A fresh start: only comments/DMs from now (minus the backlog window) count.
-        await repo.updateProfile(accountId, {
-          enabled: true,
-          enabledAt: new Date(),
-          lastPullError: null,
-          // Draft the Catatan Akun right away when it's still empty.
-          ...(profile.notes.trim() === '' && profile.notesStatus === 'idle'
-            ? { notesStatus: 'queued' as const, notesError: null }
-            : {}),
-        });
+        await switchAdminOn(repo, accountId);
         runner?.pullNow(accountId);
       } else if (!enabled && profile.enabled) {
         await repo.updateProfile(accountId, { enabled: false });

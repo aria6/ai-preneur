@@ -403,6 +403,31 @@ export function createAdminRepository(db: DatabaseExecutor) {
 
     // ---- Reading ----
 
+    /** Items of an account whose comment/message came in between `from` and `to`. */
+    async itemsInPeriod(accountId: string, from: Date, to: Date) {
+      return db
+        .select({
+          kind: smAdminItems.kind,
+          label: smAdminItems.label,
+          status: smAdminItems.status,
+          priority: smAdminItems.priority,
+          incomingAt: smAdminItems.incomingAt,
+          commentText: smComments.text,
+          messageText: smDmMessages.text,
+        })
+        .from(smAdminItems)
+        .leftJoin(smComments, eq(smComments.id, smAdminItems.commentId))
+        .leftJoin(smDmMessages, eq(smDmMessages.id, smAdminItems.triggerMessageId))
+        .where(
+          and(
+            eq(smAdminItems.accountId, accountId),
+            gte(smAdminItems.incomingAt, from),
+            lte(smAdminItems.incomingAt, to),
+          ),
+        )
+        .orderBy(desc(smAdminItems.priority), desc(smAdminItems.incomingAt));
+    },
+
     async findItem(itemId: string): Promise<ItemWithContext | undefined> {
       const [row] = await withContext().where(eq(smAdminItems.id, itemId)).limit(1);
       return row;
