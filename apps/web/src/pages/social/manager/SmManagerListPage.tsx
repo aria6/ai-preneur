@@ -244,7 +244,7 @@ function AccountText({ item }: { item: SmMandateItemDto }) {
 }
 
 /** What happens next: the next content going out, the AI at work, or when the mandate came. */
-function NextText({ item }: { item: SmMandateItemDto }) {
+function NextText({ item, stacked = false }: { item: SmMandateItemDto; stacked?: boolean }) {
   const status = item.campaign?.status;
   const next = item.contentStats?.next;
   if (status === 'strategy_drafting') {
@@ -252,6 +252,18 @@ function NextText({ item }: { item: SmMandateItemDto }) {
       <span className="inline-flex min-w-0 items-center gap-1 text-violet-700">
         <Spinner className="size-3 shrink-0" />
         <span className="truncate">AI menyusun strategi</span>
+      </span>
+    );
+  }
+  if (status === 'running' && next && stacked) {
+    return (
+      <span className="flex flex-col items-end gap-0.5">
+        <span className="inline-flex items-center gap-1 text-slate-400">
+          <Icon name="calendar" className="size-3.5 shrink-0" /> Tayang berikutnya
+        </span>
+        <span className="font-medium whitespace-nowrap text-slate-700">
+          {next.ref} · {nextFormatter.format(new Date(next.at))}
+        </span>
       </span>
     );
   }
@@ -322,7 +334,7 @@ function CampaignListRow({ item }: { item: SmMandateItemDto }) {
         <CampaignStepper item={item} />
       </div>
       <div className="hidden w-52 shrink-0 justify-end text-right text-xs text-slate-500 lg:flex">
-        <NextText item={item} />
+        <NextText item={item} stacked />
       </div>
     </Link>
   );
