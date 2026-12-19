@@ -6,6 +6,7 @@ import { createBankIdeaModuleRouter } from '../modules/bank-idea/index.js';
 import { createHealthRouter } from '../modules/health/index.js';
 import { createIamModule } from '../modules/iam/index.js';
 import {
+  createCampaignContextLookup,
   createPmModuleRouter,
   createSmCoverRouter,
   createStorageModuleRouter,
@@ -58,6 +59,8 @@ export function createApiRouter(deps: AppDependencies): Router {
       config: deps.config.social,
       publisher: deps.socialPublisher,
       adminRunner: deps.socialAdmin,
+      campaignsFor: (accountIds) =>
+        createCampaignContextLookup({ db: deps.database.db }).campaignsFor(accountIds),
     }),
   );
 

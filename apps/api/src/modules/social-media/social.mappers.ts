@@ -126,11 +126,16 @@ export function toAccountDto(account: SmAccountRow): SocialAccountDto {
 export function toAccountItemDto(
   account: SmAccountRow,
   usage: SocialAccountUsageDto,
+  extra: Pick<SocialAccountItemDto, 'campaigns' | 'adminEnabled'> = {
+    campaigns: [],
+    adminEnabled: false,
+  },
 ): SocialAccountItemDto {
   return {
     ...toAccountDto(account),
     tokenExpiresAt: account.tokenExpiresAt?.toISOString() ?? null,
     usage,
+    ...extra,
   };
 }
 

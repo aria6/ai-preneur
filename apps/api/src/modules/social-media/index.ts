@@ -23,10 +23,10 @@ import { createPublisherWorker, type PublisherWorker } from './publishers/publis
 import { createAdminRouter } from './routes/admin.routes.js';
 import { createSocialRouter } from './routes/social.routes.js';
 import { createCredentialsCipher, parseCredentialsKey } from './security/credentials-cipher.js';
-import { createAccountsService } from './services/accounts.service.js';
 import { createAdminRunner, type AdminRunner } from './services/admin.runner.js';
 import { createAdminService } from './services/admin.service.js';
 import { createBatchesService } from './services/batches.service.js';
+import { createAccountsService, type CampaignsForAccounts } from './services/accounts.service.js';
 import { createCollectionService } from './services/collection.service.js';
 import { createItemsService } from './services/items.service.js';
 import { createPerformanceService } from './services/performance.service.js';
@@ -51,6 +51,8 @@ export function createSocialMediaRouter(
     publisher: Pick<PublisherWorker, 'wake'> | null;
     /** The running Admin Sosmed runner, or null when SOCIAL_ADMIN_ENABLED=false. */
     adminRunner: Pick<AdminRunner, 'wake' | 'pullNow' | 'isPulling'> | null;
+    /** Campaigns per account (Project Manager HQ), shown in Akun Sosial Media. */
+    campaignsFor?: CampaignsForAccounts;
   },
 ): Router {
   const drive = createGoogleDriveClient(deps.config.googleApiKey);
@@ -62,7 +64,7 @@ export function createSocialMediaRouter(
   const router = createSocialRouter({
     batches: createBatchesService({ ...services, drive }),
     items: createItemsService({ ...services, drive, publisher: deps.publisher }),
-    accounts: createAccountsService({ ...services, cipher }),
+    accounts: createAccountsService({ ...services, cipher, campaignsFor: deps.campaignsFor }),
     settings: createSettingsService(services),
     performance: createPerformanceService({ ...services, cipher }),
     collection: createCollectionService({ ...services, cipher }),

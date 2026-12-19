@@ -271,6 +271,14 @@ draft from the account's campaign (Project Manager HQ: project, idea, approved s
 `[isi: ...]`. The page shows it as "draf AI" until the owner saves it. "Lengkapi dengan AI"
 re-drafts while keeping what is written.
 
+**Akun Sosial Media list.** Cards (grid) with filters Semua / Dipakai / Bebas / Bermasalah and a
+username search. Each card shows the token state (red "Perlu token baru" / "Token kedaluwarsa" /
+"Token habis N hari lagi" within 7 days, with "Perbarui token"), what uses it — Social Media Manager
+campaigns (`campaigns`, supplied to the module by the composition root from Project Manager HQ's
+`createCampaignContextLookup().campaignsFor`) and Publisher ideas — Admin Sosmed on/off
+(`adminEnabled`), and shortcuts to Performance, Admin Sosmed and Data Collection whose "Kembali"
+returns to the list (`?from=/social/accounts`). Token baru / Hapus akun sit in the ⋮ menu.
+
 **PM HQ campaigns.** A Social Media Manager campaign switches Admin Sosmed on for its account when
 it starts on it (first strategy approval with an account, or attaching/changing the account); Mode
 Otomatis is left as it is. Its weekly evaluations (and the final report to HQ) read the period's
