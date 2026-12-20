@@ -13,3 +13,4 @@ export * from './pm-social.js';
 export * from './bd.js';
 export * from './sm-video.js';
 export * from './media-storage.js';
+export * from './system-backup.js';

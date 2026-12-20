@@ -21,6 +21,7 @@ import { PmProjectListPage } from '../pages/pm-hq/PmProjectListPage';
 import { ProfilePage } from '../pages/ProfilePage';
 import { RoleEditPage } from '../pages/roles/RoleEditPage';
 import { RolesPage } from '../pages/roles/RolesPage';
+import { BackupPage } from '../pages/system/BackupPage';
 import { StoragePage } from '../pages/system/StoragePage';
 import { AdminDetailPage } from '../pages/social/admin/AdminDetailPage';
 import { AdminListPage } from '../pages/social/admin/AdminListPage';
@@ -311,6 +312,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission={PERMISSIONS.SYSTEM_STORAGE_MANAGE}>
             <StoragePage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'system/backup',
+        element: (
+          <RequirePermission permission={PERMISSIONS.SYSTEM_BACKUP_MANAGE}>
+            <BackupPage />
           </RequirePermission>
         ),
       },

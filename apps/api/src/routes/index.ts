@@ -13,6 +13,7 @@ import {
   createStorageModuleRouter,
 } from '../modules/project-manager/index.js';
 import { createSocialMediaLookup, createSocialMediaRouter } from '../modules/social-media/index.js';
+import { createSystemBackupRouter } from '../modules/system/index.js';
 
 /**
  * Root API router, mounted at API_PREFIX (`/api`) in app.ts.
@@ -110,6 +111,15 @@ export function createApiRouter(deps: AppDependencies): Router {
       db: deps.database.db,
       logger: deps.logger,
       mediaDir: deps.config.pmHq.video.mediaDir,
+    }),
+  );
+
+  router.use(
+    '/system/backups',
+    createSystemBackupRouter({
+      db: deps.database.db,
+      logger: deps.logger,
+      databaseUrl: deps.config.database.url,
     }),
   );
 

@@ -11,3 +11,4 @@ export * from './social-media.schema.js';
 export * from './bank-idea.schema.js';
 export * from './project-manager.schema.js';
 export * from './business-development.schema.js';
+export * from './system.schema.js';

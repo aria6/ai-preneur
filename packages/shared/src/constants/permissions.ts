@@ -32,6 +32,7 @@ export const PERMISSIONS = {
   BD_MANAGER_VIEW: 'bd.manager.view',
   BD_MANAGER_MANAGE: 'bd.manager.manage',
   SYSTEM_STORAGE_MANAGE: 'system.storage.manage',
+  SYSTEM_BACKUP_MANAGE: 'system.backup.manage',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -259,6 +260,15 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     label: 'Kelola role',
     description: 'Membuat, mengubah, dan menghapus role serta hak aksesnya.',
     requires: PERMISSIONS.ROLES_VIEW,
+    sensitive: true,
+  },
+  {
+    key: PERMISSIONS.SYSTEM_BACKUP_MANAGE,
+    category: 'Sistem',
+    section: 'Backup Database',
+    label: 'Backup & download database',
+    description:
+      'Membuat backup seluruh database production dan mengunduhnya. Berkas backup berisi SEMUA data (termasuk token akun sosial media dan hash password), jadi berikan hanya ke pemilik.',
     sensitive: true,
   },
 ];
