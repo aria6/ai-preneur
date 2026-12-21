@@ -5,6 +5,7 @@ import {
   type BdCaseItemDto,
   type BdCaseResponse,
   type BdEditableStage,
+  type BdModelContent,
   type BdPricingContent,
   type BdSettings,
   type CreateBdCaseRequest,
@@ -28,6 +29,22 @@ const REFRESH_NOTE =
 /** Validates the owner's version of a section; refs are renumbered like the AI's. */
 function ownerContent(stage: BdEditableStage, content: unknown) {
   const parsed: unknown = parseInput(BD_STAGE_SCHEMAS[stage] as z.ZodType<unknown>, content);
+  if (stage === 'model') {
+    // Empty points added in the editor and never filled are dropped.
+    const model = parsed as BdModelContent;
+    const filled = (items: string[]) => items.filter((item) => item.trim() !== '');
+    return {
+      ...model,
+      channels: filled(model.channels),
+      revenueStreams: filled(model.revenueStreams),
+      partners: filled(model.partners),
+      keyActivities: filled(model.keyActivities),
+      keyResources: filled(model.keyResources),
+      customerRelationships: filled(model.customerRelationships),
+      keyRisks: filled(model.keyRisks),
+      assumptions: filled(model.assumptions),
+    };
+  }
   if (stage === 'capital') {
     const capital = parsed as BdCapitalContent;
     return { ...capital, items: capital.items.map((item, i) => ({ ...item, ref: `C${i + 1}` })) };
