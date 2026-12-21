@@ -16,6 +16,7 @@ import { Icon } from '../../components/ui/Icon';
 import { ConfirmDialog, Modal } from '../../components/ui/Modal';
 import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../hooks/use-auth';
+import { useBackOrigin } from '../../lib/back-origin';
 import { errorMessage } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bankIdeaService from '../../services/bank-idea.service';
@@ -58,14 +59,18 @@ const RUN_STATUS_TEXT: Record<BankIdeaRunDto['status'], string> = {
   cancelled: 'Dibatalkan',
 };
 
-const BackLink = () => (
-  <Link
-    to="/bank-idea"
-    className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
-  >
-    <Icon name="chevronLeft" className="size-4" /> Bank Idea
-  </Link>
-);
+/** Back to Bank Idea, or to the page that opened this idea (e.g. a Cek Proyeksi). */
+function BackLink() {
+  const { backTo, backLabel } = useBackOrigin({ to: '/bank-idea', label: 'Bank Idea' });
+  return (
+    <Link
+      to={backTo}
+      className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
+    >
+      <Icon name="chevronLeft" className="size-4" /> {backLabel}
+    </Link>
+  );
+}
 
 function useElapsed(since: string | null): string | null {
   const [now, setNow] = useState(() => Date.now());

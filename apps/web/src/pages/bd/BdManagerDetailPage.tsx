@@ -23,6 +23,7 @@ import { Spinner } from '../../components/ui/Spinner';
 import { useAuth } from '../../hooks/use-auth';
 import { cn } from '../../lib/cn';
 import { errorMessage } from '../../lib/errors';
+import { useBackOrigin, withOrigin } from '../../lib/back-origin';
 import { formatDateTime } from '../../lib/format';
 import * as bdService from '../../services/bd.service';
 import { ReviseForm } from '../pm-hq/pm-ui';
@@ -200,6 +201,8 @@ export function BdManagerDetailPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.BD_MANAGER_MANAGE);
   const { detail, loadError, actionError, setActionError, busy, act } = useBdCase(id);
+  // Opened from a Bank Idea idea: "Kembali" returns there.
+  const back = useBackOrigin({ to: '/bd/manager', label: 'BD Manager AIgent' });
   const [tab, setTab] = useState<BdStage>('conclusion');
   // Which capital version the page shows (view only); defaults to the recommended one.
   const [pickedVersion, setPickedVersion] = useState<BdCapitalVersion | null>(null);
@@ -253,10 +256,10 @@ export function BdManagerDetailPage() {
   return (
     <>
       <Link
-        to="/bd/manager"
+        to={back.backTo}
         className="mb-3 inline-flex items-center gap-1 text-sm text-slate-500 hover:text-slate-800"
       >
-        <Icon name="chevronLeft" className="size-4" /> BD Manager AIgent
+        <Icon name="chevronLeft" className="size-4" /> {back.backLabel}
       </Link>
 
       <div className="mb-6 flex flex-col gap-4 border-b border-slate-200 pb-5 lg:flex-row lg:items-start lg:justify-between">
@@ -298,7 +301,10 @@ export function BdManagerDetailPage() {
                       {
                         label: 'Lihat ide di Bank Idea',
                         icon: 'lightbulb' as const,
-                        onSelect: () => void navigate(`/bank-idea/${row.bankIdeaId}`),
+                        onSelect: () =>
+                          void navigate(
+                            withOrigin(`/bank-idea/${row.bankIdeaId}`, `/bd/manager/${id}`),
+                          ),
                       },
                     ]
                   : []),

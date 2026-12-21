@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { useAuth } from '../../hooks/use-auth';
+import { withOrigin } from '../../lib/back-origin';
 import { errorMessage } from '../../lib/errors';
 import * as bdService from '../../services/bd.service';
 
@@ -43,7 +44,12 @@ export function CekProyeksiButton({
   if (!canView || latest === undefined) return null;
   if (latest)
     return (
-      <Button variant="secondary" onClick={() => void navigate(`/bd/manager/${latest.id}`)}>
+      <Button
+        variant="secondary"
+        onClick={() =>
+          void navigate(withOrigin(`/bd/manager/${latest.id}`, `/bank-idea/${bankIdeaId}`))
+        }
+      >
         <Icon name="chart" className="size-4" /> Lihat Cek Proyeksi
       </Button>
     );
@@ -57,7 +63,7 @@ export function CekProyeksiButton({
         setBusy(true);
         try {
           const created = await bdService.createCase({ bankIdeaId });
-          void navigate(`/bd/manager/${created.case.id}`);
+          void navigate(withOrigin(`/bd/manager/${created.case.id}`, `/bank-idea/${bankIdeaId}`));
         } catch (error) {
           onError(errorMessage(error));
           setBusy(false);
