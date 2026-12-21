@@ -447,6 +447,12 @@ export const bdCaseItemSchema = z.object({
   bankIdeaId: z.string().nullable(),
   status: z.enum(BD_CASE_STATUSES),
   verdict: z.enum(BD_VERDICTS).nullable(),
+  /** Which AI call runs (or failed) while not yet in review. */
+  phase: z.enum(BD_PHASES),
+  /** Capital version the list numbers use (the recommended one; Minimal until concluded). */
+  capitalVersion: z.enum(BD_CAPITAL_VERSIONS),
+  errorMessage: z.string().nullable(),
+  startedAt: isoDate.nullable(),
   /** Normal scenario with the recommended capital version (Minimal until concluded). */
   paybackMonth: z.number().int().nullable(),
   totalCapital: z.number().nullable(),
@@ -462,7 +468,6 @@ export const bdCaseSchema = bdCaseItemSchema.extend({
   description: z.string(),
   /** Extra notes for the AI (assets owned, constraints). */
   notes: z.string(),
-  phase: z.enum(BD_PHASES),
   model: bdModelContentSchema.nullable(),
   capital: bdCapitalContentSchema.nullable(),
   pricing: bdPricingContentSchema.nullable(),
@@ -476,8 +481,6 @@ export const bdCaseSchema = bdCaseItemSchema.extend({
   calcByVersion: z.record(z.enum(BD_CAPITAL_VERSIONS), bdCalcSchema),
   /** Waiting cases ahead in the AI queue (queued only). */
   queuePosition: z.number().int().nullable(),
-  errorMessage: z.string().nullable(),
-  startedAt: isoDate.nullable(),
   approvedAt: isoDate.nullable(),
 });
 export type BdCaseDto = z.infer<typeof bdCaseSchema>;

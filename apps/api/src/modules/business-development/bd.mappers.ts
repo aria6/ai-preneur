@@ -53,8 +53,9 @@ export const recommendedVersion = (row: BdCaseRow): BdCapitalVersion =>
   contentsOf(row).conclusion?.recommendedVersion ?? 'minimal';
 
 export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
+  const version = recommendedVersion(row);
   const normal =
-    calcOf(row, criteriaOfRow(row, settings), recommendedVersion(row)).scenarios?.find(
+    calcOf(row, criteriaOfRow(row, settings), version).scenarios?.find(
       (s) => s.scenario === 'normal',
     ) ?? null;
   return {
@@ -64,6 +65,10 @@ export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
     bankIdeaId: row.bankIdeaId,
     status: row.status,
     verdict: contentsOf(row).conclusion?.verdict ?? null,
+    phase: row.phase,
+    capitalVersion: version,
+    errorMessage: row.errorMessage,
+    startedAt: row.startedAt?.toISOString() ?? null,
     paybackMonth: normal?.paybackMonth ?? null,
     totalCapital: normal?.totalCapital ?? null,
     createdAt: row.createdAt.toISOString(),
@@ -81,7 +86,6 @@ export function toCaseDto(
     ...toItemDto(row, settings),
     description: row.description,
     notes: row.notes,
-    phase: row.phase,
     ...contentsOf(row),
     conclusionStale: row.conclusionStale,
     criteria,
@@ -90,8 +94,6 @@ export function toCaseDto(
       ideal: calcOf(row, criteria, 'ideal'),
     },
     queuePosition,
-    errorMessage: row.errorMessage,
-    startedAt: row.startedAt?.toISOString() ?? null,
     approvedAt: row.approvedAt?.toISOString() ?? null,
   };
 }

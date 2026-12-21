@@ -1,4 +1,5 @@
 import {
+  BD_CAPITAL_VERSION_LABELS,
   BD_DESCRIPTION_MAX,
   BD_NOTES_MAX,
   PERMISSIONS,
@@ -20,12 +21,13 @@ import { cn } from '../../lib/cn';
 import { apiFieldErrors, errorMessage, type FieldErrors } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bdService from '../../services/bd.service';
-import { CaseStatusBadge, monthText, rupiah, VerdictBadge } from './bd-ui';
+import { monthText, rupiahShort, VerdictBadge } from './bd-ui';
 import { CriteriaChoice, useDefaultCriteria } from './criteria-fields';
 
 const POLL_MS = 10_000;
 
-type Tab = 'review' | 'working' | 'done';
+const TABS = ['review', 'working', 'done'] as const;
+type Tab = (typeof TABS)[number];
 const TAB_LABELS: Record<Tab, string> = {
   review: 'Perlu review',
   working: 'Diproses',
@@ -38,59 +40,99 @@ function inTab(item: BdCaseItemDto, tab: Tab): boolean {
   return item.status === 'queued' || item.status === 'running' || item.status === 'failed';
 }
 
-function CaseCard({ item }: { item: BdCaseItemDto }) {
+/** What a case without a conclusion is doing now (Diproses tab). */
+function progressText(item: BdCaseItemDto): { text: string; failed: boolean } {
+  if (item.status === 'failed')
+    return {
+      text: `Gagal: ${item.errorMessage ?? 'tidak diketahui'} · buka untuk coba lagi`,
+      failed: true,
+    };
+  if (item.status === 'queued') return { text: 'Antre, menunggu giliran AI', failed: false };
+  const step =
+    item.phase === 'conclusion' ? 'Menulis kesimpulan' : 'Menyusun model, modal & proyeksi';
+  return {
+    text: item.startedAt ? `${step} · mulai ${formatDateTime(item.startedAt)}` : step,
+    failed: false,
+  };
+}
+
+const ROW_GRID =
+  'sm:grid sm:grid-cols-[minmax(0,1fr)_8.5rem_7rem_7rem_1rem] sm:items-center sm:gap-4';
+
+function CaseRow({ item }: { item: BdCaseItemDto }) {
+  const hasNumbers = item.status === 'review' || item.status === 'completed';
+  const progress = hasNumbers ? null : progressText(item);
   const working = item.status === 'queued' || item.status === 'running';
   return (
-    <Link
-      to={`/bd/manager/${item.id}`}
-      className={cn(
-        'group flex flex-col rounded-xl border bg-white p-4 shadow-xs transition-colors hover:border-primary-300 focus-visible:outline-2 focus-visible:outline-primary-500',
-        item.status === 'review'
-          ? 'border-amber-300'
-          : item.status === 'completed'
-            ? 'border-emerald-300'
-            : working
-              ? 'border-dashed border-violet-300'
-              : item.status === 'failed'
-                ? 'border-red-300'
-                : 'border-slate-200',
-      )}
-    >
-      <div className="flex gap-3">
-        <span
-          className={cn(
-            'inline-flex size-12 shrink-0 items-center justify-center rounded-full',
-            working ? 'bg-violet-50 text-violet-600' : 'bg-slate-50 text-slate-500',
-          )}
-        >
-          {working ? <Spinner className="size-5" /> : <Icon name="chart" className="size-5" />}
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="line-clamp-2 font-semibold text-slate-900 group-hover:text-primary-700">
-            {item.title}
-          </h2>
-          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <CaseStatusBadge status={item.status} />
-            {item.verdict && <VerdictBadge verdict={item.verdict} />}
-          </span>
-        </div>
-      </div>
-      <div className="flex-1" />
-      <div className="mt-3 flex flex-col gap-1 border-t border-slate-100 pt-3 text-xs text-slate-500">
-        {item.totalCapital !== null ? (
-          <span>
-            Total modal {rupiah(item.totalCapital)} · balik modal{' '}
-            {monthText(item.paybackMonth).toLowerCase()}
-          </span>
-        ) : (
-          <span>Angka proyeksi belum ada</span>
+    <li className="border-t border-slate-100 first:border-t-0">
+      <Link
+        to={`/bd/manager/${item.id}`}
+        className={cn(
+          'group block px-4 py-3 hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary-500',
+          ROW_GRID,
         )}
-        <span>
-          {item.source === 'bank_idea' ? 'Dari Bank Idea' : 'Input manual'} ·{' '}
-          {formatDateTime(item.createdAt)}
-        </span>
-      </div>
-    </Link>
+      >
+        <div className="min-w-0">
+          <p className="truncate font-medium text-slate-900 group-hover:text-primary-700">
+            {item.title}
+          </p>
+          {progress ? (
+            <p
+              className={cn(
+                'mt-0.5 flex items-center gap-1.5 text-xs',
+                progress.failed ? 'text-red-600' : 'text-slate-500',
+              )}
+            >
+              {working && <Spinner className="size-3.5 shrink-0" />}
+              {progress.failed && <Icon name="alert" className="size-3.5 shrink-0" />}
+              <span className="truncate">{progress.text}</span>
+            </p>
+          ) : (
+            <p className="mt-0.5 truncate text-xs text-slate-500">
+              {item.source === 'bank_idea' ? 'Bank Idea' : 'Input manual'} ·{' '}
+              {formatDateTime(item.updatedAt)} · modal{' '}
+              {BD_CAPITAL_VERSION_LABELS[item.capitalVersion]}
+            </p>
+          )}
+        </div>
+        {hasNumbers ? (
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm sm:contents">
+            <span>
+              {item.verdict ? (
+                <VerdictBadge verdict={item.verdict} />
+              ) : (
+                <span className="text-slate-400">—</span>
+              )}
+            </span>
+            <span className="text-slate-700 tabular-nums sm:text-right">
+              <span className="text-slate-500 sm:hidden">Modal </span>
+              {item.totalCapital !== null ? rupiahShort(item.totalCapital) : '—'}
+            </span>
+            <span
+              className={cn(
+                'tabular-nums sm:text-right',
+                item.totalCapital !== null && item.paybackMonth === null
+                  ? 'text-red-600'
+                  : 'text-slate-700',
+              )}
+            >
+              <span className="text-slate-500 sm:hidden">Balik modal </span>
+              {item.totalCapital !== null ? monthText(item.paybackMonth) : '—'}
+            </span>
+          </div>
+        ) : (
+          <>
+            <span className="hidden text-slate-400 sm:block">—</span>
+            <span className="hidden text-right text-slate-400 sm:block">—</span>
+            <span className="hidden text-right text-slate-400 sm:block">—</span>
+          </>
+        )}
+        <Icon
+          name="chevron-right"
+          className="hidden size-4 text-slate-400 group-hover:text-primary-600 sm:block"
+        />
+      </Link>
+    </li>
   );
 }
 
@@ -196,7 +238,7 @@ export function BdManagerListPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const raw = searchParams.get('view');
-  const tab: Tab = raw === 'review' || raw === 'done' ? raw : 'working';
+  const tab: Tab = raw === 'working' || raw === 'done' ? raw : 'review';
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query);
 
@@ -226,7 +268,13 @@ export function BdManagerListPage() {
     return items.filter((item) => inTab(item, tab) && (!q || item.title.toLowerCase().includes(q)));
   }, [items, tab, debouncedQuery]);
 
-  const reviewCount = items?.filter((item) => item.status === 'review').length ?? 0;
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        TABS.map((key) => [key, items?.filter((item) => inTab(item, key)).length ?? 0]),
+      ) as Record<Tab, number>,
+    [items],
+  );
 
   return (
     <>
@@ -263,13 +311,13 @@ export function BdManagerListPage() {
             role="group"
             aria-label="Filter Cek Proyeksi"
           >
-            {(['review', 'working', 'done'] as const).map((key) => (
+            {TABS.map((key) => (
               <button
                 key={key}
                 type="button"
                 aria-pressed={tab === key}
                 onClick={() =>
-                  setSearchParams(key === 'working' ? {} : { view: key }, { replace: true })
+                  setSearchParams(key === 'review' ? {} : { view: key }, { replace: true })
                 }
                 className={cn(
                   'inline-flex h-8 items-center rounded-md px-3 text-sm sm:px-4',
@@ -279,14 +327,18 @@ export function BdManagerListPage() {
                 )}
               >
                 {TAB_LABELS[key]}
-                {key === 'review' && reviewCount > 0 && (
+                {items && (
                   <span
                     className={cn(
                       'ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs leading-5 font-semibold tabular-nums',
-                      tab === key ? 'bg-white/25 text-white' : 'bg-amber-100 text-amber-800',
+                      tab === key
+                        ? 'bg-white/25 text-white'
+                        : key === 'review' && counts.review > 0
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-slate-100 text-slate-600',
                     )}
                   >
-                    {reviewCount}
+                    {counts[key]}
                   </span>
                 )}
               </button>
@@ -316,10 +368,25 @@ export function BdManagerListPage() {
         />
       )}
       {visible && visible.length > 0 && (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((item) => (
-            <CaseCard key={item.id} item={item} />
-          ))}
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div
+            className={cn(
+              'hidden border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-500',
+              ROW_GRID,
+            )}
+            aria-hidden="true"
+          >
+            <span>Ide</span>
+            <span>Rekomendasi</span>
+            <span className="text-right">Modal</span>
+            <span className="text-right">Balik modal</span>
+            <span />
+          </div>
+          <ul>
+            {visible.map((item) => (
+              <CaseRow key={item.id} item={item} />
+            ))}
+          </ul>
         </div>
       )}
 
