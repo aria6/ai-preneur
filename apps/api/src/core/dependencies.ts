@@ -26,7 +26,7 @@ export interface AppDependencies {
   } | null;
   /** Bank Idea research worker; null when BANK_IDEA_WORKER_ENABLED=false. */
   bankIdeaWorker: { wake(): void; cancel(runId: string): boolean } | null;
-  /** BD Manager AIgent Cek Proyeksi worker; null when BD_WORKER_ENABLED=false. */
+  /** BD Manager AIgent Cek Proyeksi worker (paused from its Pengaturan page). */
   bdWorker: { wake(): void; cancel(caseId: string): boolean } | null;
   /** The platform's single AI slot (shared by every AI worker and interactive AI request). */
   aiSlot: AiSlot;

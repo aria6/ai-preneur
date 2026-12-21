@@ -253,6 +253,13 @@
       "when": 1797701397051,
       "tag": "0035_bd_cek_proyeksi",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797818047159,
+      "tag": "0036_bd_settings_worker",
+      "breakpoints": true
     }
   ]
 }

@@ -10,13 +10,15 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 - Backend: `apps/api/src/modules/business-development/` · API `/api/bd` · kontrak
   `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings` (migrasi `0035`)
 - Permission: `bd.manager.view`, `bd.manager.manage`
-- Worker sendiri (`BD_WORKER_ENABLED`, `BD_WORKER_INTERVAL_SECONDS`, `BD_DRAFT_TIMEOUT_MINUTES`),
-  memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI se-platform)
+- Worker sendiri memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI
+  se-platform). **Jeda** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`,
+  migrasi `0036`), bukan `.env`
 
 ## Alur
 
 1. Case dibuat → `queued`. Worker mengambilnya (`running`) dan menjalankan **dua panggilan AI**:
-   1. **Draf** (web search, ~10 pencarian): model bisnis, kebutuhan modal versi Minimal & Ideal,
+   1. **Draf** (web search, ~10 pencarian): model bisnis (termasuk kegiatan utama, sumber daya
+      utama, hubungan dengan pembeli — tampilan **Canvas** 9 kotak BMC), kebutuhan modal versi Minimal & Ideal,
       sistem harga & margin, asumsi penjualan 24 bulan (3 skenario). Disimpan dulu, lalu
    2. **Kesimpulan** (tanpa tool): Lanjut / Ubah dulu / Stop, alasan, risiko (level, dampak,
       mitigasi), dan langkah validasi berurutan dengan ukuran lolos. Ketidakpastian riset meja
@@ -38,9 +40,9 @@ biaya tetap; kas kumulatif mulai dari −(peralatan + peluncuran). Hasil: bulan 
 **balik modal** (kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap,
 total modal, laba bulan terakhir.
 
-## Kriteria Proyeksi
+## Pengaturan
 
-Satu baris `bd_settings`: balik modal maks skenario normal (default 12 bulan) dan pesimis (24
+Satu baris `bd_settings`: jeda pekerja, batas waktu draf (default 15 menit, 5–60), dan Kriteria Proyeksi — balik modal maks skenario normal (default 12 bulan) dan pesimis (24
 bulan), modal maksimal (opsional), target laba bulanan di bulan ke-24 (opsional). Dicek kode,
 diberikan ke AI kesimpulan, ditampilkan Lolos/Tidak lolos.
 

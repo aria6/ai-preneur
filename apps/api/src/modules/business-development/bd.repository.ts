@@ -129,6 +129,8 @@ export function createBdRepository(db: DatabaseExecutor) {
         paybackPessimisticMaxMonths: row.paybackPessimisticMaxMonths,
         maxCapital: row.maxCapital,
         targetMonthlyProfit: row.targetMonthlyProfit,
+        paused: row.paused,
+        draftTimeoutMinutes: row.draftTimeoutMinutes,
       };
     },
 
@@ -139,6 +141,8 @@ export function createBdRepository(db: DatabaseExecutor) {
         maxCapital: settings.maxCapital === null ? null : Math.round(settings.maxCapital),
         targetMonthlyProfit:
           settings.targetMonthlyProfit === null ? null : Math.round(settings.targetMonthlyProfit),
+        paused: settings.paused,
+        draftTimeoutMinutes: settings.draftTimeoutMinutes,
         updatedById: userId,
       };
       await db

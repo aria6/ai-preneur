@@ -85,6 +85,10 @@ export const bdModelContentSchema = z.object({
   channels: lines(10),
   revenueStreams: lines(8),
   partners: lines(10),
+  // Business Model Canvas blocks not covered above (older cases: empty).
+  keyActivities: lines(8).default([]),
+  keyResources: lines(8).default([]),
+  customerRelationships: lines(6).default([]),
   keyRisks: lines(8),
   assumptions: lines(10),
   sources: z.array(bdSourceSchema).max(20),
@@ -303,6 +307,10 @@ export const BD_STAGE_SCHEMAS = {
 
 // ---- Kriteria Proyeksi (settings) ------------------------------------------------------
 
+export const BD_DRAFT_TIMEOUT_MIN = 5;
+export const BD_DRAFT_TIMEOUT_MAX = 60;
+
+/** Pengaturan BD Manager: Kriteria Proyeksi + how the AI worker runs. */
 export const bdSettingsSchema = z.object({
   /** Payback (balik modal) in the normal scenario, at most this many months. */
   paybackNormalMaxMonths: z.number().int().min(1).max(BD_PROJECTION_MONTHS),
@@ -311,6 +319,10 @@ export const bdSettingsSchema = z.object({
   maxCapital: amount.nullable(),
   /** Monthly profit wanted once running (null = not checked). */
   targetMonthlyProfit: amount.nullable(),
+  /** Queued cases wait (not run) while paused. */
+  paused: z.boolean(),
+  /** A draft (web research) stops and fails after this many minutes. */
+  draftTimeoutMinutes: z.number().int().min(BD_DRAFT_TIMEOUT_MIN).max(BD_DRAFT_TIMEOUT_MAX),
 });
 export type BdSettings = z.infer<typeof bdSettingsSchema>;
 export const BD_DEFAULT_SETTINGS: BdSettings = {
@@ -318,6 +330,8 @@ export const BD_DEFAULT_SETTINGS: BdSettings = {
   paybackPessimisticMaxMonths: 24,
   maxCapital: null,
   targetMonthlyProfit: null,
+  paused: false,
+  draftTimeoutMinutes: 15,
 };
 
 // ---- Computed numbers -------------------------------------------------------------------

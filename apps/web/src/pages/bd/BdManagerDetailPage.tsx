@@ -42,7 +42,7 @@ const isEditable = (stage: BdStage): stage is BdEditableStage =>
 const settled = (row: BdCaseDto) => row.status === 'review' || row.status === 'completed';
 
 function SectionBody({ row, stage }: { row: BdCaseDto; stage: BdStage }) {
-  if (stage === 'model' && row.model) return <ModelView model={row.model} />;
+  if (stage === 'model' && row.model) return <ModelView model={row.model} calc={row.calc} />;
   if (stage === 'capital' && row.capital)
     return <CapitalView capital={row.capital} calc={row.calc} version={row.capitalVersion} />;
   if (stage === 'pricing' && row.pricing)
@@ -286,6 +286,16 @@ export function BdManagerDetailPage() {
             }
           />
         </Card>
+      )}
+
+      {row.status === 'queued' && detail.settings.paused && (
+        <Alert variant="info" className="mb-6">
+          Cek Proyeksi sedang dijeda di{' '}
+          <Link to="/bd/settings" className="font-medium underline">
+            Pengaturan
+          </Link>
+          . Antrean dikerjakan lagi setelah jeda dimatikan.
+        </Alert>
       )}
 
       {working && (

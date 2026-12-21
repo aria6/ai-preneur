@@ -28,7 +28,7 @@ export interface BdWorker {
 
 /**
  * Runs queued Cek Proyeksi jobs one at a time inside the API process, polling PostgreSQL,
- * on the platform's shared AI slot. A draft job writes the four sections (web research)
+ * on the platform's shared AI slot (paused / draft time limit: Pengaturan, bd_settings). A draft job writes the four sections (web research)
  * and then the conclusion from the computed numbers; a conclusion job only rewrites the
  * conclusion. Either ends in "review" for the owner.
  */
@@ -74,6 +74,7 @@ export function createBdWorker(deps: {
       };
       const meta: Record<string, unknown> = {};
       let draft: BdDraft | null = draftOf(row);
+      const settings = await repo.settings();
 
       if (row.phase === 'draft' || !draft) {
         const result = await ai.draft(
@@ -82,7 +83,7 @@ export function createBdWorker(deps: {
             revision:
               draft && row.revisionNote ? { previous: draft, note: row.revisionNote } : null,
           },
-          controller.signal,
+          { timeoutMs: settings.draftTimeoutMinutes * 60_000, signal: controller.signal },
         );
         draft = result.draft;
         meta.draft = result.meta;
@@ -90,10 +91,7 @@ export function createBdWorker(deps: {
         await repo.updateCase(row.id, { ...draft, phase: 'conclusion', revisionNote: null });
       }
 
-      const calc = computeCase(
-        { ...draft, capitalVersion: row.capitalVersion },
-        await repo.settings(),
-      );
+      const calc = computeCase({ ...draft, capitalVersion: row.capitalVersion }, settings);
       const rewrite = row.phase === 'conclusion';
       const { conclusion, meta: conclusionMeta } = await ai.conclusion(
         {
@@ -150,6 +148,8 @@ export function createBdWorker(deps: {
     await repo.recoverStale(new Date(Date.now() - STALE_AFTER_MS), MAX_ATTEMPTS);
     for (;;) {
       if (stopped) return;
+      // Paused in Pengaturan: queued cases wait.
+      if ((await repo.settings()).paused) return;
       // Another module's AI job is running: try again on the next poll.
       const release = slot.tryAcquire('business-development');
       if (!release) return;

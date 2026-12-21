@@ -25,7 +25,10 @@ type Meta = Record<string, unknown>;
 
 export interface BdAi {
   /** Business model, capital, pricing, projection in one web-research run (minutes). */
-  draft(input: BdDraftInput, signal: AbortSignal): Promise<{ draft: BdDraft; meta: Meta }>;
+  draft(
+    input: BdDraftInput,
+    options: { timeoutMs: number; signal: AbortSignal },
+  ): Promise<{ draft: BdDraft; meta: Meta }>;
   /** Verdict, risks, validation steps from the computed numbers. No tools; quick. */
   conclusion(
     input: BdConclusionInput,
@@ -39,12 +42,8 @@ function todayInJakarta(): string {
   );
 }
 
-export function createBdAi(deps: {
-  runner: LlmRunner;
-  logger: Logger;
-  draftTimeoutMs: number;
-}): BdAi {
-  const { runner, logger, draftTimeoutMs } = deps;
+export function createBdAi(deps: { runner: LlmRunner; logger: Logger }): BdAi {
+  const { runner, logger } = deps;
 
   /** Runs the prompt; an unreadable answer gets one cheap repair pass (no tools). */
   async function runParsed<T>(
@@ -81,11 +80,11 @@ export function createBdAi(deps: {
   }
 
   return {
-    async draft(input, signal) {
+    async draft(input, { timeoutMs, signal }) {
       const { value, meta } = await runParsed(
         bdDraftPrompt(input, todayInJakarta()),
         BD_DRAFT_SHAPE,
-        { tools: 'web', timeoutMs: draftTimeoutMs, maxTurns: DRAFT_MAX_TURNS, signal },
+        { tools: 'web', timeoutMs, maxTurns: DRAFT_MAX_TURNS, signal },
         parseBdDraft,
       );
       return { draft: value, meta };

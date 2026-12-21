@@ -20,8 +20,6 @@ import { createBdWorker, type BdWorker } from './bd.worker.js';
  */
 
 export interface BdModuleConfig {
-  workerIntervalMs: number;
-  draftTimeoutMs: number;
   claudeBin: string;
   claudeModel: string | null;
 }
@@ -33,7 +31,7 @@ interface BdDeps {
 
 export function createBdModuleRouter(
   deps: BdDeps & {
-    /** The running worker, or null when BD_WORKER_ENABLED=false. */
+    /** The running worker (null in tests / scripts). */
     worker: Pick<BdWorker, 'wake' | 'cancel'> | null;
   },
 ): Router {
@@ -47,7 +45,10 @@ export function createBdModuleRouter(
   });
 }
 
-/** Background Cek Proyeksi runner. Started by server.ts when BD_WORKER_ENABLED=true. */
+/** Queue poll; pausing and the draft time limit are in Pengaturan (bd_settings). */
+const WORKER_INTERVAL_MS = 10_000;
+
+/** Background Cek Proyeksi runner, started by server.ts. */
 export function createBdModuleWorker(
   deps: BdDeps & { config: BdModuleConfig; slot: AiSlot },
 ): BdWorker {
@@ -61,10 +62,10 @@ export function createBdModuleWorker(
   return createBdWorker({
     db: deps.db,
     logger: deps.logger,
-    ai: createBdAi({ runner, logger: deps.logger, draftTimeoutMs: deps.config.draftTimeoutMs }),
+    ai: createBdAi({ runner, logger: deps.logger }),
     ideas: createBankIdeaLookup(deps.db),
     slot: deps.slot,
-    intervalMs: deps.config.workerIntervalMs,
+    intervalMs: WORKER_INTERVAL_MS,
   });
 }
 

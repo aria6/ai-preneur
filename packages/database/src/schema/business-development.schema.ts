@@ -90,13 +90,16 @@ export const bdCases = pgTable(
 );
 export type BdCaseRow = typeof bdCases.$inferSelect;
 
-/** Single row (id = 1): Kriteria Proyeksi the conclusion is checked against. */
+/** Single row (id = 1): Kriteria Proyeksi the conclusion is checked against + worker settings. */
 export const bdSettings = pgTable('bd_settings', {
   id: integer().primaryKey().default(1),
   paybackNormalMaxMonths: integer().notNull().default(12),
   paybackPessimisticMaxMonths: integer().notNull().default(24),
   maxCapital: bigint({ mode: 'number' }),
   targetMonthlyProfit: bigint({ mode: 'number' }),
+  /** Queued cases wait while paused (e.g. the Claude quota is low). */
+  paused: boolean().notNull().default(false),
+  draftTimeoutMinutes: integer().notNull().default(15),
   updatedById: uuid(),
   updatedAt: updatedAt(),
 });

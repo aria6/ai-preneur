@@ -45,7 +45,45 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 
 // ---- 1. Model ---------------------------------------------------------------------------
 
-export function ModelView({ model }: { model: BdModelContent }) {
+export function ModelView({ model, calc }: { model: BdModelContent; calc: BdCalc }) {
+  const [view, setView] = useState<'list' | 'canvas'>('list');
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-end">
+        <div
+          className="flex rounded-lg border border-slate-300 bg-white p-0.5"
+          role="group"
+          aria-label="Tampilan model bisnis"
+        >
+          {(
+            [
+              ['list', 'Daftar'],
+              ['canvas', 'Canvas'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setView(key)}
+              className={cn(
+                'inline-flex h-7 items-center rounded-md px-3 text-xs',
+                view === key
+                  ? 'bg-primary-600 font-medium text-white'
+                  : 'text-slate-600 hover:bg-slate-100',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === 'list' ? <ModelList model={model} /> : <ModelCanvas model={model} calc={calc} />}
+    </div>
+  );
+}
+
+function ModelList({ model }: { model: BdModelContent }) {
   const vp = model.valueProposition;
   return (
     <div className="space-y-5">
@@ -89,6 +127,15 @@ export function ModelView({ model }: { model: BdModelContent }) {
         <Section title="Mitra yang dibutuhkan">
           <Lines items={model.partners} />
         </Section>
+        <Section title="Kegiatan utama">
+          <Lines items={model.keyActivities} />
+        </Section>
+        <Section title="Sumber daya utama">
+          <Lines items={model.keyResources} />
+        </Section>
+        <Section title="Hubungan dengan pembeli">
+          <Lines items={model.customerRelationships} />
+        </Section>
         <Section title="Risiko utama">
           <Lines items={model.keyRisks} />
         </Section>
@@ -97,6 +144,88 @@ export function ModelView({ model }: { model: BdModelContent }) {
         <Lines items={model.assumptions} />
       </Section>
       <SourceList sources={model.sources} />
+    </div>
+  );
+}
+
+function CanvasBox({
+  title,
+  className,
+  children,
+}: {
+  title: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={cn('rounded-lg border border-slate-200 bg-white p-3', className)}>
+      <h3 className="mb-2 text-xs font-semibold tracking-wide text-slate-500 uppercase">{title}</h3>
+      <div className="text-sm">{children}</div>
+    </section>
+  );
+}
+
+/** The classic 9-block Business Model Canvas, from the same data (costs from the numbers). */
+function ModelCanvas({ model, calc }: { model: BdModelContent; calc: BdCalc }) {
+  const capital = calc.capital;
+  const vp = model.valueProposition;
+  return (
+    <div className="overflow-x-auto">
+      <div className="grid min-w-[880px] grid-cols-5 gap-2">
+        <CanvasBox title="Key Partners" className="row-span-2">
+          <Lines items={model.partners} />
+        </CanvasBox>
+        <CanvasBox title="Key Activities">
+          <Lines items={model.keyActivities} />
+        </CanvasBox>
+        <CanvasBox title="Value Propositions" className="row-span-2">
+          <div className="space-y-2 text-slate-700">
+            {vp.solution && <p>{vp.solution}</p>}
+            {vp.whyChooseUs && <p className="text-slate-600">{vp.whyChooseUs}</p>}
+            {model.offers.length > 0 && (
+              <Lines items={model.offers.map((o) => (o.unit ? `${o.name} (${o.unit})` : o.name))} />
+            )}
+          </div>
+        </CanvasBox>
+        <CanvasBox title="Customer Relationships">
+          <Lines items={model.customerRelationships} />
+        </CanvasBox>
+        <CanvasBox title="Customer Segments" className="row-span-2">
+          <Lines items={model.customers.map((c) => c.segment)} />
+        </CanvasBox>
+        <CanvasBox title="Key Resources">
+          <Lines items={model.keyResources} />
+        </CanvasBox>
+        <CanvasBox title="Channels">
+          <Lines items={model.channels} />
+        </CanvasBox>
+        <CanvasBox title="Cost Structure" className="col-span-2">
+          {capital ? (
+            <ul className="space-y-0.5 text-slate-700 tabular-nums">
+              <li>
+                Peralatan & setup: {rupiah(capital.minimal.capex)} (minimal) ·{' '}
+                {rupiah(capital.ideal.capex)} (ideal)
+              </li>
+              <li>
+                Biaya tetap: {rupiah(capital.minimal.monthly)}–{rupiah(capital.ideal.monthly)} per
+                bulan
+              </li>
+              {calc.unit && <li>HPP rata-rata: {rupiah(calc.unit.hpp)} per unit</li>}
+            </ul>
+          ) : (
+            <p className="text-slate-400">—</p>
+          )}
+        </CanvasBox>
+        <CanvasBox title="Revenue Streams" className="col-span-3">
+          <Lines items={model.revenueStreams} />
+          {calc.unit && (
+            <p className="mt-1 text-slate-600 tabular-nums">
+              Harga rata-rata {rupiah(calc.unit.price)} per unit · untung kotor{' '}
+              {rupiah(calc.unit.price - calc.unit.hpp)}
+            </p>
+          )}
+        </CanvasBox>
+      </div>
     </div>
   );
 }

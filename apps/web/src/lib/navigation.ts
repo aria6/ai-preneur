@@ -178,7 +178,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       {
         type: 'link',
         to: '/bd/settings',
-        label: 'Kriteria Proyeksi',
+        label: 'Pengaturan',
         icon: 'settings',
         permission: PERMISSIONS.BD_MANAGER_VIEW,
       },

@@ -210,6 +210,9 @@ export function ModelEditor({
             ['channels', 'Saluran jual'],
             ['revenueStreams', 'Sumber pendapatan'],
             ['partners', 'Mitra yang dibutuhkan'],
+            ['keyActivities', 'Kegiatan utama'],
+            ['keyResources', 'Sumber daya utama'],
+            ['customerRelationships', 'Hubungan dengan pembeli'],
             ['keyRisks', 'Risiko utama'],
             ['assumptions', 'Asumsi'],
           ] as const

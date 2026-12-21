@@ -1,4 +1,10 @@
-import { BD_PROJECTION_MONTHS, PERMISSIONS, type BdSettings } from '@ai-preneur/shared';
+import {
+  BD_DRAFT_TIMEOUT_MAX,
+  BD_DRAFT_TIMEOUT_MIN,
+  BD_PROJECTION_MONTHS,
+  PERMISSIONS,
+  type BdSettings,
+} from '@ai-preneur/shared';
 import { useEffect, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
@@ -34,7 +40,7 @@ function Row({
   );
 }
 
-/** Kriteria Proyeksi: what a Business Case's projection is checked against. */
+/** Pengaturan BD Manager: Kriteria Proyeksi + how the Cek Proyeksi AI runs. */
 export function BdSettingsPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.BD_MANAGER_MANAGE);
@@ -79,13 +85,14 @@ export function BdSettingsPage() {
   return (
     <>
       <PageHeader
-        title="Kriteria Proyeksi"
-        description="Patokan yang dipakai BD Manager AIgent untuk menilai apakah proyeksi sebuah bisnis cukup bagus untuk anda jalankan. Kriteria yang dikosongkan tidak dicek."
+        title="Pengaturan BD Manager"
+        description="Patokan untuk menilai apakah proyeksi bisnis cukup bagus untuk anda jalankan, dan cara AI mengerjakan Cek Proyeksi."
       />
       {error && <Alert className="mb-4">{error}</Alert>}
       {saved && (
         <Alert variant="success" className="mb-4">
-          Tersimpan. Business case berikutnya dan kesimpulan yang diperbarui memakai kriteria ini.
+          Tersimpan. Kesimpulan berikutnya memakai kriteria ini; pengaturan pekerja langsung
+          berlaku.
         </Alert>
       )}
       {!settings ? (
@@ -95,61 +102,100 @@ export function BdSettingsPage() {
           </div>
         )
       ) : (
-        <Card className="max-w-3xl px-5 py-1">
-          <Row
-            title="Balik modal — skenario normal"
-            description="Paling lama berapa bulan sampai uang yang anda keluarkan kembali, kalau penjualan berjalan seperti perkiraan."
-            error={fieldErrors.paybackNormalMaxMonths}
-          >
-            <NumberInput
-              label="Batas balik modal skenario normal"
-              suffix="bulan"
-              value={settings.paybackNormalMaxMonths}
-              onChange={(n) => update({ paybackNormalMaxMonths: months(n) })}
-            />
-          </Row>
-          <Row
-            title="Balik modal — skenario pesimis"
-            description="Batas kalau penjualan lebih lambat dari perkiraan."
-            error={fieldErrors.paybackPessimisticMaxMonths}
-          >
-            <NumberInput
-              label="Batas balik modal skenario pesimis"
-              suffix="bulan"
-              value={settings.paybackPessimisticMaxMonths}
-              onChange={(n) => update({ paybackPessimisticMaxMonths: months(n) })}
-            />
-          </Row>
-          <Row
-            title="Modal maksimal"
-            description="Uang paling banyak yang siap anda keluarkan (modal awal + modal kerja sampai untung). Kosongkan bila tidak dicek."
-            error={fieldErrors.maxCapital}
-          >
-            <OptionalAmount
-              label="Modal maksimal"
-              value={settings.maxCapital}
-              onChange={(value) => update({ maxCapital: value })}
-            />
-          </Row>
-          <Row
-            title="Target laba bulanan"
-            description={`Laba per bulan yang anda harapkan setelah bisnis berjalan (dicek di bulan ke-${BD_PROJECTION_MONTHS}, skenario normal). Kosongkan bila tidak dicek.`}
-            error={fieldErrors.targetMonthlyProfit}
-          >
-            <OptionalAmount
-              label="Target laba bulanan"
-              value={settings.targetMonthlyProfit}
-              onChange={(value) => update({ targetMonthlyProfit: value })}
-            />
-          </Row>
+        <div className="max-w-3xl space-y-5">
+          <Card className="px-5 py-1">
+            <h2 className="pt-4 font-semibold text-slate-900">Kriteria Proyeksi</h2>
+            <p className="text-xs text-slate-500">Kriteria yang tidak dicentang tidak dicek.</p>
+            <Row
+              title="Balik modal — skenario normal"
+              description="Paling lama berapa bulan sampai uang yang anda keluarkan kembali, kalau penjualan berjalan seperti perkiraan."
+              error={fieldErrors.paybackNormalMaxMonths}
+            >
+              <NumberInput
+                label="Batas balik modal skenario normal"
+                suffix="bulan"
+                value={settings.paybackNormalMaxMonths}
+                onChange={(n) => update({ paybackNormalMaxMonths: months(n) })}
+              />
+            </Row>
+            <Row
+              title="Balik modal — skenario pesimis"
+              description="Batas kalau penjualan lebih lambat dari perkiraan."
+              error={fieldErrors.paybackPessimisticMaxMonths}
+            >
+              <NumberInput
+                label="Batas balik modal skenario pesimis"
+                suffix="bulan"
+                value={settings.paybackPessimisticMaxMonths}
+                onChange={(n) => update({ paybackPessimisticMaxMonths: months(n) })}
+              />
+            </Row>
+            <Row
+              title="Modal maksimal"
+              description="Uang paling banyak yang siap anda keluarkan (modal awal + modal kerja sampai untung). Kosongkan bila tidak dicek."
+              error={fieldErrors.maxCapital}
+            >
+              <OptionalAmount
+                label="Modal maksimal"
+                value={settings.maxCapital}
+                onChange={(value) => update({ maxCapital: value })}
+              />
+            </Row>
+            <Row
+              title="Target laba bulanan"
+              description={`Laba per bulan yang anda harapkan setelah bisnis berjalan (dicek di bulan ke-${BD_PROJECTION_MONTHS}, skenario normal). Kosongkan bila tidak dicek.`}
+              error={fieldErrors.targetMonthlyProfit}
+            >
+              <OptionalAmount
+                label="Target laba bulanan"
+                value={settings.targetMonthlyProfit}
+                onChange={(value) => update({ targetMonthlyProfit: value })}
+              />
+            </Row>
+          </Card>
+          <Card className="px-5 py-1">
+            <h2 className="pt-4 font-semibold text-slate-900">Pekerja AI</h2>
+            <Row
+              title="Jeda Cek Proyeksi"
+              description="Selama dijeda, Cek Proyeksi baru tetap bisa dibuat tapi menunggu di antrean. Berguna saat kuota Claude sedang tipis. Yang sedang berjalan tetap diselesaikan."
+            >
+              <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={settings.paused}
+                  onChange={(event) => update({ paused: event.target.checked })}
+                />
+                {settings.paused ? 'Dijeda' : 'Berjalan'}
+              </label>
+            </Row>
+            <Row
+              title="Batas waktu draf"
+              description={`Lama maksimal AI menyusun draf (termasuk riset web). Lewat dari ini, Cek Proyeksi ditandai gagal dan bisa dicoba lagi. ${BD_DRAFT_TIMEOUT_MIN}–${BD_DRAFT_TIMEOUT_MAX} menit.`}
+              error={fieldErrors.draftTimeoutMinutes}
+            >
+              <NumberInput
+                label="Batas waktu draf"
+                suffix="menit"
+                value={settings.draftTimeoutMinutes}
+                onChange={(n) =>
+                  update({
+                    draftTimeoutMinutes: Math.max(
+                      BD_DRAFT_TIMEOUT_MIN,
+                      Math.min(BD_DRAFT_TIMEOUT_MAX, Math.round(n)),
+                    ),
+                  })
+                }
+              />
+            </Row>
+          </Card>
           {canManage && (
-            <div className="flex justify-end py-4">
+            <div className="flex justify-end">
               <Button loading={saving} onClick={() => void save()}>
                 Simpan
               </Button>
             </div>
           )}
-        </Card>
+        </div>
       )}
     </>
   );

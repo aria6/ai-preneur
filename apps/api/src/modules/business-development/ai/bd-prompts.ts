@@ -64,7 +64,7 @@ export interface BdConclusionInput extends BdCaseInput {
 const json = (value: unknown) => JSON.stringify(value);
 
 const SOURCES_SHAPE = '"sources": [{ "title": "", "url": "" }]';
-const MODEL_SHAPE = `{ "summary": "", "valueProposition": { "problem": "", "solution": "", "whyChooseUs": "", "alternatives": "" }, "customers": [{ "segment": "", "description": "" }], "offers": [{ "name": "", "description": "", "unit": "per kg" }], "channels": [""], "revenueStreams": [""], "partners": [""], "keyRisks": [""], "assumptions": [""], ${SOURCES_SHAPE} }`;
+const MODEL_SHAPE = `{ "summary": "", "valueProposition": { "problem": "", "solution": "", "whyChooseUs": "", "alternatives": "" }, "customers": [{ "segment": "", "description": "" }], "offers": [{ "name": "", "description": "", "unit": "per kg" }], "channels": [""], "revenueStreams": [""], "partners": [""], "keyActivities": [""], "keyResources": [""], "customerRelationships": [""], "keyRisks": [""], "assumptions": [""], ${SOURCES_SHAPE} }`;
 const CAPITAL_SHAPE = `{ "summary": "", "items": [{ "group": "capex", "name": "", "unit": "unit", "minimalQty": 1, "idealQty": 1, "minimalPrice": 0, "idealPrice": 0, "owned": false, "note": "", "source": "research", "sourceUrl": null }], ${SOURCES_SHAPE} }`;
 const PRICING_SHAPE = `{ "summary": "", "model": "per_unit", "basis": "competitor", "reasoning": "", "products": [{ "name": "", "unit": "", "costItems": [{ "name": "", "amount": 0 }], "prices": { "hemat": 0, "standar": 0, "premium": 0 }, "chosenTier": "standar", "salesShare": 100, "competitorPrices": [{ "name": "", "price": 0, "note": "", "url": null }] }], ${SOURCES_SHAPE} }`;
 const SCENARIO_SHAPE = '{ "startUnits": 0, "growthPct": 0, "maxUnits": 0, "reasoning": "" }';
@@ -112,7 +112,7 @@ ${caseBlock(input)}
 ${revision}
 Isi empat bagian:
 
-1. "model" — MODEL BISNIS: summary (1–2 paragraf tentang bisnisnya), valueProposition (problem = masalah pembeli, solution = apa yang dijual, whyChooseUs = kenapa pembeli memilih ini dibanding alternatifnya, konkret; alternatives = apa yang mereka pakai sekarang), customers (1–4 kelompok yang MEMBAYAR), offers (1–5 produk/paket dengan unit jualnya), channels (saluran jual), revenueStreams, partners (mitra/supplier), keyRisks (2–5, singkat), assumptions (asumsi penting yang perlu dikoreksi owner bila salah). Bila ada beberapa pilihan model (mis. produksi sendiri vs jual ulang), pilih yang paling masuk akal untuk owner yang mulai kecil dan sebutkan alasannya di summary.
+1. "model" — MODEL BISNIS: summary (1–2 paragraf tentang bisnisnya), valueProposition (problem = masalah pembeli, solution = apa yang dijual, whyChooseUs = kenapa pembeli memilih ini dibanding alternatifnya, konkret; alternatives = apa yang mereka pakai sekarang), customers (1–4 kelompok yang MEMBAYAR), offers (1–5 produk/paket dengan unit jualnya), channels (saluran jual), revenueStreams, partners (mitra/supplier), keyActivities (2–5 kegiatan utama yang harus dikerjakan rutin agar bisnis jalan), keyResources (2–5 sumber daya utama: alat, tempat, keahlian, izin, data), customerRelationships (1–3 cara menjaga hubungan dengan pembeli, mis. layanan WhatsApp personal, langganan, komunitas), keyRisks (2–5, singkat), assumptions (asumsi penting yang perlu dikoreksi owner bila salah). Bila ada beberapa pilihan model (mis. produksi sendiri vs jual ulang), pilih yang paling masuk akal untuk owner yang mulai kecil dan sebutkan alasannya di summary.
 
 2. "capital" — KEBUTUHAN MODAL dalam dua versi: Minimal = mulai sekecil dan semurah mungkin yang masih masuk akal (alat bekas/sewa, skala kecil); Ideal = setup yang nyaman dan siap tumbuh.
 - group: "capex" = peralatan & setup sekali beli (alat, mesin, renovasi, izin/legal, branding); "monthly" = biaya TETAP per bulan yang tidak tergantung jumlah penjualan (sewa, gaji, listrik dasar, internet, langganan); "launch" = biaya peluncuran sekali di awal (promosi awal, sampel, uji coba).
@@ -299,6 +299,9 @@ function parseModel(value: Record<string, unknown>): BdModelContent {
     channels: texts(value.channels, 10),
     revenueStreams: texts(value.revenueStreams, 8),
     partners: texts(value.partners, 10),
+    keyActivities: texts(value.keyActivities, 8),
+    keyResources: texts(value.keyResources, 8),
+    customerRelationships: texts(value.customerRelationships, 6),
     keyRisks: texts(value.keyRisks, 8),
     assumptions: texts(value.assumptions, 10),
     sources: sources(value.sources),
