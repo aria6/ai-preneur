@@ -47,13 +47,17 @@ function SectionBody({
   row,
   stage,
   version,
+  modelActions,
 }: {
   row: BdCaseDto;
   stage: BdStage;
   version: BdCapitalVersion;
+  /** Model tab: its Ubah button sits on the Daftar/Canvas row. */
+  modelActions?: React.ReactNode;
 }) {
   const calc = row.calcByVersion[version];
-  if (stage === 'model' && row.model) return <ModelView model={row.model} calc={calc} />;
+  if (stage === 'model' && row.model)
+    return <ModelView model={row.model} calc={calc} actions={modelActions} />;
   if (stage === 'capital' && row.capital)
     return <CapitalView capital={row.capital} calc={calc} version={version} />;
   if (stage === 'pricing' && row.pricing) return <PricingView pricing={row.pricing} calc={calc} />;
@@ -219,6 +223,19 @@ export function BdManagerDetailPage() {
   const working = row.status === 'queued' || row.status === 'running';
   const ready = settled(row);
   const canAct = canManage && ready;
+  const editButton =
+    canAct && isEditable(tab) && row[tab] ? (
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => {
+          setActionError(null);
+          setEditing(tab);
+        }}
+      >
+        <Icon name="edit" className="size-4" /> {tab === 'model' ? 'Ubah' : 'Ubah angka'}
+      </Button>
+    ) : null;
 
   const remove = async () => {
     setDeleteBusy(true);
@@ -442,22 +459,15 @@ export function BdManagerDetailPage() {
               ))}
             </div>
             <div className="p-5">
-              {canAct && isEditable(tab) && row[tab] && (
-                <div className="mb-4 flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => {
-                      setActionError(null);
-                      setEditing(tab);
-                    }}
-                  >
-                    <Icon name="edit" className="size-4" />{' '}
-                    {tab === 'model' ? 'Ubah' : 'Ubah angka'}
-                  </Button>
-                </div>
+              {editButton && tab !== 'model' && (
+                <div className="mb-4 flex justify-end">{editButton}</div>
               )}
-              <SectionBody row={row} stage={tab} version={version} />
+              <SectionBody
+                row={row}
+                stage={tab}
+                version={version}
+                modelActions={tab === 'model' ? editButton : null}
+              />
             </div>
           </Card>
         </div>

@@ -45,11 +45,20 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 
 // ---- 1. Model ---------------------------------------------------------------------------
 
-export function ModelView({ model, calc }: { model: BdModelContent; calc: BdCalc }) {
+export function ModelView({
+  model,
+  calc,
+  actions,
+}: {
+  model: BdModelContent;
+  calc: BdCalc;
+  /** Shown at the right of the Daftar/Canvas switch (e.g. the Ubah button). */
+  actions?: React.ReactNode;
+}) {
   const [view, setView] = useState<'list' | 'canvas'>('list');
   return (
     <div className="space-y-4">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           className="flex rounded-lg border border-slate-300 bg-white p-0.5"
           role="group"
@@ -77,6 +86,7 @@ export function ModelView({ model, calc }: { model: BdModelContent; calc: BdCalc
             </button>
           ))}
         </div>
+        {actions}
       </div>
       {view === 'list' ? <ModelList model={model} /> : <ModelCanvas model={model} calc={calc} />}
     </div>
@@ -291,7 +301,14 @@ export function CapitalView({
         return (
           <Section key={group} title={BD_CAPITAL_GROUP_LABELS[group]}>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[560px] text-sm">
+              {/* Fixed columns so the three groups' tables line up. */}
+              <table className="w-full min-w-[640px] table-fixed text-sm">
+                <colgroup>
+                  <col />
+                  <col className="w-40" />
+                  <col className="w-40" />
+                  <col className="w-32" />
+                </colgroup>
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
                     <th className="py-1.5 pr-2 font-medium">Kebutuhan</th>
