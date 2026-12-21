@@ -7,6 +7,7 @@ import {
   type BdEditableStage,
   type BdModelContent,
   type BdPricingContent,
+  type BdProjectionContent,
   type BdSettings,
   type CreateBdCaseRequest,
 } from '@ai-preneur/shared';
@@ -17,6 +18,7 @@ import type { Logger } from '../../core/logger.js';
 import { parseInput } from '../../core/validation.js';
 import type { BankIdeaLookup } from '../bank-idea/index.js';
 import type { AuthContext } from '../iam/index.js';
+import { splitUnit } from './ai/bd-prompts.js';
 import { contentsOf, draftOf, toCaseDto, toItemDto } from './bd.mappers.js';
 import { createBdRepository } from './bd.repository.js';
 import type { BdWorker } from './bd.worker.js';
@@ -48,6 +50,10 @@ function ownerContent(stage: BdEditableStage, content: unknown) {
   if (stage === 'capital') {
     const capital = parsed as BdCapitalContent;
     return { ...capital, items: capital.items.map((item, i) => ({ ...item, ref: `C${i + 1}` })) };
+  }
+  if (stage === 'projection') {
+    const projection = parsed as BdProjectionContent;
+    return { ...projection, ...splitUnit(projection.unitLabel, projection.unitNote) };
   }
   if (stage === 'pricing') {
     const pricing = parsed as BdPricingContent;

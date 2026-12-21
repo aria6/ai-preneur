@@ -118,7 +118,7 @@ function EditModal({
   );
 }
 
-/** Minimal / Ideal switch for the whole page (view only; nothing is saved). */
+/** Minimal / Menengah switch for the whole page (view only; nothing is saved). */
 function VersionSwitch({
   version,
   recommended,

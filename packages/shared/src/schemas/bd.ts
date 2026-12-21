@@ -45,6 +45,8 @@ export type BdSource = (typeof BD_SOURCES)[number];
 
 /** Months the projection covers. */
 export const BD_PROJECTION_MONTHS = 24;
+/** Unit shown next to numbers: keep it short (the explanation goes in unitNote). */
+export const BD_UNIT_LABEL_MAX = 12;
 /** Largest amount accepted anywhere (Rp 10 triliun). */
 export const BD_AMOUNT_MAX = 10_000_000_000_000;
 
@@ -117,7 +119,9 @@ export const BD_CAPITAL_VERSIONS = ['minimal', 'ideal'] as const;
 export type BdCapitalVersion = (typeof BD_CAPITAL_VERSIONS)[number];
 export const BD_CAPITAL_VERSION_LABELS: Record<BdCapitalVersion, string> = {
   minimal: 'Minimal',
-  ideal: 'Ideal',
+  // Key stays "ideal" (stored data); shown as Menengah: comfortable and ready to grow,
+  // not a large-scale setup.
+  ideal: 'Menengah',
 };
 
 export const bdCapitalItemSchema = z.object({
@@ -238,7 +242,7 @@ export const bdScenarioAssumptionSchema = z.object({
   growthPct: z.number().finite().min(-50, 'Minimal −50%').max(200, 'Maksimal 200%'),
   /** Ceiling per month with the Minimal capital (capacity or market). */
   maxUnits: amount,
-  /** Ceiling per month with the Ideal capital (null: same as Minimal — older cases). */
+  /** Ceiling per month with the Menengah ("ideal") capital (null: same as Minimal). */
   maxUnitsIdeal: amount.nullable().default(null),
   /** Why these numbers, in plain words. */
   reasoning: text(1_000),
@@ -247,8 +251,10 @@ export type BdScenarioAssumption = z.infer<typeof bdScenarioAssumptionSchema>;
 
 export const bdProjectionContentSchema = z.object({
   summary: text(2_000),
-  /** What one sold unit is ("kg", "paket", "pesanan"). */
+  /** Short unit of one sale ("kg", "paket", "pesanan") — shown next to numbers. */
   unitLabel: text(40).min(1),
+  /** What that unit means, shown once ("bawang putih, benih atau konsumsi"). */
+  unitNote: text(200).default(''),
   scenarios: z.object({
     pessimistic: bdScenarioAssumptionSchema,
     normal: bdScenarioAssumptionSchema,

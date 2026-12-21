@@ -214,7 +214,7 @@ function ModelCanvas({ model, calc }: { model: BdModelContent; calc: BdCalc }) {
             <ul className="space-y-0.5 text-slate-700 tabular-nums">
               <li>
                 Peralatan & setup: {rupiah(capital.minimal.capex)} (minimal) ·{' '}
-                {rupiah(capital.ideal.capex)} (ideal)
+                {rupiah(capital.ideal.capex)} (menengah)
               </li>
               <li>
                 Biaya tetap: {rupiah(capital.minimal.monthly)}–{rupiah(capital.ideal.monthly)} per
@@ -313,7 +313,9 @@ export function CapitalView({
                   <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
                     <th className="py-1.5 pr-2 font-medium">Kebutuhan</th>
                     <th className="px-2 py-1.5 text-right font-medium">Minimal</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Ideal</th>
+                    <th className="px-2 py-1.5 text-right font-medium">
+                      {BD_CAPITAL_VERSION_LABELS.ideal}
+                    </th>
                     <th className="py-1.5 pl-2 font-medium">Sumber harga</th>
                   </tr>
                 </thead>
@@ -525,6 +527,10 @@ export function ProjectionView({
   return (
     <div className="space-y-5">
       {projection.summary && <p className="text-sm text-slate-700">{projection.summary}</p>}
+      <p className="text-xs text-slate-500">
+        1 unit = 1 {projection.unitLabel}
+        {projection.unitNote && ` ${projection.unitNote}`}
+      </p>
       <div className="grid gap-3 lg:grid-cols-3">
         {BD_SCENARIOS.map((scenario) => {
           const a = projection.scenarios[scenario];

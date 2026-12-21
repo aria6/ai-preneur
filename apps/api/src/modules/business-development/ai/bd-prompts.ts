@@ -9,6 +9,7 @@ import {
   BD_RISK_LEVELS,
   BD_SCENARIO_LABELS,
   BD_TIERS,
+  BD_UNIT_LABEL_MAX,
   BD_VERDICTS,
   bdCapitalContentSchema,
   bdConclusionContentSchema,
@@ -71,7 +72,7 @@ const CAPITAL_SHAPE = `{ "summary": "", "items": [{ "group": "capex", "name": ""
 const PRICING_SHAPE = `{ "summary": "", "model": "per_unit", "basis": "competitor", "reasoning": "", "products": [{ "name": "", "unit": "", "costItems": [{ "name": "", "amount": 0 }], "prices": { "hemat": 0, "standar": 0, "premium": 0 }, "chosenTier": "standar", "salesShare": 100, "competitorPrices": [{ "name": "", "price": 0, "note": "", "url": null }] }], ${SOURCES_SHAPE} }`;
 const SCENARIO_SHAPE =
   '{ "startUnits": 0, "growthPct": 0, "maxUnits": 0, "maxUnitsIdeal": 0, "reasoning": "" }';
-const PROJECTION_SHAPE = `{ "summary": "", "unitLabel": "", "scenarios": { "pessimistic": ${SCENARIO_SHAPE}, "normal": ${SCENARIO_SHAPE}, "optimistic": ${SCENARIO_SHAPE} }, "benchmarks": [""], ${SOURCES_SHAPE} }`;
+const PROJECTION_SHAPE = `{ "summary": "", "unitLabel": "kg", "unitNote": "", "scenarios": { "pessimistic": ${SCENARIO_SHAPE}, "normal": ${SCENARIO_SHAPE}, "optimistic": ${SCENARIO_SHAPE} }, "benchmarks": [""], ${SOURCES_SHAPE} }`;
 
 export const BD_DRAFT_SHAPE = `{ "model": ${MODEL_SHAPE}, "capital": ${CAPITAL_SHAPE}, "pricing": ${PRICING_SHAPE}, "projection": ${PROJECTION_SHAPE} }`;
 export const BD_CONCLUSION_SHAPE =
@@ -117,7 +118,7 @@ Isi empat bagian:
 
 1. "model" — MODEL BISNIS: summary (1–2 paragraf tentang bisnisnya), valueProposition (problem = masalah pembeli, solution = apa yang dijual, whyChooseUs = kenapa pembeli memilih ini dibanding alternatifnya, konkret; alternatives = apa yang mereka pakai sekarang), customers (1–4 kelompok yang MEMBAYAR), offers (1–5 produk/paket dengan unit jualnya), channels (saluran jual), revenueStreams, partners (mitra/supplier), keyActivities (2–5 kegiatan utama yang harus dikerjakan rutin agar bisnis jalan), keyResources (2–5 sumber daya utama: alat, tempat, keahlian, izin, data), customerRelationships (1–3 cara menjaga hubungan dengan pembeli, mis. layanan WhatsApp personal, langganan, komunitas), keyRisks (2–5, singkat), assumptions (asumsi penting yang perlu dikoreksi owner bila salah). Bila ada beberapa pilihan model (mis. produksi sendiri vs jual ulang), pilih yang paling masuk akal untuk owner yang mulai kecil dan sebutkan alasannya di summary.
 
-2. "capital" — KEBUTUHAN MODAL dalam dua versi: Minimal = mulai sekecil dan semurah mungkin yang masih masuk akal (alat bekas/sewa, skala kecil); Ideal = setup yang nyaman dan siap tumbuh.
+2. "capital" — KEBUTUHAN MODAL dalam dua versi: Minimal = mulai sekecil dan semurah mungkin yang masih masuk akal (alat bekas/sewa, skala kecil); Menengah (kunci JSON tetap "ideal...") = setup yang nyaman dan siap tumbuh, BUKAN skala besar/pabrik.
 - group: "capex" = peralatan & setup sekali beli (alat, mesin, renovasi, izin/legal, branding); "monthly" = biaya TETAP per bulan yang tidak tergantung jumlah penjualan (sewa, gaji, listrik dasar, internet, langganan); "launch" = biaya peluncuran sekali di awal (promosi awal, sampel, uji coba).
 - JANGAN memasukkan bahan baku per unit produk (itu HPP di bagian harga).
 - minimalQty & idealQty (0 = tidak ada di versi itu), minimalPrice & idealPrice = harga satuan. Untuk "monthly", qty = jumlah per bulan.
@@ -127,7 +128,7 @@ Isi empat bagian:
 
 3. "pricing" — SISTEM HARGA & MARGIN: model (${BD_PRICING_MODELS.map((m) => `"${m}"`).join(', ')}), basis (${BD_PRICING_BASES.map((b) => `"${b}"`).join(', ')}), reasoning (kenapa, dalam bahasa sehari-hari). products: satu per produk/paket dari model bisnis — costItems = rincian HPP per 1 unit terjual (bahan, kemasan, ongkos per unit, komisi marketplace per unit); prices hemat/standar/premium; chosenTier = tingkat yang paling masuk akal; salesShare = porsi unit terjual (%; total 100); competitorPrices = 2–5 harga kompetitor nyata dengan url. Jangan menghitung margin.
 
-4. "projection" — ASUMSI PENJUALAN ${BD_PROJECTION_MONTHS} BULAN yang REALISTIS: unitLabel = apa itu "1 unit terjual" (semua produk dijumlahkan dalam unit ini). Per skenario (pessimistic, normal, optimistic): startUnits = unit terjual di bulan pertama (bulan awal biasanya sepi), growthPct = kenaikan penjualan per bulan (%), maxUnits = batas penjualan per bulan dengan modal versi MINIMAL, maxUnitsIdeal = batas dengan modal versi IDEAL (kapasitas alat masing-masing versi, atau batas pasar yang wajar — sama bila pasar yang membatasi), reasoning 1–2 kalimat. Skenario normal = yang paling mungkin terjadi; jangan optimis berlebihan. benchmarks = 2–6 patokan nyata yang kamu pakai.
+4. "projection" — ASUMSI PENJUALAN ${BD_PROJECTION_MONTHS} BULAN yang REALISTIS: unitLabel = satuan SINGKAT 1 unit terjual, maksimal 12 karakter (mis. "kg", "paket", "pesanan"; semua produk dijumlahkan dalam satuan ini), unitNote = penjelasan singkat satuan itu (mis. "bawang putih, benih atau konsumsi"). Per skenario (pessimistic, normal, optimistic): startUnits = unit terjual di bulan pertama (bulan awal biasanya sepi), growthPct = kenaikan penjualan per bulan (%), maxUnits = batas penjualan per bulan dengan modal versi MINIMAL, maxUnitsIdeal = batas dengan modal versi MENENGAH (kapasitas alat masing-masing versi, atau batas pasar yang wajar — sama bila pasar yang membatasi), reasoning 1–2 kalimat. Skenario normal = yang paling mungkin terjadi; jangan optimis berlebihan. benchmarks = 2–6 patokan nyata yang kamu pakai.
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
 ${BD_DRAFT_SHAPE}`;
@@ -178,7 +179,7 @@ ${json(input.previous)}
 </sebelumnya>
 ${input.note ? `Alasan/catatan owner:\n<catatan_revisi>\n${input.note}\n</catatan_revisi>\n` : ''}`
     : '';
-  return `Kamu adalah BD Manager AIgent. Nilai apakah bisnis ini layak dijalankan OWNER SENDIRI, berdasarkan draf business case dan <angka> untuk DUA versi modal (Minimal dan Ideal; dihitung sistem dari asumsi — JANGAN dihitung ulang atau diubah). Jangan memakai tool apa pun.
+  return `Kamu adalah BD Manager AIgent. Nilai apakah bisnis ini layak dijalankan OWNER SENDIRI, berdasarkan draf business case dan <angka> untuk DUA versi modal (Minimal dan Menengah; dihitung sistem dari asumsi — JANGAN dihitung ulang atau diubah). Jangan memakai tool apa pun.
 
 ${RULES}
 
@@ -193,8 +194,8 @@ ${numbersBlock(input)}
 ${rewrite}
 Tulis:
 - verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = ubah dulu sebelum lanjut, "stop" = tidak layak). Nilai berdasarkan versi yang kamu sarankan. Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal versi yang disarankan tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
-- recommendedVersion: "minimal" atau "ideal" — versi modal yang sebaiknya dipakai owner untuk mulai.
-- summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci KEDUA versi dari <angka> (mis. "Versi Minimal balik modal bulan ke-9, Ideal bulan ke-14"), dan kenapa versi yang disarankan lebih cocok untuk mulai.
+- recommendedVersion: "minimal" atau "ideal" (= Menengah) — versi modal yang sebaiknya dipakai owner untuk mulai.
+- summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci KEDUA versi dari <angka> (mis. "Versi Minimal balik modal bulan ke-9, Menengah bulan ke-14"), dan kenapa versi yang disarankan lebih cocok untuk mulai.
 - reasons: 3–5 alasan utama.
 - risks: 3–6 risiko bisnis paling menentukan — title, level (${BD_RISK_LEVELS.join('/')}), impact (pengaruh ke proyeksi, dengan angka bila bisa), mitigation.
 - changes: bila "pivot", apa yang perlu diubah; selain itu [].
@@ -218,6 +219,20 @@ ${previousOutput}
 }
 
 // ---- Parsing ---------------------------------------------------------------------------
+
+/**
+ * Keeps the unit short for display: "1 kg bawang putih terjual (benih atau konsumsi)"
+ * becomes unit "kg" + note "bawang putih terjual (benih atau konsumsi)". Also used for
+ * older cases whose unit was written as a sentence.
+ */
+export function splitUnit(label: string, note: string): { unitLabel: string; unitNote: string } {
+  const clean = label.trim();
+  if (clean && clean.length <= BD_UNIT_LABEL_MAX) return { unitLabel: clean, unitNote: note };
+  const match = /^(?:1\s+)?(\S+)\s*(.*)$/.exec(clean);
+  const unit = match?.[1]?.slice(0, BD_UNIT_LABEL_MAX) || 'unit';
+  const rest = (match?.[2] ?? '').trim();
+  return { unitLabel: unit, unitNote: (note || rest).slice(0, 200) };
+}
 
 const cut = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.replace(/\r\n/g, '\n').trim().slice(0, max) : '';
@@ -409,7 +424,7 @@ function parseProjection(value: Record<string, unknown>): BdProjectionContent {
   };
   return {
     summary: cut(value.summary, 2_000),
-    unitLabel: cut(value.unitLabel, 40) || 'unit',
+    ...splitUnit(cut(value.unitLabel, 120), cut(value.unitNote, 200)),
     scenarios: {
       pessimistic: scenario('pessimistic'),
       normal: scenario('normal'),

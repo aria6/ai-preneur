@@ -9,6 +9,7 @@ import {
   BD_SCENARIOS,
   BD_TIER_LABELS,
   BD_TIERS,
+  BD_UNIT_LABEL_MAX,
   type BdCapitalContent,
   type BdCapitalItem,
   type BdModelContent,
@@ -21,8 +22,9 @@ import { SelectField, TextAreaField, TextField } from '../../components/ui/field
 import { NumberInput, numberText, rupiah, SCENARIO_COLORS } from './bd-ui';
 import { ItemList } from './item-list';
 
+/** Label above a number box, styled like TextField's label so fields line up. */
 const Small = ({ children }: { children: React.ReactNode }) => (
-  <span className="mb-1 block text-xs font-medium text-slate-600">{children}</span>
+  <span className="mb-1.5 block text-sm font-medium text-slate-700">{children}</span>
 );
 
 // ---- 1. Model ---------------------------------------------------------------------------
@@ -198,8 +200,9 @@ export function CapitalEditor({
   return (
     <div className="space-y-5">
       <p className="text-xs text-slate-500">
-        Isi jumlah 0 untuk kebutuhan yang tidak ada di versi itu. Harga yang anda ubah ditandai
-        “Input anda”. Centang “Sudah punya” agar tidak ikut dihitung.
+        Isi jumlah 0 untuk kebutuhan yang tidak ada di versi itu (Minimal = mulai sehemat mungkin,
+        Menengah = nyaman dan siap tumbuh). Harga yang anda ubah ditandai “Input anda”. Centang
+        “Sudah punya” agar tidak ikut dihitung.
       </p>
       {BD_CAPITAL_GROUPS.map((group) => {
         const items = value.items.filter((item) => item.group === group);
@@ -215,7 +218,7 @@ export function CapitalEditor({
             subtitle={(item) =>
               item.owned
                 ? 'Sudah dimiliki (tidak dihitung)'
-                : `Minimal ${versionCost(item.minimalQty, item.minimalPrice)} · Ideal ${versionCost(item.idealQty, item.idealPrice)}`
+                : `Minimal ${versionCost(item.minimalQty, item.minimalPrice)} · Menengah ${versionCost(item.idealQty, item.idealPrice)}`
             }
             fields={(item, setItem) => {
               // An edited price becomes the owner's own number.
@@ -255,18 +258,18 @@ export function CapitalEditor({
                       />
                     </label>
                     <label>
-                      <Small>Jumlah (ideal)</Small>
+                      <Small>Jumlah (menengah)</Small>
                       <NumberInput
-                        label="Jumlah ideal"
+                        label="Jumlah menengah"
                         decimals
                         value={item.idealQty}
                         onChange={(n) => setItem({ idealQty: n })}
                       />
                     </label>
                     <label>
-                      <Small>Harga satuan (ideal)</Small>
+                      <Small>Harga satuan (menengah)</Small>
                       <NumberInput
-                        label="Harga ideal"
+                        label="Harga menengah"
                         prefix="Rp"
                         value={item.idealPrice}
                         onChange={(n) => setPrice({ idealPrice: n })}
@@ -461,14 +464,24 @@ export function ProjectionEditor({
   value: BdProjectionContent;
   onChange: (next: BdProjectionContent) => void;
 }) {
+  const unit = value.unitLabel.trim() || 'unit';
   return (
     <div className="space-y-4">
-      <TextField
-        label="Satuan terjual"
-        hint="Mis. kg, paket, pesanan"
-        value={value.unitLabel}
-        onChange={(e) => onChange({ ...value, unitLabel: e.target.value })}
-      />
+      <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+        <TextField
+          label="Satuan"
+          hint="Singkat, mis. kg, paket"
+          maxLength={BD_UNIT_LABEL_MAX}
+          value={value.unitLabel}
+          onChange={(e) => onChange({ ...value, unitLabel: e.target.value })}
+        />
+        <TextField
+          label="Keterangan satuan"
+          hint="Mis. bawang putih, benih atau konsumsi"
+          value={value.unitNote}
+          onChange={(e) => onChange({ ...value, unitNote: e.target.value })}
+        />
+      </div>
       {BD_SCENARIOS.map((scenario) => {
         const a = value.scenarios[scenario];
         const set = (patch: Partial<typeof a>) =>
@@ -484,11 +497,10 @@ export function ProjectionEditor({
             </p>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <label>
-                <Small>Terjual bulan pertama</Small>
+                <Small>Terjual bulan pertama ({unit})</Small>
                 <NumberInput
                   label="Terjual bulan pertama"
                   decimals
-                  suffix={value.unitLabel}
                   value={a.startUnits}
                   onChange={(n) => set({ startUnits: n })}
                 />
@@ -505,21 +517,19 @@ export function ProjectionEditor({
                 />
               </label>
               <label>
-                <Small>Maksimal/bulan (modal Minimal)</Small>
+                <Small>Maks/bulan modal Minimal ({unit})</Small>
                 <NumberInput
                   label="Maksimal per bulan modal Minimal"
                   decimals
-                  suffix={value.unitLabel}
                   value={a.maxUnits}
                   onChange={(n) => set({ maxUnits: n })}
                 />
               </label>
               <label>
-                <Small>Maksimal/bulan (modal Ideal)</Small>
+                <Small>Maks/bulan modal Menengah ({unit})</Small>
                 <NumberInput
-                  label="Maksimal per bulan modal Ideal"
+                  label="Maksimal per bulan modal Menengah"
                   decimals
-                  suffix={value.unitLabel}
                   value={a.maxUnitsIdeal ?? a.maxUnits}
                   onChange={(n) => set({ maxUnitsIdeal: n })}
                 />

@@ -80,11 +80,12 @@ export function NumberInput({
   return (
     <span
       className={cn(
-        'flex h-9 items-center rounded-lg border border-slate-300 bg-white text-sm focus-within:border-primary-500 focus-within:ring-2 focus-within:ring-primary-500/20',
+        // Same box as TextField (border, padding, shadow) so they line up side by side.
+        'flex items-center rounded-lg border border-slate-300 bg-white text-sm shadow-xs focus-within:border-primary-500 focus-within:outline-2 focus-within:outline-primary-100',
         className,
       )}
     >
-      {prefix && <span className="pl-2.5 text-xs text-slate-400">{prefix}</span>}
+      {prefix && <span className="pl-3 text-xs whitespace-nowrap text-slate-400">{prefix}</span>}
       <input
         aria-label={label}
         inputMode={decimals ? 'decimal' : 'numeric'}
@@ -104,9 +105,9 @@ export function NumberInput({
           const n = Number(cleaned || 0);
           if (Number.isFinite(n)) onChange(negative ? -n : n);
         }}
-        className="h-full w-full min-w-0 bg-transparent px-2.5 text-right tabular-nums focus:outline-none"
+        className="w-full min-w-0 bg-transparent px-3 py-2 text-right text-slate-900 tabular-nums focus:outline-none"
       />
-      {suffix && <span className="pr-2.5 text-xs text-slate-400">{suffix}</span>}
+      {suffix && <span className="pr-3 text-xs whitespace-nowrap text-slate-400">{suffix}</span>}
     </span>
   );
 }

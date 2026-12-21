@@ -18,7 +18,7 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 
 1. Case dibuat → `queued`. Worker mengambilnya (`running`) dan menjalankan **dua panggilan AI**:
    1. **Draf** (web search, ~10 pencarian): model bisnis (termasuk kegiatan utama, sumber daya
-      utama, hubungan dengan pembeli — tampilan **Canvas** 9 kotak BMC), kebutuhan modal versi Minimal & Ideal,
+      utama, hubungan dengan pembeli — tampilan **Canvas** 9 kotak BMC), kebutuhan modal versi Minimal & Menengah,
       sistem harga & margin, asumsi penjualan 24 bulan (3 skenario). Disimpan dulu, lalu
    2. **Kesimpulan** (tanpa tool): Lanjut / Ubah dulu / Stop, alasan, risiko (level, dampak,
       mitigasi), dan langkah validasi berurutan dengan ukuran lolos. Ketidakpastian riset meja
@@ -26,7 +26,7 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 2. Status `review`. Owner membaca semua bagian (tab), dan bisa:
    - **Ubah / Ubah angka** (model, modal, harga, proyeksi) → semua total dihitung ulang seketika;
      kesimpulan ditandai usang → **Perbarui kesimpulan** (hanya panggilan kesimpulan, cepat)
-   - tombol **Lihat dengan modal Minimal / Ideal** mengganti semua angka di halaman (angka kunci,
+   - tombol **Lihat dengan modal Minimal / Menengah** mengganti semua angka di halaman (angka kunci,
      modal, proyeksi, kriteria) — hanya tampilan, tidak menyimpan apa pun
    - **Minta revisi** (catatan) → draf + kesimpulan disusun ulang
    - **Setujui** → `completed`. Mengubah angka setelah disetujui mengembalikan ke `review`.
@@ -38,7 +38,7 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 tingkat harga, harga/HPP rata-rata per unit (tertimbang porsi penjualan), lalu tabel 24 bulan per
 skenario — unit = `start × (1+growth)^(bulan−1)` dibatasi `maxUnits`; laba = unit × (harga − HPP) −
 biaya tetap; kas kumulatif mulai dari −(peralatan + peluncuran). Semua dihitung untuk **kedua versi modal** (`calcByVersion`); batas penjualan per bulan bisa
-beda per versi (`maxUnits` Minimal, `maxUnitsIdeal` Ideal). Kesimpulan membahas kedua versi dan
+beda per versi (`maxUnits` Minimal, `maxUnitsMenengah` Menengah). Kesimpulan membahas kedua versi dan
 memberi `recommendedVersion` (dipakai sebagai tampilan awal dan angka di daftar). Hasil: bulan mulai untung bulanan,
 **balik modal** (kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap,
 total modal, laba bulan terakhir.

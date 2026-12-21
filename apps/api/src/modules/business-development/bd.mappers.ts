@@ -11,15 +11,21 @@ import type {
   BdSettings,
 } from '@ai-preneur/shared';
 
-import type { BdDraft } from './ai/bd-prompts.js';
+import { splitUnit, type BdDraft } from './ai/bd-prompts.js';
 import { computeCase } from './bd.calc.js';
+
+/** Older cases: unit written as a sentence, no note — shown short with the rest as note. */
+function normalizedProjection(projection: BdProjectionContent | null): BdProjectionContent | null {
+  if (!projection) return null;
+  return { ...projection, ...splitUnit(projection.unitLabel, projection.unitNote ?? '') };
+}
 
 export function contentsOf(row: BdCaseRow) {
   return {
     model: (row.model as BdModelContent | null) ?? null,
     capital: (row.capital as BdCapitalContent | null) ?? null,
     pricing: (row.pricing as BdPricingContent | null) ?? null,
-    projection: (row.projection as BdProjectionContent | null) ?? null,
+    projection: normalizedProjection(row.projection as BdProjectionContent | null),
     conclusion: (row.conclusion as BdConclusionContent | null) ?? null,
   };
 }
