@@ -109,6 +109,7 @@ function StartDialog({
     <Modal
       open
       onClose={onClose}
+      size="lg"
       busy={busy}
       title="Cek Proyeksi ide ini"
       description="Ide dan hasil riset Bank Idea jadi bahan. AI menyusun model bisnis, modal, harga, proyeksi 24 bulan, dan kesimpulan sekaligus."

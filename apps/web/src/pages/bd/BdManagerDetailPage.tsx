@@ -217,6 +217,7 @@ function CriteriaModal({
     <Modal
       open
       onClose={onClose}
+      size="lg"
       busy={busy}
       title="Ubah Kriteria Proyeksi"
       description="Hanya untuk Cek Proyeksi ini. Lolos/Tidak lolos langsung dihitung ulang."

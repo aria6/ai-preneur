@@ -27,12 +27,13 @@ export function SettingRow({
 }) {
   return (
     <div className="flex flex-col gap-3 border-b border-slate-100 py-4 last:border-0 sm:flex-row sm:items-start sm:justify-between">
-      <div className="max-w-md">
+      <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-slate-900">{title}</p>
         <p className="text-xs text-slate-500">{description}</p>
         {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
       </div>
-      <div className="w-full sm:w-64">{children}</div>
+      {/* Fixed width so large amounts (Rp ratusan juta) stay readable. */}
+      <div className="w-full shrink-0 sm:w-64">{children}</div>
     </div>
   );
 }

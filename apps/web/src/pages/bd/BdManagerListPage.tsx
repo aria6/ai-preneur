@@ -129,6 +129,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
     <Modal
       open={open}
       onClose={onClose}
+      size="lg"
       busy={busy}
       title="Cek Proyeksi baru"
       description="AI menyusun model bisnis, kebutuhan modal, harga, proyeksi 24 bulan, dan kesimpulan sekaligus. Anda review sekali di akhir."
