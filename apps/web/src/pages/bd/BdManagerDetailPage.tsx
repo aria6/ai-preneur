@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 
+import { ActionMenu } from '../../components/ui/ActionMenu';
 import { Button } from '../../components/ui/Button';
 import { Alert, Card } from '../../components/ui/feedback';
 import { Icon } from '../../components/ui/Icon';
@@ -274,14 +275,6 @@ export function BdManagerDetailPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 lg:shrink-0">
-          {row.bankIdeaId && (
-            <Link
-              to={`/bank-idea/${row.bankIdeaId}`}
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm text-slate-700 hover:bg-slate-50"
-            >
-              <Icon name="lightbulb" className="size-4" /> Lihat ide
-            </Link>
-          )}
           {canManage && (ready || row.status === 'failed') && (
             <Button variant="secondary" onClick={() => setRevising((open) => !open)}>
               <Icon name="edit" className="size-4" /> Minta revisi
@@ -297,15 +290,30 @@ export function BdManagerDetailPage() {
               <Icon name="check" className="size-4" /> Setujui
             </Button>
           )}
-          {canManage && (
-            <Button
-              variant="dangerGhost"
-              size="icon"
-              aria-label="Hapus Cek Proyeksi"
-              onClick={() => setDeleting(true)}
-            >
-              <Icon name="trash" className="size-4" />
-            </Button>
+          {(row.bankIdeaId || canManage) && (
+            <ActionMenu
+              items={[
+                ...(row.bankIdeaId
+                  ? [
+                      {
+                        label: 'Lihat ide di Bank Idea',
+                        icon: 'lightbulb' as const,
+                        onSelect: () => void navigate(`/bank-idea/${row.bankIdeaId}`),
+                      },
+                    ]
+                  : []),
+                ...(canManage
+                  ? [
+                      {
+                        label: 'Hapus',
+                        icon: 'trash' as const,
+                        danger: true,
+                        onSelect: () => setDeleting(true),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           )}
         </div>
       </div>

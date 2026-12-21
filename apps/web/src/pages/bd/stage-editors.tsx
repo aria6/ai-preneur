@@ -129,7 +129,7 @@ export function ModelEditor({
         subtitle={(o) => [o.unit, o.description].filter(Boolean).join(' · ') || null}
         fields={(o, setItem) => (
           <>
-            <div className="grid gap-2 sm:grid-cols-[1fr_10rem]">
+            <div className="grid items-end gap-2 sm:grid-cols-[1fr_10rem]">
               <TextField
                 label="Nama produk"
                 value={o.name}
@@ -226,7 +226,7 @@ export function CapitalEditor({
                 setItem({ ...patch, source: 'owner' });
               return (
                 <>
-                  <div className="grid gap-2 sm:grid-cols-[1fr_8rem]">
+                  <div className="grid items-end gap-2 sm:grid-cols-[1fr_8rem]">
                     <TextField
                       label="Kebutuhan"
                       value={item.name}
@@ -238,7 +238,7 @@ export function CapitalEditor({
                       onChange={(e) => setItem({ unit: e.target.value })}
                     />
                   </div>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid items-end grid-cols-2 gap-2 sm:grid-cols-4">
                     <label>
                       <Small>Jumlah (minimal)</Small>
                       <NumberInput
@@ -370,7 +370,7 @@ export function PricingEditor({
         }
         fields={(product, setProduct) => (
           <>
-            <div className="grid gap-2 sm:grid-cols-[1fr_8rem_9rem]">
+            <div className="grid items-end gap-2 sm:grid-cols-[1fr_8rem_9rem]">
               <TextField
                 label="Nama produk"
                 value={product.name}
@@ -392,7 +392,7 @@ export function PricingEditor({
                 />
               </label>
             </div>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid items-end gap-2 sm:grid-cols-3">
               {BD_TIERS.map((tier) => (
                 <label key={tier}>
                   <Small>
@@ -422,7 +422,7 @@ export function PricingEditor({
               title={(cost) => cost.name}
               subtitle={(cost) => rupiah(cost.amount)}
               fields={(cost, setCost) => (
-                <div className="grid gap-2 sm:grid-cols-[1fr_12rem]">
+                <div className="grid items-end gap-2 sm:grid-cols-[1fr_12rem]">
                   <TextField
                     label="Komponen"
                     value={cost.name}
@@ -495,9 +495,9 @@ export function ProjectionEditor({
               />
               {BD_SCENARIO_LABELS[scenario]}
             </p>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <label>
-                <Small>Terjual bulan pertama ({unit})</Small>
+                <Small>Terjual bulan ke-1 ({unit})</Small>
                 <NumberInput
                   label="Terjual bulan pertama"
                   decimals
@@ -517,7 +517,7 @@ export function ProjectionEditor({
                 />
               </label>
               <label>
-                <Small>Maks/bulan modal Minimal ({unit})</Small>
+                <Small>Maks/bulan · Minimal ({unit})</Small>
                 <NumberInput
                   label="Maksimal per bulan modal Minimal"
                   decimals
@@ -526,7 +526,7 @@ export function ProjectionEditor({
                 />
               </label>
               <label>
-                <Small>Maks/bulan modal Menengah ({unit})</Small>
+                <Small>Maks/bulan · Menengah ({unit})</Small>
                 <NumberInput
                   label="Maksimal per bulan modal Menengah"
                   decimals
