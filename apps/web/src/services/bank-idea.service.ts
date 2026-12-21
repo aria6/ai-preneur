@@ -3,6 +3,7 @@ import {
   bankIdeaListResponseSchema,
   bankIdeaResearchStatusResponseSchema,
   bankIdeaResponseSchema,
+  bankIdeaTagListResponseSchema,
   structureBankIdeaResponseSchema,
   type BankIdeaDetailResponse,
   type BankIdeaDraft,
@@ -10,6 +11,7 @@ import {
   type BankIdeaListFilter,
   type BankIdeaResearchStatusResponse,
   type BankIdeaSummaryDto,
+  type BankIdeaTagDto,
   type CreateBankIdeaRequest,
   type UpdateBankIdeaRequest,
 } from '@ai-preneur/shared';
@@ -94,4 +96,36 @@ export async function cancelResearch(
   return apiClient.post(`${ideaUrl(id)}/research/${encodeURIComponent(runId)}/cancel`, {
     schema: bankIdeaResearchStatusResponseSchema,
   });
+}
+
+// ---- Tags ----
+
+export async function listTags(signal?: AbortSignal): Promise<BankIdeaTagDto[]> {
+  return (
+    await apiClient.get('/bank-ideas/tags', {
+      schema: bankIdeaTagListResponseSchema,
+      signal: signal ?? null,
+    })
+  ).items;
+}
+
+const tagUrl = (id: string) => `/bank-ideas/tags/${encodeURIComponent(id)}`;
+
+export async function renameTag(id: string, name: string): Promise<BankIdeaTagDto[]> {
+  return (
+    await apiClient.patch(tagUrl(id), { body: { name }, schema: bankIdeaTagListResponseSchema })
+  ).items;
+}
+
+export async function mergeTag(id: string, intoTagId: string): Promise<BankIdeaTagDto[]> {
+  return (
+    await apiClient.post(`${tagUrl(id)}/merge`, {
+      body: { intoTagId },
+      schema: bankIdeaTagListResponseSchema,
+    })
+  ).items;
+}
+
+export async function deleteTag(id: string): Promise<BankIdeaTagDto[]> {
+  return (await apiClient.delete(tagUrl(id), { schema: bankIdeaTagListResponseSchema })).items;
 }

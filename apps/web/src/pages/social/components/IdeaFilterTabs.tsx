@@ -9,8 +9,17 @@ const LABELS: Record<IdeaListFilter, string> = { active: 'Aktif', archived: 'Ars
 export function useIdeaListFilter(): [IdeaListFilter, (next: IdeaListFilter) => void] {
   const [searchParams, setSearchParams] = useSearchParams();
   const filter: IdeaListFilter = searchParams.get('filter') === 'arsip' ? 'archived' : 'active';
+  // Other query parameters (e.g. Bank Idea's tag filter) are kept.
   const setFilter = (next: IdeaListFilter) =>
-    setSearchParams(next === 'archived' ? { filter: 'arsip' } : {}, { replace: true });
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        if (next === 'archived') params.set('filter', 'arsip');
+        else params.delete('filter');
+        return params;
+      },
+      { replace: true },
+    );
   return [filter, setFilter];
 }
 

@@ -233,6 +233,67 @@ export const BANK_IDEA_CONFIDENCE_LABELS: Record<BankIdeaConfidence, string> = {
   high: 'Tinggi',
 };
 
+// ---- Tags ----------------------------------------------------------------------------
+
+export const BANK_IDEA_TAG_MAX_LENGTH = 40;
+export const BANK_IDEA_MAX_TAGS_PER_IDEA = 20;
+
+/**
+ * Canonical form of a tag name, so `Akuaponik`, ` akuaponik ` and `akuaponik` are one tag:
+ * lower case, commas and `#` dropped (commas separate tags in the URL), spaces → `-`.
+ */
+export function bankIdeaTagName(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[,#]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export const bankIdeaTagNameSchema = z
+  .string({ error: 'Nama tag wajib diisi' })
+  .transform(bankIdeaTagName)
+  .pipe(
+    z
+      .string()
+      .min(1, 'Nama tag wajib diisi')
+      .max(BANK_IDEA_TAG_MAX_LENGTH, `Nama tag maksimal ${BANK_IDEA_TAG_MAX_LENGTH} karakter`),
+  );
+
+/** The full set of tags of an idea (names; new names create tags). Duplicates are merged. */
+export const bankIdeaTagListSchema = z
+  .array(bankIdeaTagNameSchema)
+  .transform((names) => [...new Set(names)])
+  .pipe(
+    z
+      .array(z.string())
+      .max(BANK_IDEA_MAX_TAGS_PER_IDEA, `Maksimal ${BANK_IDEA_MAX_TAGS_PER_IDEA} tag per ide`),
+  );
+
+export const renameBankIdeaTagRequestSchema = z.object({ name: bankIdeaTagNameSchema });
+export type RenameBankIdeaTagRequest = z.input<typeof renameBankIdeaTagRequestSchema>;
+
+export const mergeBankIdeaTagRequestSchema = z.object({
+  /** The tag that stays; the merged tag's ideas move to it and the merged tag is deleted. */
+  intoTagId: z.uuid({ error: 'Tag tujuan tidak valid' }),
+});
+export type MergeBankIdeaTagRequest = z.infer<typeof mergeBankIdeaTagRequestSchema>;
+
+export const bankIdeaTagRefSchema = z.object({ id: z.string(), name: z.string() });
+export type BankIdeaTagRefDto = z.infer<typeof bankIdeaTagRefSchema>;
+
+export const bankIdeaTagSchema = bankIdeaTagRefSchema.extend({
+  /** Ideas carrying the tag (active and archived). */
+  ideaCount: z.number().int(),
+});
+export type BankIdeaTagDto = z.infer<typeof bankIdeaTagSchema>;
+
+export const bankIdeaTagListResponseSchema = z.object({ items: z.array(bankIdeaTagSchema) });
+export type BankIdeaTagListResponse = z.infer<typeof bankIdeaTagListResponseSchema>;
+
 // ---- Requests ------------------------------------------------------------------------
 
 const requiredText = (label: string, max: number) =>
@@ -296,6 +357,7 @@ export const createBankIdeaRequestSchema = bankIdeaContentSchema.extend({
     .trim()
     .max(BANK_IDEA_RAW_MAX_LENGTH, 'Ide mentah terlalu panjang')
     .default(''),
+  tags: bankIdeaTagListSchema.default([]),
   /** "Simpan & Riset": queue a research right after saving. */
   research: z.boolean().default(false),
 });
@@ -310,6 +372,8 @@ export const updateBankIdeaRequestSchema = z
     marketScope: contentFields.marketScope.optional(),
     /** "Tandai dieksekusi" / undo. */
     executed: z.boolean().optional(),
+    /** Replaces the idea's tags; does not make the research outdated. */
+    tags: bankIdeaTagListSchema.optional(),
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
     message: 'Tidak ada perubahan',
@@ -490,6 +554,8 @@ export const bankIdeaSummarySchema = z.object({
   summary: z.string(),
   marketScope: z.enum(BANK_IDEA_MARKET_SCOPES),
   stage: z.enum(BANK_IDEA_STAGES),
+  /** Sorted by name. */
+  tags: z.array(bankIdeaTagRefSchema),
   latestScore: z.number().int().nullable(),
   latestLabel: z.enum(BANK_IDEA_LABELS).nullable(),
   lastResearchedAt: isoDate.nullable(),

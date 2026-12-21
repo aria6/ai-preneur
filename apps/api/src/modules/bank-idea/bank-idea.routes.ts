@@ -1,7 +1,9 @@
 import {
   bankIdeaListQuerySchema,
   createBankIdeaRequestSchema,
+  mergeBankIdeaTagRequestSchema,
   PERMISSIONS,
+  renameBankIdeaTagRequestSchema,
   startBankIdeaResearchRequestSchema,
   structureBankIdeaRequestSchema,
   updateBankIdeaRequestSchema,
@@ -10,6 +12,7 @@ import {
   type BankIdeaListResponse,
   type BankIdeaResearchStatusResponse,
   type BankIdeaResponse,
+  type BankIdeaTagListResponse,
   type StructureBankIdeaResponse,
 } from '@ai-preneur/shared';
 import express, { type Router } from 'express';
@@ -23,6 +26,7 @@ import type { BankIdeaService } from './bank-idea.service.js';
 
 const ideaParams = z.object({ id: uuidSchema });
 const runParams = z.object({ id: uuidSchema, runId: uuidSchema });
+const tagParams = z.object({ tagId: uuidSchema });
 
 const canView = requirePermission(PERMISSIONS.BANK_IDEA_VIEW);
 const canManage = requirePermission(PERMISSIONS.BANK_IDEA_MANAGE);
@@ -32,10 +36,14 @@ const canResearch = requirePermission(PERMISSIONS.BANK_IDEA_RESEARCH);
  * Bank Idea — mounted at /api/bank-ideas.
  *
  * GET    /?filter=active|archived            view
+ * GET    /tags                               view       (every tag + number of ideas)
+ * PATCH  /tags/:tagId                        manage     (rename; { name })
+ * POST   /tags/:tagId/merge                  manage     (move its ideas to { intoTagId }, delete it)
+ * DELETE /tags/:tagId                        manage     (removes the tag from every idea)
  * POST   /structure                          research   (Rapikan dengan AI → draft, not saved)
  * POST   /                                   manage     (+ research: "Simpan & Riset" also needs research)
  * GET    /:id                                view       (idea + all research versions)
- * PATCH  /:id                                manage     (content, cakupan pasar, Tandai dieksekusi)
+ * PATCH  /:id                                manage     (content, cakupan pasar, tags, Tandai dieksekusi)
  * POST   /:id/archive · /unarchive           manage
  * DELETE /:id                                manage     (hapus permanen)
  * POST   /:id/research                       research   (queue a research / riset ulang; { focusSegment? })
@@ -49,6 +57,34 @@ export function createBankIdeaRouter(deps: { service: BankIdeaService }): Router
   router.get('/', canView, async (req, res) => {
     const { filter } = parseInput(bankIdeaListQuerySchema, req.query);
     sendSuccess<BankIdeaListResponse>(res, { items: await service.list(filter) });
+  });
+
+  // Tag routes come before /:id.
+  router.get('/tags', canView, async (_req, res) => {
+    sendSuccess<BankIdeaTagListResponse>(res, { items: await service.listTags() });
+  });
+
+  router.patch('/tags/:tagId', canManage, async (req, res) => {
+    const { tagId } = parseInput(tagParams, req.params);
+    const { name } = parseInput(renameBankIdeaTagRequestSchema, req.body);
+    sendSuccess<BankIdeaTagListResponse>(res, {
+      items: await service.renameTag(requireAuthContext(req), tagId, name),
+    });
+  });
+
+  router.post('/tags/:tagId/merge', canManage, async (req, res) => {
+    const { tagId } = parseInput(tagParams, req.params);
+    const { intoTagId } = parseInput(mergeBankIdeaTagRequestSchema, req.body);
+    sendSuccess<BankIdeaTagListResponse>(res, {
+      items: await service.mergeTag(requireAuthContext(req), tagId, intoTagId),
+    });
+  });
+
+  router.delete('/tags/:tagId', canManage, async (req, res) => {
+    const { tagId } = parseInput(tagParams, req.params);
+    sendSuccess<BankIdeaTagListResponse>(res, {
+      items: await service.deleteTag(requireAuthContext(req), tagId),
+    });
   });
 
   router.post('/structure', canResearch, async (req, res) => {

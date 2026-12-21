@@ -1,7 +1,9 @@
 import {
   and,
   asc,
+  bankIdeaIdeaTags,
   bankIdeaResearchRuns,
+  bankIdeaTags,
   bankIdeas,
   desc,
   eq,
@@ -12,6 +14,7 @@ import {
   sql,
   type BankIdeaResearchRunRow,
   type BankIdeaRow,
+  type BankIdeaTagRow,
   type DatabaseExecutor,
 } from '@ai-preneur/database';
 import type { BankIdeaResearchResult } from '@ai-preneur/shared';
@@ -31,8 +34,110 @@ export interface ActiveRun {
   startedAt: Date | null;
 }
 
+export interface TagRef {
+  id: string;
+  name: string;
+}
+
 export function createBankIdeaRepository(db: DatabaseExecutor) {
+  /** Tags no idea uses any more disappear (keeps the suggestions clean). */
+  const deleteUnusedTags = async (): Promise<void> => {
+    await db
+      .delete(bankIdeaTags)
+      .where(
+        sql`not exists (select 1 from ${bankIdeaIdeaTags} where ${bankIdeaIdeaTags.tagId} = ${bankIdeaTags.id})`,
+      );
+  };
+
   return {
+    deleteUnusedTags,
+
+    // ---- Tags ----
+
+    /** Tags of the given ideas (sorted by name), keyed by idea id. */
+    async tagsByIdea(ideaIds: string[]): Promise<Map<string, TagRef[]>> {
+      const map = new Map<string, TagRef[]>();
+      if (ideaIds.length === 0) return map;
+      const rows = await db
+        .select({ ideaId: bankIdeaIdeaTags.ideaId, id: bankIdeaTags.id, name: bankIdeaTags.name })
+        .from(bankIdeaIdeaTags)
+        .innerJoin(bankIdeaTags, eq(bankIdeaTags.id, bankIdeaIdeaTags.tagId))
+        .where(inArray(bankIdeaIdeaTags.ideaId, ideaIds))
+        .orderBy(asc(bankIdeaTags.name));
+      for (const { ideaId, ...tag } of rows) {
+        const list = map.get(ideaId) ?? [];
+        list.push(tag);
+        map.set(ideaId, list);
+      }
+      return map;
+    },
+
+    /** Every tag with its number of ideas, sorted by name. */
+    async listTags(): Promise<(TagRef & { ideaCount: number })[]> {
+      const rows = await db
+        .select({
+          id: bankIdeaTags.id,
+          name: bankIdeaTags.name,
+          ideaCount: sql<number>`count(${bankIdeaIdeaTags.ideaId})::int`,
+        })
+        .from(bankIdeaTags)
+        .leftJoin(bankIdeaIdeaTags, eq(bankIdeaIdeaTags.tagId, bankIdeaTags.id))
+        .groupBy(bankIdeaTags.id)
+        .orderBy(asc(bankIdeaTags.name));
+      return rows.map((row) => ({ ...row, ideaCount: Number(row.ideaCount) }));
+    },
+
+    async findTag(id: string): Promise<BankIdeaTagRow | undefined> {
+      const [row] = await db.select().from(bankIdeaTags).where(eq(bankIdeaTags.id, id)).limit(1);
+      return row;
+    },
+
+    async findTagByName(name: string): Promise<BankIdeaTagRow | undefined> {
+      const [row] = await db
+        .select()
+        .from(bankIdeaTags)
+        .where(eq(bankIdeaTags.name, name))
+        .limit(1);
+      return row;
+    },
+
+    /** Replaces an idea's tags with these (normalized) names, creating missing tags. */
+    async setIdeaTags(ideaId: string, names: string[]): Promise<void> {
+      await db.delete(bankIdeaIdeaTags).where(eq(bankIdeaIdeaTags.ideaId, ideaId));
+      if (names.length > 0) {
+        await db
+          .insert(bankIdeaTags)
+          .values(names.map((name) => ({ name })))
+          .onConflictDoNothing({ target: bankIdeaTags.name });
+        const tags = await db
+          .select({ id: bankIdeaTags.id })
+          .from(bankIdeaTags)
+          .where(inArray(bankIdeaTags.name, names));
+        await db
+          .insert(bankIdeaIdeaTags)
+          .values(tags.map((tag) => ({ ideaId, tagId: tag.id })))
+          .onConflictDoNothing();
+      }
+      await deleteUnusedTags();
+    },
+
+    async renameTag(id: string, name: string): Promise<void> {
+      await db.update(bankIdeaTags).set({ name }).where(eq(bankIdeaTags.id, id));
+    },
+
+    /** Moves every idea of `fromId` to `intoId`, then deletes `fromId`. */
+    async mergeTag(fromId: string, intoId: string): Promise<void> {
+      await db.execute(sql`
+        insert into ${bankIdeaIdeaTags} (idea_id, tag_id)
+        select idea_id, ${intoId}::uuid from ${bankIdeaIdeaTags} where tag_id = ${fromId}::uuid
+        on conflict do nothing`);
+      await db.delete(bankIdeaTags).where(eq(bankIdeaTags.id, fromId));
+    },
+
+    async deleteTag(id: string): Promise<void> {
+      await db.delete(bankIdeaTags).where(eq(bankIdeaTags.id, id));
+    },
+
     // ---- Ideas ----
 
     async listIdeas(filter: 'active' | 'archived'): Promise<BankIdeaRow[]> {
@@ -89,6 +194,7 @@ export function createBankIdeaRepository(db: DatabaseExecutor) {
 
     async deleteIdea(id: string): Promise<void> {
       await db.delete(bankIdeas).where(eq(bankIdeas.id, id));
+      await deleteUnusedTags();
     },
 
     // ---- Runs ----
