@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Icon } from '../../components/ui/Icon';
 import { Alert, Badge, Card, EmptyState, PageHeader } from '../../components/ui/feedback';
+import { ConfirmDialog } from '../../components/ui/Modal';
 import { Spinner } from '../../components/ui/Spinner';
 import { errorMessage } from '../../lib/errors';
 import * as backupService from '../../services/system-backup.service';
@@ -40,6 +41,7 @@ export function BackupPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const reload = useCallback(() => {
     backupService
@@ -81,7 +83,7 @@ export function BackupPage() {
       actions={
         data && (
           <Button
-            onClick={() => void backup()}
+            onClick={() => setConfirmOpen(true)}
             loading={busy}
             disabled={busy || data.running || !data.pgDumpVersion}
           >
@@ -122,6 +124,18 @@ export function BackupPage() {
           server PostgreSQL).
         </Alert>
       )}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Buat backup database sekarang?"
+        message="Server akan membuat salinan seluruh database production lalu mengunduhnya ke komputer anda. Berkas berisi semua data, termasuk token akun sosial media dan hash password, jadi simpan di tempat aman. Jangan tutup halaman sampai unduhan selesai."
+        confirmLabel="Backup & Download"
+        confirmVariant="primary"
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={() => {
+          setConfirmOpen(false);
+          void backup();
+        }}
+      />
       {busy && (
         <Alert variant="info" className="mb-4">
           Sedang membuat backup… Jangan tutup halaman ini sampai berkas terunduh.
