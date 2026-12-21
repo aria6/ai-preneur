@@ -82,13 +82,16 @@ export function TagInput({
   onChange,
   suggestions,
   label = 'Tag',
+  ariaLabel,
   hint = 'Ketik lalu Enter. Tag baru dibuat otomatis.',
   disabled = false,
 }: {
   value: string[];
   onChange: (next: string[]) => void;
   suggestions: BankIdeaTagDto[];
+  /** Empty string hides the visible label (then pass `ariaLabel`). */
   label?: string;
+  ariaLabel?: string;
   hint?: string;
   disabled?: boolean;
 }) {
@@ -142,9 +145,11 @@ export function TagInput({
 
   return (
     <div>
-      <label htmlFor={inputId} className="mb-1 block text-sm font-medium text-slate-700">
-        {label}
-      </label>
+      {label && (
+        <label htmlFor={inputId} className="mb-1 block text-sm font-medium text-slate-700">
+          {label}
+        </label>
+      )}
       <div className="relative">
         <div
           className={cn(
@@ -162,6 +167,7 @@ export function TagInput({
           <input
             id={inputId}
             role="combobox"
+            aria-label={label ? undefined : ariaLabel}
             aria-expanded={showList}
             aria-controls={listId}
             aria-autocomplete="list"
@@ -720,13 +726,15 @@ export function IdeaTagsCard({
           <Button
             variant="ghost"
             size="sm"
+            aria-label="Ubah tag"
+            title="Ubah tag"
             onClick={() => {
               setDraft(tags.map((tag) => tag.name));
               setError(null);
               setEditing(true);
             }}
           >
-            <Icon name="edit" className="size-3.5" /> Ubah
+            <Icon name="edit" className="size-4" />
           </Button>
         )}
       </div>
@@ -737,7 +745,8 @@ export function IdeaTagsCard({
             value={draft}
             onChange={setDraft}
             suggestions={suggestions.tags}
-            label="Tag ide ini"
+            label=""
+            ariaLabel="Tag ide ini"
           />
           <div className="flex justify-end gap-2">
             <Button

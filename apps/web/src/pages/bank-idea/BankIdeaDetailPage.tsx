@@ -439,13 +439,6 @@ export function BankIdeaDetailPage() {
         </div>
 
         <aside className="space-y-4">
-          <IdeaTagsCard
-            ideaId={idea.id}
-            tags={idea.tags}
-            editable={canManage && !archived}
-            onSaved={() => void reload()}
-          />
-
           <Card className="p-2">
             <h2 className="px-3 pt-3 pb-1 text-xs font-medium tracking-wide text-slate-500 uppercase">
               Lihat detail
@@ -468,6 +461,13 @@ export function BankIdeaDetailPage() {
               ))}
             </nav>
           </Card>
+
+          <IdeaTagsCard
+            ideaId={idea.id}
+            tags={idea.tags}
+            editable={canManage && !archived}
+            onSaved={() => void reload()}
+          />
 
           {projects && projects.length > 0 && (
             <Card className="p-5">
