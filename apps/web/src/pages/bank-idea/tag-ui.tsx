@@ -36,11 +36,12 @@ export function TagChip({
       ? 'border-primary-300 bg-primary-50 text-primary-800'
       : 'border-slate-200 bg-slate-50 text-slate-600',
   );
+  // "#" and the name in one span so the gap only separates the label from the × button.
   const label = (
-    <>
+    <span className="truncate">
       <span className="text-slate-400">#</span>
-      <span className="truncate">{name}</span>
-    </>
+      {name}
+    </span>
   );
   if (onRemove) {
     return (
