@@ -244,35 +244,7 @@
       "idx": 34,
       "version": "7",
       "when": 1797670868068,
-      "tag": "0034_bd_manager",
-      "breakpoints": true
-    },
-    {
-      "idx": 35,
-      "version": "7",
-      "when": 1797701397051,
-      "tag": "0035_bd_cek_proyeksi",
-      "breakpoints": true
-    },
-    {
-      "idx": 36,
-      "version": "7",
-      "when": 1797818047159,
-      "tag": "0036_bd_settings_worker",
-      "breakpoints": true
-    },
-    {
-      "idx": 37,
-      "version": "7",
-      "when": 1797819688243,
-      "tag": "0037_bd_both_versions",
-      "breakpoints": true
-    },
-    {
-      "idx": 38,
-      "version": "7",
-      "when": 1797825543285,
-      "tag": "0038_bd_case_criteria",
+      "tag": "0034_business_development",
       "breakpoints": true
     }
   ]

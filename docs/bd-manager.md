@@ -8,11 +8,11 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 - Pintu masuk: tombol **Cek Proyeksi** di detail ide Bank Idea (ide + riset Bank Idea jadi bahan,
   tidak diriset ulang), atau **Cek Proyeksi baru** di BD Manager (judul + cerita ide + catatan)
 - Backend: `apps/api/src/modules/business-development/` · API `/api/bd` · kontrak
-  `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings` (migrasi `0035`)
+  `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings` (migrasi `0034_business_development`)
 - Permission: `bd.manager.view`, `bd.manager.manage`
 - Worker sendiri memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI
-  se-platform). **Nonaktifkan AI** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`,
-  migrasi `0036`), bukan `.env`. Migrasi `0037` menghapus kolom versi modal terpilih
+  se-platform). **Nonaktifkan AI** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`),
+  bukan `.env`.
 
 ## Alur
 
@@ -45,7 +45,7 @@ total modal, laba bulan terakhir.
 
 ## Kriteria Proyeksi per Cek Proyeksi
 
-Tiap case menyimpan kriterianya sendiri (`bd_cases.criteria`, migrasi `0038`): saat dibuat
+Tiap case menyimpan kriterianya sendiri (`bd_cases.criteria`): saat dibuat
 (dari Bank Idea atau manual) owner memilih **Pakai default** (disalin dari Pengaturan) atau **Atur
 sendiri**; di halaman detail ada **Ubah kriteria** (dihitung ulang seketika, kesimpulan ditandai usang).
 Mengubah Pengaturan hanya memengaruhi Cek Proyeksi baru.
@@ -58,9 +58,10 @@ diberikan ke AI kesimpulan, ditampilkan Lolos/Tidak lolos.
 
 ## Riwayat
 
-Versi pertama (`0034`) menjalankan BD sebagai departemen PM HQ dengan 5 review bertahap. Terlalu
+Versi pertama menjalankan BD sebagai departemen PM HQ dengan 5 review bertahap. Terlalu
 panjang untuk pertanyaan "lihat proyeksinya saja" (charter, delegasi, riset HQ dobel, 5 gerbang),
-jadi diganti Cek Proyeksi mandiri (`0035` menghapus jalur itu). PM HQ tidak lagi punya departemen
+jadi diganti Cek Proyeksi mandiri. Migrasi selama pengembangan dilebur jadi satu
+(`0034_business_development`) sebelum merge. PM HQ tidak lagi punya departemen
 Business Development.
 
 Belum: meneruskan hasil "Lanjut" ke PM HQ sebagai bahan project, Validation/Partnership AIgent.
