@@ -7,6 +7,8 @@ export const ORIGIN_PARAM = 'from';
 const ORIGINS = [
   { prefix: '/social/manager/', label: 'Social Media Manager AIgent' },
   { prefix: '/social/accounts', label: 'Akun Sosial Media' },
+  { prefix: '/bd/manager/', label: 'Cek Proyeksi' },
+  { prefix: '/bank-idea/', label: 'Ide di Bank Idea' },
 ] as const;
 
 /** `path` opened from `origin`: its "Kembali" returns to `origin`. */

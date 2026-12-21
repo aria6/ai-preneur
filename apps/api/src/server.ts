@@ -5,6 +5,7 @@ import { loadConfig, loadEnvFile } from './config/env.js';
 import { createAiSlot } from './core/ai/ai-slot.js';
 import { createLogger } from './core/logger.js';
 import { createBankIdeaWorker } from './modules/bank-idea/index.js';
+import { createBdModuleWorker } from './modules/business-development/index.js';
 import {
   createCampaignContextLookup,
   createCampaignRunner,
@@ -44,6 +45,14 @@ const aiSlot = createAiSlot();
 const bankIdeaWorker = config.bankIdea.workerEnabled
   ? createBankIdeaWorker({ db: database.db, logger, config: config.bankIdea, slot: aiSlot })
   : null;
+
+// BD Manager AIgent Cek Proyeksi (same Claude CLI and slot). Pause it in BD → Pengaturan.
+const bdWorker = createBdModuleWorker({
+  db: database.db,
+  logger,
+  config: { claudeBin: config.bankIdea.claudeBin, claudeModel: config.bankIdea.claudeModel },
+  slot: aiSlot,
+});
 
 // Campaign videos (Remotion), one at a time at low CPU priority: VIDEO_RENDER_ENABLED.
 const videoRenderWorker = config.pmHq.video.renderEnabled
@@ -108,6 +117,7 @@ const app = createApp({
   socialPublisher: publisherWorker,
   socialAdmin,
   bankIdeaWorker,
+  bdWorker,
   pmHqWorker,
   videoRenderWorker,
   campaignRunner,
@@ -115,6 +125,7 @@ const app = createApp({
 });
 publisherWorker?.start();
 bankIdeaWorker?.start();
+bdWorker.start();
 pmHqWorker?.start();
 videoRenderWorker?.start();
 campaignRunner?.start();
@@ -150,6 +161,7 @@ async function shutdown(reason: string, exitCode = 0): Promise<void> {
     });
     await publisherWorker?.stop();
     await bankIdeaWorker?.stop();
+    await bdWorker.stop();
     await pmHqWorker?.stop();
     await campaignRunner?.stop();
     await socialAdmin?.stop();

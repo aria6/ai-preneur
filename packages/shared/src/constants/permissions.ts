@@ -29,6 +29,8 @@ export const PERMISSIONS = {
   BANK_IDEA_RESEARCH: 'bank_idea.research',
   PM_HQ_VIEW: 'pm_hq.view',
   PM_HQ_MANAGE: 'pm_hq.manage',
+  BD_MANAGER_VIEW: 'bd.manager.view',
+  BD_MANAGER_MANAGE: 'bd.manager.manage',
   SYSTEM_STORAGE_MANAGE: 'system.storage.manage',
 } as const;
 
@@ -190,6 +192,24 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     description:
       'Melihat pemakaian disk oleh video campaign, mengatur berapa lama video disimpan setelah tayang, menghapus berkas lama, dan mengelola Pustaka Ilustrasi (gambar ulang, ubah nama, hapus).',
     sensitive: true,
+  },
+  {
+    key: PERMISSIONS.BD_MANAGER_VIEW,
+    category: 'Business Development AIgency',
+    section: 'BD Manager',
+    label: 'Lihat BD Manager AIgent',
+    description:
+      'Melihat business case: model bisnis, kebutuhan modal, harga, proyeksi, dan kesimpulan.',
+  },
+  {
+    key: PERMISSIONS.BD_MANAGER_MANAGE,
+    category: 'Business Development AIgency',
+    section: 'BD Manager',
+    label: 'Kelola BD Manager AIgent',
+    description:
+      'Menyetujui/merevisi tiap tahap business case, mengubah asumsi angka, dan mengatur Kriteria Proyeksi (menjalankan AI dengan kuota Claude di server).',
+    requires: PERMISSIONS.BD_MANAGER_VIEW,
+    usesAi: true,
   },
   {
     key: PERMISSIONS.USERS_VIEW,
