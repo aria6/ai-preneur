@@ -193,12 +193,12 @@ ${json({ model: input.draft.model, pricing: { model: input.draft.pricing.model, 
 ${numbersBlock(input)}
 ${rewrite}
 Tulis:
-- verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = ubah dulu sebelum lanjut, "stop" = tidak layak). Nilai berdasarkan versi yang kamu sarankan. Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal versi yang disarankan tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
+- verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = layak bersyarat: bisa jalan bila syarat tertentu dipenuhi dulu, "stop" = tidak layak). Nilai berdasarkan versi yang kamu sarankan. Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal versi yang disarankan tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
 - recommendedVersion: "minimal" atau "ideal" (= Menengah) — versi modal yang sebaiknya dipakai owner untuk mulai.
 - summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci KEDUA versi dari <angka> (mis. "Versi Minimal balik modal bulan ke-9, Menengah bulan ke-14"), dan kenapa versi yang disarankan lebih cocok untuk mulai.
 - reasons: 3–5 alasan utama.
 - risks: 3–6 risiko bisnis paling menentukan — title, level (${BD_RISK_LEVELS.join('/')}), impact (pengaruh ke proyeksi, dengan angka bila bisa), mitigation.
-- changes: bila "pivot", apa yang perlu diubah; selain itu [].
+- changes: bila "pivot", syarat yang harus dipenuhi dulu (apa yang diubah, mis. harga, skala, segmen) agar layak; selain itu [].
 - nextSteps: 3–5 langkah validasi berurutan yang menjawab hal yang BELUM PASTI dari riset meja (mis. pembeli belum terbukti mau bayar, harga bahan nyata, izin). Tiap langkah: apa yang dicek, caranya, dan ukuran lolosnya, dalam satu kalimat (contoh: "Wawancara 15 calon pembeli dalam 1 minggu — lolos bila minimal 5 mau pre-order"). Jangan menulis daftar keterbatasan terpisah: ketidakpastian dijawab lewat langkah ini.
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):

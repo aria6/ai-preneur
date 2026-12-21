@@ -272,7 +272,7 @@ export const BD_VERDICTS = ['go', 'pivot', 'stop'] as const;
 export type BdVerdict = (typeof BD_VERDICTS)[number];
 export const BD_VERDICT_LABELS: Record<BdVerdict, string> = {
   go: 'Lanjut',
-  pivot: 'Ubah dulu',
+  pivot: 'Layak bersyarat',
   stop: 'Stop',
 };
 
@@ -301,7 +301,7 @@ export const bdConclusionContentSchema = z.object({
       }),
     )
     .max(10),
-  /** Verdict "Ubah dulu": what to change. */
+  /** Verdict "Layak bersyarat": the conditions (what to change first). */
   changes: lines(8, 600),
   nextSteps: lines(8, 600),
 });

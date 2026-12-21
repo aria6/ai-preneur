@@ -686,7 +686,7 @@ export function ConclusionView({
         <Lines items={conclusion.reasons} />
       </Section>
       {conclusion.changes.length > 0 && (
-        <Section title="Yang perlu diubah">
+        <Section title="Syaratnya">
           <Lines items={conclusion.changes} />
         </Section>
       )}

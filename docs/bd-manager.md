@@ -20,7 +20,7 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
    1. **Draf** (web search, ~10 pencarian): model bisnis (termasuk kegiatan utama, sumber daya
       utama, hubungan dengan pembeli — tampilan **Canvas** 9 kotak BMC), kebutuhan modal versi Minimal & Menengah,
       sistem harga & margin, asumsi penjualan 24 bulan (3 skenario). Disimpan dulu, lalu
-   2. **Kesimpulan** (tanpa tool): Lanjut / Ubah dulu / Stop, alasan, risiko (level, dampak,
+   2. **Kesimpulan** (tanpa tool): Lanjut / Layak bersyarat / Stop, alasan, risiko (level, dampak,
       mitigasi), dan langkah validasi berurutan dengan ukuran lolos. Ketidakpastian riset meja
       dijawab lewat langkah validasi, bukan daftar keterbatasan.
 2. Status `review`. Owner membaca semua bagian (tab), dan bisa:
