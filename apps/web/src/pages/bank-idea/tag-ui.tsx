@@ -370,30 +370,35 @@ export function TagFilter({
             onChange={(event) => setQuery(event.target.value)}
             className="h-8 w-full rounded-md border border-slate-300 px-2.5 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
           />
-          <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
-            <span>Tampilkan ide dengan</span>
-            <div className="flex rounded-md border border-slate-300 p-0.5" role="group">
-              {(['any', 'all'] as TagMatch[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={match === key}
-                  onClick={() => onMatchChange(key)}
-                  title={
-                    key === 'any'
-                      ? 'Ide yang punya minimal satu tag terpilih'
-                      : 'Ide yang punya semua tag terpilih'
-                  }
-                  className={cn(
-                    'h-6 rounded px-2',
-                    match === key ? 'bg-primary-600 font-medium text-white' : 'hover:bg-slate-100',
-                  )}
-                >
-                  {key === 'any' ? 'Salah satu' : 'Semua'}
-                </button>
-              ))}
+          {/* Only matters with two or more tags picked. */}
+          {selected.length > 1 && (
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span>Ide harus punya</span>
+              <div className="flex shrink-0 rounded-md border border-slate-300 p-0.5" role="group">
+                {(['any', 'all'] as TagMatch[]).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    aria-pressed={match === key}
+                    onClick={() => onMatchChange(key)}
+                    title={
+                      key === 'any'
+                        ? 'Ide yang punya minimal satu tag terpilih'
+                        : 'Ide yang punya semua tag terpilih'
+                    }
+                    className={cn(
+                      'h-6 rounded px-2 whitespace-nowrap',
+                      match === key
+                        ? 'bg-primary-600 font-medium text-white'
+                        : 'hover:bg-slate-100',
+                    )}
+                  >
+                    {key === 'any' ? 'Salah satu' : 'Semua'}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
         <ul className="max-h-64 overflow-y-auto p-1">
           {shown.length === 0 ? (
