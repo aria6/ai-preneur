@@ -35,6 +35,7 @@ const BADGE_STYLES = {
   red: 'bg-red-100 text-red-700',
   amber: 'bg-amber-100 text-amber-800',
   violet: 'bg-violet-100 text-violet-800',
+  blue: 'bg-sky-100 text-sky-800',
 } as const;
 
 export function Badge({

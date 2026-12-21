@@ -45,7 +45,7 @@ export function CaseStatusBadge({ status }: { status: BdCaseStatus }) {
 }
 
 export function VerdictBadge({ verdict }: { verdict: BdVerdict }) {
-  const color = verdict === 'go' ? 'green' : verdict === 'pivot' ? 'amber' : 'red';
+  const color = verdict === 'go' ? 'green' : verdict === 'pivot' ? 'blue' : 'red';
   return <Badge color={color}>{BD_VERDICT_LABELS[verdict]}</Badge>;
 }
 
