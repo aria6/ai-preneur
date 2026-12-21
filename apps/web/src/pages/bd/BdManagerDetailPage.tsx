@@ -396,11 +396,11 @@ export function BdManagerDetailPage() {
 
       {row.status === 'queued' && detail.settings.paused && (
         <Alert variant="info" className="mb-6">
-          Cek Proyeksi sedang dijeda di{' '}
+          AI sedang dinonaktifkan pada{' '}
           <Link to="/bd/settings" className="font-medium underline">
-            Pengaturan
+            pengaturan
           </Link>
-          . Antrean dikerjakan lagi setelah jeda dimatikan.
+          . Cek proyeksi ini akan dikerjakan setelah AI diaktifkan kembali.
         </Alert>
       )}
 

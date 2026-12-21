@@ -93,8 +93,8 @@ export function BdSettingsPage() {
           <Card className="px-5 py-1">
             <h2 className="pt-4 font-semibold text-slate-900">Pekerja AI</h2>
             <SettingRow
-              title="Jeda Cek Proyeksi"
-              description="Selama dijeda, Cek Proyeksi baru tetap bisa dibuat tapi menunggu di antrean. Berguna saat kuota Claude sedang tipis. Yang sedang berjalan tetap diselesaikan."
+              title="Nonaktifkan AI"
+              description="Selama dinonaktifkan, Cek Proyeksi baru tetap bisa dibuat tapi menunggu di antrean. Berguna saat kuota Claude sedang tipis. Yang sedang berjalan tetap diselesaikan."
             >
               <label className="inline-flex items-center gap-2 text-sm text-slate-700">
                 <input
@@ -102,7 +102,7 @@ export function BdSettingsPage() {
                   checked={settings.paused}
                   onChange={(event) => update({ paused: event.target.checked })}
                 />
-                {settings.paused ? 'Dijeda' : 'Berjalan'}
+                Nonaktifkan
               </label>
             </SettingRow>
             <SettingRow

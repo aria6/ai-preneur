@@ -11,7 +11,7 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
   `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings` (migrasi `0035`)
 - Permission: `bd.manager.view`, `bd.manager.manage`
 - Worker sendiri memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI
-  se-platform). **Jeda** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`,
+  se-platform). **Nonaktifkan AI** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`,
   migrasi `0036`), bukan `.env`. Migrasi `0037` menghapus kolom versi modal terpilih
 
 ## Alur
@@ -52,7 +52,7 @@ Mengubah Pengaturan hanya memengaruhi Cek Proyeksi baru.
 
 ## Pengaturan
 
-Satu baris `bd_settings`: jeda pekerja, batas waktu draf (default 15 menit, 5–60), dan Kriteria Proyeksi **default** — balik modal maks skenario normal (default 12 bulan) dan pesimis (24
+Satu baris `bd_settings`: nonaktifkan AI (jeda pekerja), batas waktu draf (default 15 menit, 5–60), dan Kriteria Proyeksi **default** — balik modal maks skenario normal (default 12 bulan) dan pesimis (24
 bulan), modal maksimal (opsional), target laba bulanan di bulan ke-24 (opsional). Dicek kode,
 diberikan ke AI kesimpulan, ditampilkan Lolos/Tidak lolos.
 
