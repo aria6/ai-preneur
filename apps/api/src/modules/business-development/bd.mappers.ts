@@ -1,6 +1,7 @@
 import type { BdCaseRow } from '@ai-preneur/database';
 import type {
   BdCapitalContent,
+  BdCapitalVersion,
   BdCaseDto,
   BdCaseItemDto,
   BdConclusionContent,
@@ -29,12 +30,13 @@ export function draftOf(row: BdCaseRow): BdDraft | null {
   return model && capital && pricing && projection ? { model, capital, pricing, projection } : null;
 }
 
-export function calcOf(row: BdCaseRow, settings: BdSettings) {
+export function calcOf(
+  row: BdCaseRow,
+  settings: BdSettings,
+  capitalVersion: BdCapitalVersion = row.capitalVersion,
+) {
   const { capital, pricing, projection } = contentsOf(row);
-  return computeCase(
-    { capital, pricing, projection, capitalVersion: row.capitalVersion },
-    settings,
-  );
+  return computeCase({ capital, pricing, projection, capitalVersion }, settings);
 }
 
 export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
@@ -67,6 +69,10 @@ export function toCaseDto(
     ...contentsOf(row),
     conclusionStale: row.conclusionStale,
     calc: calcOf(row, settings),
+    calcByVersion: {
+      minimal: calcOf(row, settings, 'minimal'),
+      ideal: calcOf(row, settings, 'ideal'),
+    },
     queuePosition,
     errorMessage: row.errorMessage,
     startedAt: row.startedAt?.toISOString() ?? null,

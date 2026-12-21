@@ -5,6 +5,7 @@ import {
   BD_STAGE_LABELS,
   BD_STAGES,
   PERMISSIONS,
+  type BdCapitalVersion,
   type BdCaseDto,
   type BdEditableStage,
   type BdStage,
@@ -104,20 +105,26 @@ function EditModal({
   );
 }
 
+/**
+ * Key numbers. The Minimal/Ideal switch only shows the other version's numbers; using it
+ * for the projection and conclusion is a separate, explicit action.
+ */
 function KeyNumbers({
   row,
   canSwitch,
   busy,
-  onVersion,
+  onUse,
 }: {
   row: BdCaseDto;
   canSwitch: boolean;
   busy: boolean;
-  onVersion: (version: BdCaseDto['capitalVersion']) => void;
+  onUse: (version: BdCapitalVersion) => void;
 }) {
-  const { calc } = row;
+  const [shown, setShown] = useState<BdCapitalVersion>(row.capitalVersion);
+  const calc = row.calcByVersion[shown];
   if (!calc.capital) return null;
   const normal = calc.scenarios?.find((s) => s.scenario === 'normal');
+  const other = shown !== row.capitalVersion;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -125,18 +132,17 @@ function KeyNumbers({
         <div
           className="flex rounded-lg border border-slate-300 bg-white p-0.5"
           role="group"
-          aria-label="Versi modal untuk proyeksi"
+          aria-label="Lihat angka per versi modal"
         >
           {BD_CAPITAL_VERSIONS.map((v) => (
             <button
               key={v}
               type="button"
-              aria-pressed={row.capitalVersion === v}
-              disabled={!canSwitch || busy}
-              onClick={() => onVersion(v)}
+              aria-pressed={shown === v}
+              onClick={() => setShown(v)}
               className={cn(
-                'inline-flex h-7 items-center rounded-md px-3 text-xs disabled:cursor-not-allowed',
-                row.capitalVersion === v
+                'inline-flex h-7 items-center rounded-md px-3 text-xs',
+                shown === v
                   ? 'bg-primary-600 font-medium text-white'
                   : 'text-slate-600 hover:bg-slate-100',
               )}
@@ -149,7 +155,7 @@ function KeyNumbers({
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="Modal awal"
-          value={rupiah(calc.capital[row.capitalVersion].upfront)}
+          value={rupiah(calc.capital[shown].upfront)}
           hint="Peralatan, setup, peluncuran"
         />
         <Stat
@@ -167,6 +173,16 @@ function KeyNumbers({
           tone={normal ? (normal.paybackMonth !== null ? 'good' : 'bad') : 'default'}
         />
       </div>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+        {other
+          ? `Hanya dilihat. Proyeksi dan kesimpulan memakai modal ${BD_CAPITAL_VERSION_LABELS[row.capitalVersion]}.`
+          : `Proyeksi dan kesimpulan memakai modal ${BD_CAPITAL_VERSION_LABELS[row.capitalVersion]}.`}
+        {other && canSwitch && (
+          <Button size="sm" variant="ghost" loading={busy} onClick={() => onUse(shown)}>
+            Pakai modal {BD_CAPITAL_VERSION_LABELS[shown]}
+          </Button>
+        )}
+      </p>
     </div>
   );
 }
@@ -380,10 +396,11 @@ export function BdManagerDetailPage() {
               </div>
             )}
             <KeyNumbers
+              key={row.capitalVersion}
               row={row}
               canSwitch={canAct}
               busy={busy === 'version'}
-              onVersion={(version) =>
+              onUse={(version) =>
                 void act('version', () => bdService.setCapitalVersion(id, version))
               }
             />

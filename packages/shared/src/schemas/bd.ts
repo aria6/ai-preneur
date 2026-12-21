@@ -445,7 +445,10 @@ export const bdCaseSchema = bdCaseItemSchema.extend({
   conclusion: bdConclusionContentSchema.nullable(),
   /** Numbers changed after the conclusion was written. */
   conclusionStale: z.boolean(),
+  /** Numbers with `capitalVersion` (what the conclusion is based on). */
   calc: bdCalcSchema,
+  /** Numbers with each capital version, to compare without changing anything. */
+  calcByVersion: z.record(z.enum(BD_CAPITAL_VERSIONS), bdCalcSchema),
   /** Waiting cases ahead in the AI queue (queued only). */
   queuePosition: z.number().int().nullable(),
   errorMessage: z.string().nullable(),
