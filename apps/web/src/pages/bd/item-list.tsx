@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 
 import { Button } from '../../components/ui/Button';
-import { TextField } from '../../components/ui/fields';
 import { Icon } from '../../components/ui/Icon';
 
 /**
@@ -110,43 +109,5 @@ export function ItemList<T>({
         </Button>
       )}
     </div>
-  );
-}
-
-/** ItemList for plain text points (channels, risks, assumptions …). */
-export function TextItemList({
-  label,
-  items,
-  onChange,
-  addLabel,
-  itemName,
-  max,
-}: {
-  label: string;
-  items: readonly string[];
-  onChange: (next: string[]) => void;
-  addLabel: string;
-  itemName: string;
-  max: number;
-}) {
-  const boxed = items.map((text) => ({ text }));
-  return (
-    <ItemList
-      label={label}
-      items={boxed}
-      onChange={(next) => onChange(next.map((item) => item.text))}
-      create={() => ({ text: '' })}
-      title={(item) => item.text}
-      fields={(item, set) => (
-        <TextField
-          label={itemName.charAt(0).toUpperCase() + itemName.slice(1)}
-          value={item.text}
-          onChange={(e) => set({ text: e.target.value })}
-        />
-      )}
-      addLabel={addLabel}
-      itemName={itemName}
-      max={max}
-    />
   );
 }

@@ -19,7 +19,7 @@ import {
 
 import { SelectField, TextAreaField, TextField } from '../../components/ui/fields';
 import { NumberInput, numberText, rupiah, SCENARIO_COLORS } from './bd-ui';
-import { ItemList, TextItemList } from './item-list';
+import { ItemList } from './item-list';
 
 const Small = ({ children }: { children: React.ReactNode }) => (
   <span className="mb-1 block text-xs font-medium text-slate-600">{children}</span>
@@ -27,16 +27,24 @@ const Small = ({ children }: { children: React.ReactNode }) => (
 
 // ---- 1. Model ---------------------------------------------------------------------------
 
+/** Short one-line points: edited as text, one point per line. */
 const MODEL_TEXT_LISTS = [
-  ['channels', 'Saluran jual', 'saluran', 10],
-  ['revenueStreams', 'Sumber pendapatan', 'sumber pendapatan', 8],
-  ['partners', 'Mitra yang dibutuhkan', 'mitra', 10],
-  ['keyActivities', 'Kegiatan utama', 'kegiatan', 8],
-  ['keyResources', 'Sumber daya utama', 'sumber daya', 8],
-  ['customerRelationships', 'Hubungan dengan pembeli', 'cara', 6],
-  ['keyRisks', 'Risiko utama', 'risiko', 8],
-  ['assumptions', 'Asumsi', 'asumsi', 10],
+  ['channels', 'Saluran jual'],
+  ['revenueStreams', 'Sumber pendapatan'],
+  ['partners', 'Mitra yang dibutuhkan'],
+  ['keyActivities', 'Kegiatan utama'],
+  ['keyResources', 'Sumber daya utama'],
+  ['customerRelationships', 'Hubungan dengan pembeli'],
+  ['keyRisks', 'Risiko utama'],
+  ['assumptions', 'Asumsi'],
 ] as const;
+
+const toLines = (items: readonly string[]) => items.join('\n');
+const fromLines = (text: string) =>
+  text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 export function ModelEditor({
   value,
@@ -145,17 +153,18 @@ export function ModelEditor({
         min={1}
         max={8}
       />
-      {MODEL_TEXT_LISTS.map(([key, label, name, max]) => (
-        <TextItemList
-          key={key}
-          label={label}
-          items={value[key]}
-          onChange={(next) => set({ [key]: next })}
-          addLabel={`Tambah ${name}`}
-          itemName={name}
-          max={max}
-        />
-      ))}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {MODEL_TEXT_LISTS.map(([key, label]) => (
+          <TextAreaField
+            key={key}
+            label={label}
+            hint="Satu baris = satu poin"
+            rows={4}
+            value={toLines(value[key])}
+            onChange={(e) => set({ [key]: fromLines(e.target.value) })}
+          />
+        ))}
+      </div>
     </div>
   );
 }
