@@ -126,6 +126,15 @@ function StartDialog({
     >
       <div className="space-y-4">
         {error && <Alert>{error}</Alert>}
+
+        {defaults && (
+          <CriteriaChoice
+            defaults={defaults}
+            value={criteria}
+            onChange={setCriteria}
+            errors={fieldErrors}
+          />
+        )}
         <TextAreaField
           label="Catatan (opsional)"
           hint="Mis. aset yang sudah anda punya, modal yang siap, batasan waktu."
@@ -135,14 +144,6 @@ function StartDialog({
           error={fieldErrors.notes}
           onChange={(event) => setNotes(event.target.value)}
         />
-        {defaults && (
-          <CriteriaChoice
-            defaults={defaults}
-            value={criteria}
-            onChange={setCriteria}
-            errors={fieldErrors}
-          />
-        )}
       </div>
     </Modal>
   );

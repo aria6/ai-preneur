@@ -162,6 +162,15 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
           error={fieldErrors.description}
           onChange={(event) => setDescription(event.target.value)}
         />
+
+        {defaults && (
+          <CriteriaChoice
+            defaults={defaults}
+            value={criteria}
+            onChange={setCriteria}
+            errors={fieldErrors}
+          />
+        )}
         <TextAreaField
           label="Catatan (opsional)"
           hint="Mis. aset yang sudah anda punya, modal yang siap, batasan waktu."
@@ -171,14 +180,6 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
           error={fieldErrors.notes}
           onChange={(event) => setNotes(event.target.value)}
         />
-        {defaults && (
-          <CriteriaChoice
-            defaults={defaults}
-            value={criteria}
-            onChange={setCriteria}
-            errors={fieldErrors}
-          />
-        )}
       </div>
     </Modal>
   );
