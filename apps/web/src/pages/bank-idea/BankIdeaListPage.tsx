@@ -23,6 +23,14 @@ import * as bankIdeaService from '../../services/bank-idea.service';
 import * as pmService from '../../services/pm-hq.service';
 import { IdeaFilterTabs, useIdeaListFilter } from '../social/components/IdeaFilterTabs';
 import { ActiveRunBadge, LabelBadge, ScoreRing } from './bank-idea-ui';
+import {
+  ManageTagsModal,
+  matchesTags,
+  TagChip,
+  TagFilter,
+  useBankIdeaTags,
+  useTagFilter,
+} from './tag-ui';
 
 const POLL_MS = 10_000;
 
@@ -168,6 +176,29 @@ interface ItemProps {
   /** Set when the user may start a research from the list (idea not researched yet). */
   onResearch?: () => void;
   researchBusy: boolean;
+  /** Tags already in the filter (highlighted); clicking another adds it to the filter. */
+  activeTags: string[];
+  onTagClick: (name: string) => void;
+}
+
+function IdeaTags({
+  idea,
+  activeTags,
+  onTagClick,
+}: Pick<ItemProps, 'idea' | 'activeTags' | 'onTagClick'>) {
+  if (idea.tags.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1">
+      {idea.tags.map((tag) => (
+        <TagChip
+          key={tag.id}
+          name={tag.name}
+          active={activeTags.includes(tag.name)}
+          onClick={() => onTagClick(tag.name)}
+        />
+      ))}
+    </div>
+  );
 }
 
 function ResearchButton({ onResearch, busy }: { onResearch: () => void; busy: boolean }) {
@@ -188,7 +219,14 @@ function ResearchButton({ onResearch, busy }: { onResearch: () => void; busy: bo
 const STRETCHED_LINK =
   'after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none group-focus-within:text-primary-700';
 
-function IdeaCard({ idea, followUps, onResearch, researchBusy }: ItemProps) {
+function IdeaCard({
+  idea,
+  followUps,
+  onResearch,
+  researchBusy,
+  activeTags,
+  onTagClick,
+}: ItemProps) {
   return (
     <div
       className={cn(
@@ -207,8 +245,9 @@ function IdeaCard({ idea, followUps, onResearch, researchBusy }: ItemProps) {
           <p className="mt-1 line-clamp-2 text-sm text-slate-500">{idea.summary}</p>
         </div>
       </div>
-      <div className="mt-3">
+      <div className="mt-3 space-y-2">
         <IdeaBadges idea={idea} followUps={followUps} />
+        <IdeaTags idea={idea} activeTags={activeTags} onTagClick={onTagClick} />
       </div>
       <div className="flex-1" />
       <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
@@ -223,7 +262,14 @@ function IdeaCard({ idea, followUps, onResearch, researchBusy }: ItemProps) {
   );
 }
 
-function IdeaListRow({ idea, followUps, onResearch, researchBusy }: ItemProps) {
+function IdeaListRow({
+  idea,
+  followUps,
+  onResearch,
+  researchBusy,
+  activeTags,
+  onTagClick,
+}: ItemProps) {
   return (
     <div className="group relative flex items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs transition-colors hover:border-primary-300 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-primary-500">
       <IdeaAvatar idea={idea} />
@@ -237,6 +283,11 @@ function IdeaListRow({ idea, followUps, onResearch, researchBusy }: ItemProps) {
           <IdeaBadges idea={idea} followUps={followUps} />
         </div>
         <p className="mt-0.5 truncate text-sm text-slate-500">{idea.summary}</p>
+        {idea.tags.length > 0 && (
+          <div className="mt-1.5">
+            <IdeaTags idea={idea} activeTags={activeTags} onTagClick={onTagClick} />
+          </div>
+        )}
       </div>
       <div className="hidden shrink-0 flex-col items-end gap-1 text-xs text-slate-500 sm:flex">
         <MarketText idea={idea} />
@@ -273,6 +324,9 @@ export function BankIdeaListPage() {
   const [sort, setSort] = useState<Sort>('newest');
   const [view, setView] = useListView();
   const [researchingId, setResearchingId] = useState<string | null>(null);
+  const tagFilter = useTagFilter();
+  const allTags = useBankIdeaTags();
+  const [managingTags, setManagingTags] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const hasActive = items?.some((idea) => idea.activeRun !== null) ?? false;
@@ -315,16 +369,38 @@ export function BankIdeaListPage() {
     return counts;
   }, [items]);
 
+  /** Ideas per tag in the current list (Aktif / Arsip). */
+  const tagCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const idea of items ?? [])
+      for (const tag of idea.tags) counts.set(tag.name, (counts.get(tag.name) ?? 0) + 1);
+    return counts;
+  }, [items]);
+  const tagNames = useMemo(() => {
+    const names = new Set(allTags.tags.map((tag) => tag.name));
+    for (const name of tagCounts.keys()) names.add(name);
+    // A tag in the URL that no longer exists stays visible so it can be unchecked.
+    for (const name of tagFilter.tags) names.add(name);
+    return [...names];
+  }, [allTags.tags, tagCounts, tagFilter.tags]);
+
+  const selectedTagsKey = tagFilter.tags.join(',');
   const visible = useMemo(() => {
     if (!items) return null;
     const q = debouncedQuery.trim().toLowerCase();
+    const selectedTags = selectedTagsKey ? selectedTagsKey.split(',') : [];
     const filtered = items.filter(
       (idea) =>
         (!q || idea.title.toLowerCase().includes(q) || idea.summary.toLowerCase().includes(q)) &&
-        matchesChip(idea, chip),
+        matchesChip(idea, chip) &&
+        matchesTags(idea.tags, selectedTags, tagFilter.match),
     );
     return sortIdeas(filtered, sort);
-  }, [items, debouncedQuery, chip, sort]);
+  }, [items, debouncedQuery, chip, sort, selectedTagsKey, tagFilter.match]);
+
+  const addTagToFilter = (name: string) => {
+    if (!tagFilter.tags.includes(name)) tagFilter.setTags([...tagFilter.tags, name]);
+  };
 
   const research = (id: string) => {
     setActionError(null);
@@ -370,6 +446,15 @@ export function BankIdeaListPage() {
                 className="h-9 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-9 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
               />
             </div>
+            <TagFilter
+              tags={tagNames}
+              counts={tagCounts}
+              selected={tagFilter.tags}
+              match={tagFilter.match}
+              onChange={tagFilter.setTags}
+              onMatchChange={tagFilter.setMatch}
+              onManage={canManage ? () => setManagingTags(true) : undefined}
+            />
             <div className="relative">
               <select
                 aria-label="Urutkan"
@@ -441,6 +526,35 @@ export function BankIdeaListPage() {
         </div>
       )}
 
+      {showTools && tagFilter.tags.length > 0 && (
+        <div className="-mt-2 mb-5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+          <span>
+            Tag (
+            {tagFilter.tags.length > 1
+              ? tagFilter.match === 'all'
+                ? 'semua'
+                : 'salah satu'
+              : 'dipilih'}
+            ):
+          </span>
+          {tagFilter.tags.map((name) => (
+            <TagChip
+              key={name}
+              name={name}
+              active
+              onRemove={() => tagFilter.setTags(tagFilter.tags.filter((n) => n !== name))}
+            />
+          ))}
+          <button
+            type="button"
+            onClick={() => tagFilter.setTags([])}
+            className="ml-1 text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline"
+          >
+            Hapus filter tag
+          </button>
+        </div>
+      )}
+
       {actionError && <Alert className="mb-4">{actionError}</Alert>}
 
       {loadError ? (
@@ -482,10 +596,26 @@ export function BankIdeaListPage() {
                   : undefined
               }
               researchBusy={researchingId === idea.id}
+              activeTags={tagFilter.tags}
+              onTagClick={addTagToFilter}
             />
           ))}
         </div>
       )}
+
+      <ManageTagsModal
+        open={managingTags}
+        onClose={() => setManagingTags(false)}
+        tags={allTags.tags}
+        onChanged={(next) => {
+          allTags.setTags(next);
+          // Renamed/merged/deleted tags: drop names that no longer exist from the filter.
+          const names = new Set(next.map((tag) => tag.name));
+          const kept = tagFilter.tags.filter((name) => names.has(name));
+          if (kept.length !== tagFilter.tags.length) tagFilter.setTags(kept);
+          setReloadKey((key) => key + 1);
+        }}
+      />
     </>
   );
 }

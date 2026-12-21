@@ -12,6 +12,7 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -116,5 +117,31 @@ export const bankIdeaResearchRuns = pgTable(
   ],
 );
 
+// ---- Tags (free labels to group ideas; names are normalized and unique) -------------
+
+export const bankIdeaTags = pgTable('bank_idea_tags', {
+  id: uuid().primaryKey().defaultRandom(),
+  /** Normalized (see bankIdeaTagName in @ai-preneur/shared) — unique. */
+  name: varchar({ length: 50 }).notNull().unique('bank_idea_tags_name_unique'),
+  createdAt: createdAt(),
+});
+
+export const bankIdeaIdeaTags = pgTable(
+  'bank_idea_idea_tags',
+  {
+    ideaId: uuid()
+      .notNull()
+      .references(() => bankIdeas.id, { onDelete: 'cascade' }),
+    tagId: uuid()
+      .notNull()
+      .references(() => bankIdeaTags.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.ideaId, t.tagId] }),
+    index('bank_idea_idea_tags_tag_idx').on(t.tagId),
+  ],
+);
+
 export type BankIdeaRow = typeof bankIdeas.$inferSelect;
 export type BankIdeaResearchRunRow = typeof bankIdeaResearchRuns.$inferSelect;
+export type BankIdeaTagRow = typeof bankIdeaTags.$inferSelect;

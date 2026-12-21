@@ -8,6 +8,7 @@ import {
   type BankIdeaListFilter,
   type BankIdeaResearchStatusResponse,
   type BankIdeaSummaryDto,
+  type BankIdeaTagDto,
   type createBankIdeaRequestSchema,
   type updateBankIdeaRequestSchema,
 } from '@ai-preneur/shared';
@@ -80,8 +81,18 @@ export function createBankIdeaService(deps: {
   }
 
   async function dto(id: string): Promise<BankIdeaDto> {
-    const [idea, active] = await Promise.all([requireIdea(id), activeByIdea()]);
-    return toIdeaDto(idea, active.get(id));
+    const [idea, active, tags] = await Promise.all([
+      requireIdea(id),
+      activeByIdea(),
+      repo.tagsByIdea([id]),
+    ]);
+    return toIdeaDto(idea, active.get(id), tags.get(id));
+  }
+
+  async function requireTag(id: string) {
+    const tag = await repo.findTag(id);
+    if (!tag) throw notFound('Tag tidak ditemukan.');
+    return tag;
   }
 
   async function researchStatus(id: string): Promise<BankIdeaResearchStatusResponse> {
@@ -98,7 +109,47 @@ export function createBankIdeaService(deps: {
 
     async list(filter: BankIdeaListFilter): Promise<BankIdeaSummaryDto[]> {
       const [ideas, active] = await Promise.all([repo.listIdeas(filter), activeByIdea()]);
-      return ideas.map((idea) => toIdeaSummary(idea, active.get(idea.id)));
+      const tags = await repo.tagsByIdea(ideas.map((idea) => idea.id));
+      return ideas.map((idea) => toIdeaSummary(idea, active.get(idea.id), tags.get(idea.id)));
+    },
+
+    // ---- Tags ----
+
+    async listTags(): Promise<BankIdeaTagDto[]> {
+      return repo.listTags();
+    },
+
+    async renameTag(auth: AuthContext, id: string, name: string): Promise<BankIdeaTagDto[]> {
+      const tag = await requireTag(id);
+      if (tag.name !== name) {
+        const existing = await repo.findTagByName(name);
+        if (existing) {
+          throw conflict(`Tag "${name}" sudah ada. Pakai Gabungkan untuk menyatukan keduanya.`);
+        }
+        try {
+          await repo.renameTag(id, name);
+        } catch (error) {
+          if (isUniqueViolation(error)) throw conflict(`Tag "${name}" sudah ada.`);
+          throw error;
+        }
+        logger.info('Bank Idea tag renamed', { tagId: id, userId: auth.user.id });
+      }
+      return repo.listTags();
+    },
+
+    async mergeTag(auth: AuthContext, id: string, intoId: string): Promise<BankIdeaTagDto[]> {
+      if (id === intoId) throw conflict('Pilih tag lain sebagai tujuan.');
+      await Promise.all([requireTag(id), requireTag(intoId)]);
+      await db.transaction((tx) => createBankIdeaRepository(tx).mergeTag(id, intoId));
+      logger.info('Bank Idea tag merged', { tagId: id, intoTagId: intoId, userId: auth.user.id });
+      return repo.listTags();
+    },
+
+    async deleteTag(auth: AuthContext, id: string): Promise<BankIdeaTagDto[]> {
+      await requireTag(id);
+      await repo.deleteTag(id);
+      logger.info('Bank Idea tag deleted', { tagId: id, userId: auth.user.id });
+      return repo.listTags();
     },
 
     async detail(id: string): Promise<BankIdeaDetailResponse> {
@@ -120,12 +171,11 @@ export function createBankIdeaService(deps: {
     },
 
     async create(auth: AuthContext, input: CreateInput): Promise<BankIdeaDto> {
-      const { research, ...values } = input;
+      const { research, tags, ...values } = input;
       const id = await db.transaction(async (tx) => {
-        const idea = await createBankIdeaRepository(tx).insertIdea({
-          ...values,
-          createdById: auth.user.id,
-        });
+        const txRepo = createBankIdeaRepository(tx);
+        const idea = await txRepo.insertIdea({ ...values, createdById: auth.user.id });
+        if (tags.length > 0) await txRepo.setIdeaTags(idea.id, tags);
         if (research) await queueResearch(tx, idea.id, idea.marketScope, auth);
         return idea.id;
       });
@@ -141,7 +191,7 @@ export function createBankIdeaService(deps: {
         if (!idea) throw notFound('Ide tidak ditemukan.');
         if (idea.archivedAt) throw conflict('Ide yang diarsip tidak bisa diubah. Pulihkan dulu.');
 
-        const { executed, ...content } = input;
+        const { executed, tags, ...content } = input;
         const contentChanged = CONTENT_FIELDS.some(
           (field) => content[field] !== undefined && content[field] !== idea[field],
         );
@@ -156,6 +206,7 @@ export function createBankIdeaService(deps: {
           stage,
           ...(contentChanged ? { contentUpdatedAt: new Date() } : {}),
         });
+        if (tags !== undefined) await txRepo.setIdeaTags(id, tags);
       });
       logger.info('Bank Idea updated', { ideaId: id, userId: auth.user.id });
       return dto(id);

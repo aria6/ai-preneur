@@ -15,6 +15,7 @@ import { useAuth } from '../../hooks/use-auth';
 import { apiFieldErrors, errorMessage, zodFieldErrors, type FieldErrors } from '../../lib/errors';
 import * as bankIdeaService from '../../services/bank-idea.service';
 import { EMPTY_IDEA_FORM, IdeaFields, type IdeaFormValues } from './bank-idea-ui';
+import { TagInput, useBankIdeaTags } from './tag-ui';
 
 export function BankIdeaCreatePage() {
   const navigate = useNavigate();
@@ -31,6 +32,8 @@ export function BankIdeaCreatePage() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState<'save' | 'research' | null>(null);
+  const [tags, setTags] = useState<string[]>([]);
+  const { tags: tagSuggestions } = useBankIdeaTags();
 
   const tidy = async () => {
     setStructureError(null);
@@ -55,7 +58,7 @@ export function BankIdeaCreatePage() {
   const save = async (research: boolean) => {
     if (!form) return;
     setFormError(null);
-    const parsed = createBankIdeaRequestSchema.safeParse({ ...form, rawInput, research });
+    const parsed = createBankIdeaRequestSchema.safeParse({ ...form, rawInput, tags, research });
     if (!parsed.success) {
       setErrors(zodFieldErrors(parsed.error));
       return;
@@ -135,6 +138,15 @@ export function BankIdeaCreatePage() {
             <form onSubmit={onSubmit} noValidate className="space-y-4">
               {formError && <Alert>{formError}</Alert>}
               <IdeaFields values={form} onChange={setForm} errors={errors} />
+              <TagInput
+                value={tags}
+                onChange={setTags}
+                suggestions={tagSuggestions}
+                label="Tag (opsional)"
+                hint={
+                  errors.tags ?? 'Untuk mengelompokkan ide, misalnya per usaha. Ketik lalu Enter.'
+                }
+              />
               <div className="flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
                 <Button
                   type="submit"

@@ -7,7 +7,7 @@ import {
   type BankIdeaSummaryDto,
 } from '@ai-preneur/shared';
 
-import type { ActiveRun } from './bank-idea.repository.js';
+import type { ActiveRun, TagRef } from './bank-idea.repository.js';
 
 const iso = (date: Date | null): string | null => date?.toISOString() ?? null;
 
@@ -25,6 +25,7 @@ export function toActiveRunDto(run: ActiveRun | undefined): BankIdeaActiveRunDto
 export function toIdeaSummary(
   idea: BankIdeaRow,
   activeRun: ActiveRun | undefined,
+  tags: TagRef[] = [],
 ): BankIdeaSummaryDto {
   return {
     id: idea.id,
@@ -32,6 +33,7 @@ export function toIdeaSummary(
     summary: idea.summary,
     marketScope: idea.marketScope,
     stage: idea.stage,
+    tags,
     latestScore: idea.latestScore,
     latestLabel: idea.latestLabel,
     lastResearchedAt: iso(idea.lastResearchedAt),
@@ -43,9 +45,13 @@ export function toIdeaSummary(
   };
 }
 
-export function toIdeaDto(idea: BankIdeaRow, activeRun: ActiveRun | undefined): BankIdeaDto {
+export function toIdeaDto(
+  idea: BankIdeaRow,
+  activeRun: ActiveRun | undefined,
+  tags: TagRef[] = [],
+): BankIdeaDto {
   return {
-    ...toIdeaSummary(idea, activeRun),
+    ...toIdeaSummary(idea, activeRun, tags),
     rawInput: idea.rawInput,
     problem: idea.problem,
     solution: idea.solution,

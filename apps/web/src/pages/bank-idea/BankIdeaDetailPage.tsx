@@ -24,6 +24,7 @@ import * as pmService from '../../services/pm-hq.service';
 import { CekProyeksiButton } from '../bd/CekProyeksiButton';
 import { ProjectStatusBadge } from '../pm-hq/pm-ui';
 import { ActiveRunBadge, formatDuration, StageBadge } from './bank-idea-ui';
+import { IdeaTagsCard } from './tag-ui';
 import {
   CompetitorsPanel,
   CriteriaPanel,
@@ -460,6 +461,13 @@ export function BankIdeaDetailPage() {
               ))}
             </nav>
           </Card>
+
+          <IdeaTagsCard
+            ideaId={idea.id}
+            tags={idea.tags}
+            editable={canManage && !archived}
+            onSaved={() => void reload()}
+          />
 
           {projects && projects.length > 0 && (
             <Card className="p-5">
