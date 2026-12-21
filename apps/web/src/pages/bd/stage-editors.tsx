@@ -561,7 +561,7 @@ export function ProjectionEditor({
               />
               {BD_SCENARIO_LABELS[scenario]}
             </p>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               <label>
                 <Small>Terjual bulan pertama</Small>
                 <NumberInput
@@ -584,13 +584,23 @@ export function ProjectionEditor({
                 />
               </label>
               <label>
-                <Small>Maksimal per bulan</Small>
+                <Small>Maksimal/bulan (modal Minimal)</Small>
                 <NumberInput
-                  label="Maksimal per bulan"
+                  label="Maksimal per bulan modal Minimal"
                   decimals
                   suffix={value.unitLabel}
                   value={a.maxUnits}
                   onChange={(n) => set({ maxUnits: n })}
+                />
+              </label>
+              <label>
+                <Small>Maksimal/bulan (modal Ideal)</Small>
+                <NumberInput
+                  label="Maksimal per bulan modal Ideal"
+                  decimals
+                  suffix={value.unitLabel}
+                  value={a.maxUnitsIdeal ?? a.maxUnits}
+                  onChange={(n) => set({ maxUnitsIdeal: n })}
                 />
               </label>
             </div>

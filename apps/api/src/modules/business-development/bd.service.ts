@@ -2,7 +2,6 @@ import type { BdCaseRow, Database, DatabaseExecutor } from '@ai-preneur/database
 import {
   BD_STAGE_SCHEMAS,
   type BdCapitalContent,
-  type BdCapitalVersion,
   type BdCaseItemDto,
   type BdCaseResponse,
   type BdEditableStage,
@@ -153,19 +152,6 @@ export function createBdService(deps: {
           approvedAt: null,
         });
         logger.info('BD section changed', { caseId: id, stage, userId: auth.user.id });
-      });
-    },
-
-    async setCapitalVersion(auth: AuthContext, id: string, version: BdCapitalVersion) {
-      return mutate(id, async (tx, row) => {
-        if (!isSettled(row)) throw conflict('Tunggu sampai AI selesai menyusun.');
-        if (row.capitalVersion === version) return;
-        await createBdRepository(tx).updateCase(id, {
-          capitalVersion: version,
-          conclusionStale: contentsOf(row).conclusion !== null,
-          status: 'review',
-          approvedAt: null,
-        });
       });
     },
 

@@ -12,7 +12,7 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 - Permission: `bd.manager.view`, `bd.manager.manage`
 - Worker sendiri memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI
   se-platform). **Jeda** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`,
-  migrasi `0036`), bukan `.env`
+  migrasi `0036`), bukan `.env`. Migrasi `0037` menghapus kolom versi modal terpilih
 
 ## Alur
 
@@ -26,7 +26,8 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 2. Status `review`. Owner membaca semua bagian (tab), dan bisa:
    - **Ubah / Ubah angka** (model, modal, harga, proyeksi) → semua total dihitung ulang seketika;
      kesimpulan ditandai usang → **Perbarui kesimpulan** (hanya panggilan kesimpulan, cepat)
-   - ganti versi modal yang dipakai proyeksi (Minimal/Ideal)
+   - tombol **Lihat dengan modal Minimal / Ideal** mengganti semua angka di halaman (angka kunci,
+     modal, proyeksi, kriteria) — hanya tampilan, tidak menyimpan apa pun
    - **Minta revisi** (catatan) → draf + kesimpulan disusun ulang
    - **Setujui** → `completed`. Mengubah angka setelah disetujui mengembalikan ke `review`.
 3. Gagal → `failed` + "Coba lagi" (kesimpulan yang gagal tidak mengulang draf).
@@ -36,7 +37,9 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 `business-development/bd.calc.ts` (deterministik): total modal per versi, HPP & margin per
 tingkat harga, harga/HPP rata-rata per unit (tertimbang porsi penjualan), lalu tabel 24 bulan per
 skenario — unit = `start × (1+growth)^(bulan−1)` dibatasi `maxUnits`; laba = unit × (harga − HPP) −
-biaya tetap; kas kumulatif mulai dari −(peralatan + peluncuran). Hasil: bulan mulai untung bulanan,
+biaya tetap; kas kumulatif mulai dari −(peralatan + peluncuran). Semua dihitung untuk **kedua versi modal** (`calcByVersion`); batas penjualan per bulan bisa
+beda per versi (`maxUnits` Minimal, `maxUnitsIdeal` Ideal). Kesimpulan membahas kedua versi dan
+memberi `recommendedVersion` (dipakai sebagai tampilan awal dan angka di daftar). Hasil: bulan mulai untung bulanan,
 **balik modal** (kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap,
 total modal, laba bulan terakhir.
 

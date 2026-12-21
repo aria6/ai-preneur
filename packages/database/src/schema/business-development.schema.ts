@@ -37,7 +37,6 @@ export const bdCaseStatus = pgEnum('bd_case_status', [
 ]);
 export const bdPhase = pgEnum('bd_phase', ['draft', 'conclusion']);
 export const bdSource = pgEnum('bd_source', ['bank_idea', 'manual']);
-export const bdCapitalVersion = pgEnum('bd_capital_version', ['minimal', 'ideal']);
 
 export const bdCases = pgTable(
   'bd_cases',
@@ -53,7 +52,6 @@ export const bdCases = pgTable(
     notes: varchar({ length: 2000 }).notNull().default(''),
     status: bdCaseStatus().notNull().default('queued'),
     phase: bdPhase().notNull().default('draft'),
-    capitalVersion: bdCapitalVersion().notNull().default('minimal'),
     model: jsonb(),
     capital: jsonb(),
     pricing: jsonb(),

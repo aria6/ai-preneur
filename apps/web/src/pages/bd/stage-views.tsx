@@ -496,9 +496,11 @@ export function PricingView({ pricing, calc }: { pricing: BdPricingContent; calc
 export function ProjectionView({
   projection,
   calc,
+  version,
 }: {
   projection: BdProjectionContent;
   calc: BdCalc;
+  version: BdCapitalVersion;
 }) {
   const [tableScenario, setTableScenario] = useState<(typeof BD_SCENARIOS)[number]>('normal');
   const results = calc.scenarios;
@@ -524,8 +526,9 @@ export function ProjectionView({
               </p>
               <p className="text-xs text-slate-600">
                 Mulai {numberText(a.startUnits)} {projection.unitLabel}/bulan, naik{' '}
-                {numberText(a.growthPct)}% per bulan, maksimal {numberText(a.maxUnits)}{' '}
-                {projection.unitLabel}/bulan.
+                {numberText(a.growthPct)}% per bulan, maksimal{' '}
+                {numberText(version === 'ideal' ? (a.maxUnitsIdeal ?? a.maxUnits) : a.maxUnits)}{' '}
+                {projection.unitLabel}/bulan (modal {BD_CAPITAL_VERSION_LABELS[version]}).
               </p>
               {a.reasoning && <p className="text-xs text-slate-500">{a.reasoning}</p>}
               {r && (

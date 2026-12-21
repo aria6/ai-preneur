@@ -30,17 +30,20 @@ export function draftOf(row: BdCaseRow): BdDraft | null {
   return model && capital && pricing && projection ? { model, capital, pricing, projection } : null;
 }
 
-export function calcOf(
-  row: BdCaseRow,
-  settings: BdSettings,
-  capitalVersion: BdCapitalVersion = row.capitalVersion,
-) {
+export function calcOf(row: BdCaseRow, settings: BdSettings, capitalVersion: BdCapitalVersion) {
   const { capital, pricing, projection } = contentsOf(row);
   return computeCase({ capital, pricing, projection, capitalVersion }, settings);
 }
 
+/** The capital version the conclusion recommends (Minimal until there is one). */
+export const recommendedVersion = (row: BdCaseRow): BdCapitalVersion =>
+  contentsOf(row).conclusion?.recommendedVersion ?? 'minimal';
+
 export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
-  const normal = calcOf(row, settings).scenarios?.find((s) => s.scenario === 'normal') ?? null;
+  const normal =
+    calcOf(row, settings, recommendedVersion(row)).scenarios?.find(
+      (s) => s.scenario === 'normal',
+    ) ?? null;
   return {
     id: row.id,
     title: row.title,
@@ -65,10 +68,8 @@ export function toCaseDto(
     description: row.description,
     notes: row.notes,
     phase: row.phase,
-    capitalVersion: row.capitalVersion,
     ...contentsOf(row),
     conclusionStale: row.conclusionStale,
-    calc: calcOf(row, settings),
     calcByVersion: {
       minimal: calcOf(row, settings, 'minimal'),
       ideal: calcOf(row, settings, 'ideal'),

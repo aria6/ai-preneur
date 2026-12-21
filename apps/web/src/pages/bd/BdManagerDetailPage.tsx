@@ -5,6 +5,7 @@ import {
   BD_STAGE_LABELS,
   BD_STAGES,
   PERMISSIONS,
+  type BdCalc,
   type BdCapitalVersion,
   type BdCaseDto,
   type BdEditableStage,
@@ -42,16 +43,24 @@ const isEditable = (stage: BdStage): stage is BdEditableStage =>
 /** The AI is not working on it: the owner may change it. */
 const settled = (row: BdCaseDto) => row.status === 'review' || row.status === 'completed';
 
-function SectionBody({ row, stage }: { row: BdCaseDto; stage: BdStage }) {
-  if (stage === 'model' && row.model) return <ModelView model={row.model} calc={row.calc} />;
+function SectionBody({
+  row,
+  stage,
+  version,
+}: {
+  row: BdCaseDto;
+  stage: BdStage;
+  version: BdCapitalVersion;
+}) {
+  const calc = row.calcByVersion[version];
+  if (stage === 'model' && row.model) return <ModelView model={row.model} calc={calc} />;
   if (stage === 'capital' && row.capital)
-    return <CapitalView capital={row.capital} calc={row.calc} version={row.capitalVersion} />;
-  if (stage === 'pricing' && row.pricing)
-    return <PricingView pricing={row.pricing} calc={row.calc} />;
+    return <CapitalView capital={row.capital} calc={calc} version={version} />;
+  if (stage === 'pricing' && row.pricing) return <PricingView pricing={row.pricing} calc={calc} />;
   if (stage === 'projection' && row.projection)
-    return <ProjectionView projection={row.projection} calc={row.calc} />;
+    return <ProjectionView projection={row.projection} calc={calc} version={version} />;
   if (stage === 'conclusion' && row.conclusion)
-    return <ConclusionView conclusion={row.conclusion} calc={row.calc} />;
+    return <ConclusionView conclusion={row.conclusion} calc={calc} />;
   return <p className="text-sm text-slate-500">Bagian ini belum disusun.</p>;
 }
 
@@ -105,84 +114,76 @@ function EditModal({
   );
 }
 
-/**
- * Key numbers. The Minimal/Ideal switch only shows the other version's numbers; using it
- * for the projection and conclusion is a separate, explicit action.
- */
-function KeyNumbers({
-  row,
-  canSwitch,
-  busy,
-  onUse,
+/** Minimal / Ideal switch for the whole page (view only; nothing is saved). */
+function VersionSwitch({
+  version,
+  recommended,
+  onChange,
 }: {
-  row: BdCaseDto;
-  canSwitch: boolean;
-  busy: boolean;
-  onUse: (version: BdCapitalVersion) => void;
+  version: BdCapitalVersion;
+  recommended: BdCapitalVersion | null;
+  onChange: (version: BdCapitalVersion) => void;
 }) {
-  const [shown, setShown] = useState<BdCapitalVersion>(row.capitalVersion);
-  const calc = row.calcByVersion[shown];
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-xs text-slate-500">Lihat dengan modal</span>
+      <div
+        className="flex rounded-lg border border-slate-300 bg-white p-0.5"
+        role="group"
+        aria-label="Lihat semua angka dengan versi modal"
+      >
+        {BD_CAPITAL_VERSIONS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            aria-pressed={version === v}
+            onClick={() => onChange(v)}
+            className={cn(
+              'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs',
+              version === v
+                ? 'bg-primary-600 font-medium text-white'
+                : 'text-slate-600 hover:bg-slate-100',
+            )}
+          >
+            {BD_CAPITAL_VERSION_LABELS[v]}
+            {recommended === v && (
+              <span
+                className={cn(
+                  'rounded px-1 text-[10px] font-semibold uppercase',
+                  version === v ? 'bg-white/25' : 'bg-emerald-100 text-emerald-800',
+                )}
+              >
+                Disarankan
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function KeyNumbers({ calc, version }: { calc: BdCalc; version: BdCapitalVersion }) {
   if (!calc.capital) return null;
   const normal = calc.scenarios?.find((s) => s.scenario === 'normal');
-  const other = shown !== row.capitalVersion;
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold text-slate-900">Angka kunci</h2>
-        <div
-          className="flex rounded-lg border border-slate-300 bg-white p-0.5"
-          role="group"
-          aria-label="Lihat angka per versi modal"
-        >
-          {BD_CAPITAL_VERSIONS.map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={shown === v}
-              onClick={() => setShown(v)}
-              className={cn(
-                'inline-flex h-7 items-center rounded-md px-3 text-xs',
-                shown === v
-                  ? 'bg-primary-600 font-medium text-white'
-                  : 'text-slate-600 hover:bg-slate-100',
-              )}
-            >
-              Modal {BD_CAPITAL_VERSION_LABELS[v]}
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="Modal awal"
-          value={rupiah(calc.capital[shown].upfront)}
-          hint="Peralatan, setup, peluncuran"
-        />
-        <Stat
-          label="Total modal (normal)"
-          value={normal ? rupiah(normal.totalCapital) : '—'}
-          hint="Termasuk modal kerja sampai untung"
-        />
-        <Stat
-          label="Mulai untung bulanan"
-          value={normal ? monthText(normal.profitableMonth) : '—'}
-        />
-        <Stat
-          label="Balik modal (normal)"
-          value={normal ? monthText(normal.paybackMonth) : '—'}
-          tone={normal ? (normal.paybackMonth !== null ? 'good' : 'bad') : 'default'}
-        />
-      </div>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-        {other
-          ? `Hanya dilihat. Proyeksi dan kesimpulan memakai modal ${BD_CAPITAL_VERSION_LABELS[row.capitalVersion]}.`
-          : `Proyeksi dan kesimpulan memakai modal ${BD_CAPITAL_VERSION_LABELS[row.capitalVersion]}.`}
-        {other && canSwitch && (
-          <Button size="sm" variant="ghost" loading={busy} onClick={() => onUse(shown)}>
-            Pakai modal {BD_CAPITAL_VERSION_LABELS[shown]}
-          </Button>
-        )}
-      </p>
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <Stat
+        label="Modal awal"
+        value={rupiah(calc.capital[version].upfront)}
+        hint="Peralatan, setup, peluncuran"
+      />
+      <Stat
+        label="Total modal (normal)"
+        value={normal ? rupiah(normal.totalCapital) : '—'}
+        hint="Termasuk modal kerja sampai untung"
+      />
+      <Stat label="Mulai untung bulanan" value={normal ? monthText(normal.profitableMonth) : '—'} />
+      <Stat
+        label="Balik modal (normal)"
+        value={normal ? monthText(normal.paybackMonth) : '—'}
+        tone={normal ? (normal.paybackMonth !== null ? 'good' : 'bad') : 'default'}
+      />
     </div>
   );
 }
@@ -195,6 +196,8 @@ export function BdManagerDetailPage() {
   const canManage = can(PERMISSIONS.BD_MANAGER_MANAGE);
   const { detail, loadError, actionError, setActionError, busy, act } = useBdCase(id);
   const [tab, setTab] = useState<BdStage>('conclusion');
+  // Which capital version the page shows (view only); defaults to the recommended one.
+  const [pickedVersion, setPickedVersion] = useState<BdCapitalVersion | null>(null);
   const [editing, setEditing] = useState<BdEditableStage | null>(null);
   const [revising, setRevising] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -210,6 +213,9 @@ export function BdManagerDetailPage() {
     );
 
   const row = detail.case;
+  const recommended = row.conclusion?.recommendedVersion ?? null;
+  const version = pickedVersion ?? recommended ?? 'minimal';
+  const calc = row.calcByVersion[version];
   const working = row.status === 'queued' || row.status === 'running';
   const ready = settled(row);
   const canAct = canManage && ready;
@@ -395,16 +401,20 @@ export function BdManagerDetailPage() {
                 </p>
               </div>
             )}
-            <KeyNumbers
-              key={row.capitalVersion}
-              row={row}
-              canSwitch={canAct}
-              busy={busy === 'version'}
-              onUse={(version) =>
-                void act('version', () => bdService.setCapitalVersion(id, version))
-              }
-            />
-            {row.calc.criteria && <CriteriaList criteria={row.calc.criteria} />}
+            {calc.capital && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="font-semibold text-slate-900">Angka kunci</h2>
+                  <VersionSwitch
+                    version={version}
+                    recommended={recommended}
+                    onChange={setPickedVersion}
+                  />
+                </div>
+                <KeyNumbers calc={calc} version={version} />
+              </div>
+            )}
+            {calc.criteria && <CriteriaList criteria={calc.criteria} />}
           </Card>
 
           <Card className="p-0">
@@ -447,7 +457,7 @@ export function BdManagerDetailPage() {
                   </Button>
                 </div>
               )}
-              <SectionBody row={row} stage={tab} />
+              <SectionBody row={row} stage={tab} version={version} />
             </div>
           </Card>
         </div>

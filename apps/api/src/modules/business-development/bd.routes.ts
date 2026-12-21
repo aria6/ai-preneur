@@ -4,7 +4,6 @@ import {
   createBdCaseRequestSchema,
   PERMISSIONS,
   pmReviseRequestSchema,
-  setBdCapitalVersionRequestSchema,
   updateBdStageRequestSchema,
   uuidSchema,
   type BdCaseResponse,
@@ -32,7 +31,6 @@ const canManage = requirePermission(PERMISSIONS.BD_MANAGER_MANAGE);
  * GET    /cases/:id                     detail (sections + computed numbers)
  * DELETE /cases/:id
  * PUT    /cases/:id/sections/:stage     { content } owner's edit (model|capital|pricing|projection)
- * PUT    /cases/:id/capital-version     { version } minimal | ideal used by the projection
  * POST   /cases/:id/revise              { note } AI redoes the draft
  * POST   /cases/:id/conclusion/refresh  AI rewrites the conclusion after numbers changed
  * POST   /cases/:id/retry               re-run a failed job
@@ -72,12 +70,6 @@ export function createBdRouter(deps: { service: BdService }): Router {
     const { id, stage } = parseInput(sectionParams, req.params);
     const input = parseInput(updateBdStageRequestSchema, req.body);
     await detail(res, service.updateSection(requireAuthContext(req), id, stage, input.content));
-  });
-
-  router.put('/cases/:id/capital-version', canManage, async (req, res) => {
-    const { id } = parseInput(params, req.params);
-    const input = parseInput(setBdCapitalVersionRequestSchema, req.body);
-    await detail(res, service.setCapitalVersion(requireAuthContext(req), id, input.version));
   });
 
   router.post('/cases/:id/revise', canManage, async (req, res) => {

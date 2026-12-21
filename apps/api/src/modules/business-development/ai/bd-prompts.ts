@@ -1,5 +1,7 @@
 import {
   BD_CAPITAL_GROUPS,
+  BD_CAPITAL_VERSION_LABELS,
+  BD_CAPITAL_VERSIONS,
   BD_PRICE_SOURCES,
   BD_PRICING_BASES,
   BD_PRICING_MODELS,
@@ -46,7 +48,6 @@ export interface BdCaseInput {
   notes: string;
   /** The Bank Idea idea and its latest research as text, when the case came from one. */
   ideaBrief: string | null;
-  capitalVersion: BdCapitalVersion;
 }
 
 export interface BdDraftInput extends BdCaseInput {
@@ -55,7 +56,8 @@ export interface BdDraftInput extends BdCaseInput {
 
 export interface BdConclusionInput extends BdCaseInput {
   draft: BdDraft;
-  calc: BdCalc;
+  /** Computed numbers per capital version. */
+  calcs: Record<BdCapitalVersion, BdCalc>;
   /** Rewrite after the owner changed numbers or asked for a revision. */
   previous: BdConclusionContent | null;
   note: string | null;
@@ -67,12 +69,13 @@ const SOURCES_SHAPE = '"sources": [{ "title": "", "url": "" }]';
 const MODEL_SHAPE = `{ "summary": "", "valueProposition": { "problem": "", "solution": "", "whyChooseUs": "", "alternatives": "" }, "customers": [{ "segment": "", "description": "" }], "offers": [{ "name": "", "description": "", "unit": "per kg" }], "channels": [""], "revenueStreams": [""], "partners": [""], "keyActivities": [""], "keyResources": [""], "customerRelationships": [""], "keyRisks": [""], "assumptions": [""], ${SOURCES_SHAPE} }`;
 const CAPITAL_SHAPE = `{ "summary": "", "items": [{ "group": "capex", "name": "", "unit": "unit", "minimalQty": 1, "idealQty": 1, "minimalPrice": 0, "idealPrice": 0, "owned": false, "note": "", "source": "research", "sourceUrl": null }], ${SOURCES_SHAPE} }`;
 const PRICING_SHAPE = `{ "summary": "", "model": "per_unit", "basis": "competitor", "reasoning": "", "products": [{ "name": "", "unit": "", "costItems": [{ "name": "", "amount": 0 }], "prices": { "hemat": 0, "standar": 0, "premium": 0 }, "chosenTier": "standar", "salesShare": 100, "competitorPrices": [{ "name": "", "price": 0, "note": "", "url": null }] }], ${SOURCES_SHAPE} }`;
-const SCENARIO_SHAPE = '{ "startUnits": 0, "growthPct": 0, "maxUnits": 0, "reasoning": "" }';
+const SCENARIO_SHAPE =
+  '{ "startUnits": 0, "growthPct": 0, "maxUnits": 0, "maxUnitsIdeal": 0, "reasoning": "" }';
 const PROJECTION_SHAPE = `{ "summary": "", "unitLabel": "", "scenarios": { "pessimistic": ${SCENARIO_SHAPE}, "normal": ${SCENARIO_SHAPE}, "optimistic": ${SCENARIO_SHAPE} }, "benchmarks": [""], ${SOURCES_SHAPE} }`;
 
 export const BD_DRAFT_SHAPE = `{ "model": ${MODEL_SHAPE}, "capital": ${CAPITAL_SHAPE}, "pricing": ${PRICING_SHAPE}, "projection": ${PROJECTION_SHAPE} }`;
 export const BD_CONCLUSION_SHAPE =
-  '{ "verdict": "go", "summary": "", "reasons": [""], "risks": [{ "title": "", "level": "medium", "impact": "", "mitigation": "" }], "changes": [""], "nextSteps": [""] }';
+  '{ "verdict": "go", "recommendedVersion": "minimal", "summary": "", "reasons": [""], "risks": [{ "title": "", "level": "medium", "impact": "", "mitigation": "" }], "changes": [""], "nextSteps": [""] }';
 
 const RULES = `Aturan umum:
 - Tulis dalam Bahasa Indonesia yang jelas dan ringkas, seperti rekan kerja menjelaskan ke pemilik usaha: kalimat utuh, bahasa sehari-hari, langsung ke inti. Istilah seperti HPP (harga pokok per unit) atau BEP dijelaskan singkat saat pertama muncul.
@@ -124,7 +127,7 @@ Isi empat bagian:
 
 3. "pricing" — SISTEM HARGA & MARGIN: model (${BD_PRICING_MODELS.map((m) => `"${m}"`).join(', ')}), basis (${BD_PRICING_BASES.map((b) => `"${b}"`).join(', ')}), reasoning (kenapa, dalam bahasa sehari-hari). products: satu per produk/paket dari model bisnis — costItems = rincian HPP per 1 unit terjual (bahan, kemasan, ongkos per unit, komisi marketplace per unit); prices hemat/standar/premium; chosenTier = tingkat yang paling masuk akal; salesShare = porsi unit terjual (%; total 100); competitorPrices = 2–5 harga kompetitor nyata dengan url. Jangan menghitung margin.
 
-4. "projection" — ASUMSI PENJUALAN ${BD_PROJECTION_MONTHS} BULAN yang REALISTIS: unitLabel = apa itu "1 unit terjual" (semua produk dijumlahkan dalam unit ini). Per skenario (pessimistic, normal, optimistic): startUnits = unit terjual di bulan pertama (bulan awal biasanya sepi), growthPct = kenaikan penjualan per bulan (%), maxUnits = batas penjualan per bulan (kapasitas alat versi ${input.capitalVersion} atau batas pasar yang wajar), reasoning 1–2 kalimat. Skenario normal = yang paling mungkin terjadi; jangan optimis berlebihan. benchmarks = 2–6 patokan nyata yang kamu pakai.
+4. "projection" — ASUMSI PENJUALAN ${BD_PROJECTION_MONTHS} BULAN yang REALISTIS: unitLabel = apa itu "1 unit terjual" (semua produk dijumlahkan dalam unit ini). Per skenario (pessimistic, normal, optimistic): startUnits = unit terjual di bulan pertama (bulan awal biasanya sepi), growthPct = kenaikan penjualan per bulan (%), maxUnits = batas penjualan per bulan dengan modal versi MINIMAL, maxUnitsIdeal = batas dengan modal versi IDEAL (kapasitas alat masing-masing versi, atau batas pasar yang wajar — sama bila pasar yang membatasi), reasoning 1–2 kalimat. Skenario normal = yang paling mungkin terjadi; jangan optimis berlebihan. benchmarks = 2–6 patokan nyata yang kamu pakai.
 
 Balas HANYA dengan satu objek JSON (tanpa teks lain, tanpa markdown):
 ${BD_DRAFT_SHAPE}`;
@@ -134,17 +137,13 @@ const rupiah = (value: number) => `Rp ${new Intl.NumberFormat('id-ID').format(Ma
 const monthText = (month: number | null) =>
   month ? `bulan ke-${month}` : `tidak dalam ${BD_PROJECTION_MONTHS} bulan`;
 
-function numbersBlock(input: BdConclusionInput): string {
-  const { calc } = input;
-  const capital = calc.capital?.[input.capitalVersion];
-  const lines: string[] = [];
+function versionNumbers(input: BdConclusionInput, version: BdCapitalVersion): string {
+  const calc = input.calcs[version];
+  const capital = calc.capital?.[version];
+  const lines: string[] = [`Versi modal ${BD_CAPITAL_VERSION_LABELS[version].toUpperCase()}:`];
   if (capital)
     lines.push(
-      `Modal awal (versi ${input.capitalVersion}): peralatan & setup ${rupiah(capital.capex)}, peluncuran ${rupiah(capital.launch)}, biaya tetap ${rupiah(capital.monthly)}/bulan.`,
-    );
-  if (calc.unit)
-    lines.push(
-      `Per ${input.draft.projection.unitLabel} terjual (rata-rata): harga ${rupiah(calc.unit.price)}, HPP ${rupiah(calc.unit.hpp)}, untung kotor ${rupiah(calc.unit.price - calc.unit.hpp)}.`,
+      `Modal awal: peralatan & setup ${rupiah(capital.capex)}, peluncuran ${rupiah(capital.launch)}, biaya tetap ${rupiah(capital.monthly)}/bulan.`,
     );
   for (const s of calc.scenarios ?? []) {
     const at = (m: number) => s.months[m - 1]!;
@@ -155,10 +154,19 @@ function numbersBlock(input: BdConclusionInput): string {
   const criteria = (calc.criteria ?? [])
     .map(
       (c) =>
-        `- ${c.label}: target ${c.target}, hasil ${c.actual} → ${c.passed ? 'LOLOS' : 'TIDAK LOLOS'}`,
+        `  · ${c.label}: target ${c.target}, hasil ${c.actual} → ${c.passed ? 'LOLOS' : 'TIDAK LOLOS'}`,
     )
     .join('\n');
-  return `<angka>\n${lines.join('\n')}\n</angka>\nKriteria Proyeksi owner:\n<kriteria>\n${criteria || '(tidak ada)'}\n</kriteria>`;
+  if (criteria) lines.push(`Kriteria Proyeksi owner:\n${criteria}`);
+  return lines.join('\n');
+}
+
+function numbersBlock(input: BdConclusionInput): string {
+  const unit = input.calcs.minimal.unit;
+  const unitLine = unit
+    ? `Per ${input.draft.projection.unitLabel} terjual (rata-rata, sama di kedua versi): harga ${rupiah(unit.price)}, HPP ${rupiah(unit.hpp)}, untung kotor ${rupiah(unit.price - unit.hpp)}.\n`
+    : '';
+  return `<angka>\n${unitLine}${BD_CAPITAL_VERSIONS.map((v) => versionNumbers(input, v)).join('\n\n')}\n</angka>`;
 }
 
 export function bdConclusionPrompt(input: BdConclusionInput): string {
@@ -170,7 +178,7 @@ ${json(input.previous)}
 </sebelumnya>
 ${input.note ? `Alasan/catatan owner:\n<catatan_revisi>\n${input.note}\n</catatan_revisi>\n` : ''}`
     : '';
-  return `Kamu adalah BD Manager AIgent. Nilai apakah bisnis ini layak dijalankan OWNER SENDIRI, berdasarkan draf business case dan <angka> (dihitung sistem dari asumsi — JANGAN dihitung ulang atau diubah). Jangan memakai tool apa pun.
+  return `Kamu adalah BD Manager AIgent. Nilai apakah bisnis ini layak dijalankan OWNER SENDIRI, berdasarkan draf business case dan <angka> untuk DUA versi modal (Minimal dan Ideal; dihitung sistem dari asumsi — JANGAN dihitung ulang atau diubah). Jangan memakai tool apa pun.
 
 ${RULES}
 
@@ -184,8 +192,9 @@ ${json({ model: input.draft.model, pricing: { model: input.draft.pricing.model, 
 ${numbersBlock(input)}
 ${rewrite}
 Tulis:
-- verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = ubah dulu sebelum lanjut, "stop" = tidak layak). Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
-- summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci dari <angka>.
+- verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = ubah dulu sebelum lanjut, "stop" = tidak layak). Nilai berdasarkan versi yang kamu sarankan. Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal versi yang disarankan tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
+- recommendedVersion: "minimal" atau "ideal" — versi modal yang sebaiknya dipakai owner untuk mulai.
+- summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci KEDUA versi dari <angka> (mis. "Versi Minimal balik modal bulan ke-9, Ideal bulan ke-14"), dan kenapa versi yang disarankan lebih cocok untuk mulai.
 - reasons: 3–5 alasan utama.
 - risks: 3–6 risiko bisnis paling menentukan — title, level (${BD_RISK_LEVELS.join('/')}), impact (pengaruh ke proyeksi, dengan angka bila bisa), mitigation.
 - changes: bila "pivot", apa yang perlu diubah; selain itu [].
@@ -391,6 +400,10 @@ function parseProjection(value: Record<string, unknown>): BdProjectionContent {
       startUnits: Math.round(parseAmount(entry.startUnits) * 10) / 10,
       growthPct: percent(entry.growthPct, -50, 200),
       maxUnits: Math.round(parseAmount(entry.maxUnits) * 10) / 10,
+      maxUnitsIdeal:
+        entry.maxUnitsIdeal === undefined || entry.maxUnitsIdeal === null
+          ? null
+          : Math.round(parseAmount(entry.maxUnitsIdeal) * 10) / 10,
       reasoning: cut(entry.reasoning, 1_000),
     };
   };
@@ -410,6 +423,7 @@ function parseProjection(value: Record<string, unknown>): BdProjectionContent {
 function parseConclusion(value: Record<string, unknown>): BdConclusionContent {
   return {
     verdict: oneOf(value.verdict, BD_VERDICTS, 'pivot'),
+    recommendedVersion: oneOf(value.recommendedVersion, BD_CAPITAL_VERSIONS, 'minimal'),
     summary: cut(value.summary, 3_000),
     reasons: texts(value.reasons, 8, 600),
     risks: list(value.risks)

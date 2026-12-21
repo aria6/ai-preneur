@@ -70,7 +70,6 @@ export function createBdWorker(deps: {
         description: row.description,
         notes: row.notes,
         ideaBrief: row.bankIdeaId ? await ideas.brief(row.bankIdeaId) : null,
-        capitalVersion: row.capitalVersion,
       };
       const meta: Record<string, unknown> = {};
       let draft: BdDraft | null = draftOf(row);
@@ -91,13 +90,16 @@ export function createBdWorker(deps: {
         await repo.updateCase(row.id, { ...draft, phase: 'conclusion', revisionNote: null });
       }
 
-      const calc = computeCase({ ...draft, capitalVersion: row.capitalVersion }, settings);
+      const calcs = {
+        minimal: computeCase({ ...draft, capitalVersion: 'minimal' }, settings),
+        ideal: computeCase({ ...draft, capitalVersion: 'ideal' }, settings),
+      };
       const rewrite = row.phase === 'conclusion';
       const { conclusion, meta: conclusionMeta } = await ai.conclusion(
         {
           ...base,
           draft,
-          calc,
+          calcs,
           previous: rewrite ? contentsOf(row).conclusion : null,
           note: rewrite ? row.revisionNote : null,
         },

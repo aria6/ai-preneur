@@ -86,10 +86,19 @@ export function blendedUnit(pricing: BdPricingContent): { price: number; hpp: nu
   return { price, hpp };
 }
 
-/** Units sold in month m (1-based): start × (1 + growth)^(m−1), capped at maxUnits. */
-export function unitsInMonth(assumption: BdScenarioAssumption, month: number): number {
+/**
+ * Units sold in month m (1-based): start × (1 + growth)^(m−1), capped at the version's
+ * ceiling (Ideal capital usually means more capacity).
+ */
+export function unitsInMonth(
+  assumption: BdScenarioAssumption,
+  month: number,
+  version: BdCapitalVersion,
+): number {
   const grown = assumption.startUnits * (1 + assumption.growthPct / 100) ** (month - 1);
-  const cap = assumption.maxUnits > 0 ? assumption.maxUnits : Infinity;
+  const ceiling =
+    version === 'ideal' ? (assumption.maxUnitsIdeal ?? assumption.maxUnits) : assumption.maxUnits;
+  const cap = ceiling > 0 ? ceiling : Infinity;
   return Math.max(0, Math.min(cap, grown));
 }
 
@@ -98,6 +107,7 @@ export function scenarioResult(
   assumption: BdScenarioAssumption,
   unit: { price: number; hpp: number },
   totals: BdCapitalTotals,
+  version: BdCapitalVersion,
 ): BdScenarioResult {
   const months: BdMonth[] = [];
   let cash = -totals.upfront;
@@ -108,7 +118,7 @@ export function scenarioResult(
   let totalProfit = 0;
 
   for (let month = 1; month <= BD_PROJECTION_MONTHS; month += 1) {
-    const units = unitsInMonth(assumption, month);
+    const units = unitsInMonth(assumption, month, version);
     const revenue = units * unit.price;
     const variableCost = units * unit.hpp;
     const profit = revenue - variableCost - totals.monthly;
@@ -191,7 +201,7 @@ export function criteriaChecks(
   return checks;
 }
 
-/** Everything that can be computed from the stages written so far. */
+/** Everything that can be computed from the stages written so far, for one capital version. */
 export function computeCase(
   values: {
     capital: BdCapitalContent | null;
@@ -216,6 +226,7 @@ export function computeCase(
             values.projection!.scenarios[scenario],
             unit,
             capital[values.capitalVersion],
+            values.capitalVersion,
           ),
         )
       : null;

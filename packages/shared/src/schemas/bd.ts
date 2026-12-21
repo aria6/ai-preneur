@@ -236,8 +236,10 @@ export const bdScenarioAssumptionSchema = z.object({
   startUnits: amount,
   /** Monthly growth of units sold (%), until `maxUnits`. */
   growthPct: z.number().finite().min(-50, 'Minimal −50%').max(200, 'Maksimal 200%'),
-  /** Ceiling per month (capacity or market). */
+  /** Ceiling per month with the Minimal capital (capacity or market). */
   maxUnits: amount,
+  /** Ceiling per month with the Ideal capital (null: same as Minimal — older cases). */
+  maxUnitsIdeal: amount.nullable().default(null),
   /** Why these numbers, in plain words. */
   reasoning: text(1_000),
 });
@@ -278,6 +280,8 @@ export const BD_RISK_LEVEL_LABELS: Record<BdRiskLevel, string> = {
 
 export const bdConclusionContentSchema = z.object({
   verdict: z.enum(BD_VERDICTS),
+  /** Capital version the owner should start with (the summary compares both). */
+  recommendedVersion: z.enum(BD_CAPITAL_VERSIONS).default('minimal'),
   summary: text(3_000).min(1),
   reasons: lines(8, 600),
   risks: z
@@ -421,7 +425,7 @@ export const bdCaseItemSchema = z.object({
   bankIdeaId: z.string().nullable(),
   status: z.enum(BD_CASE_STATUSES),
   verdict: z.enum(BD_VERDICTS).nullable(),
-  /** Normal scenario, when the projection exists. */
+  /** Normal scenario with the recommended capital version (Minimal until concluded). */
   paybackMonth: z.number().int().nullable(),
   totalCapital: z.number().nullable(),
   createdAt: isoDate,
@@ -437,7 +441,6 @@ export const bdCaseSchema = bdCaseItemSchema.extend({
   /** Extra notes for the AI (assets owned, constraints). */
   notes: z.string(),
   phase: z.enum(BD_PHASES),
-  capitalVersion: z.enum(BD_CAPITAL_VERSIONS),
   model: bdModelContentSchema.nullable(),
   capital: bdCapitalContentSchema.nullable(),
   pricing: bdPricingContentSchema.nullable(),
@@ -445,9 +448,7 @@ export const bdCaseSchema = bdCaseItemSchema.extend({
   conclusion: bdConclusionContentSchema.nullable(),
   /** Numbers changed after the conclusion was written. */
   conclusionStale: z.boolean(),
-  /** Numbers with `capitalVersion` (what the conclusion is based on). */
-  calc: bdCalcSchema,
-  /** Numbers with each capital version, to compare without changing anything. */
+  /** Every number per capital version (the page shows one version at a time). */
   calcByVersion: z.record(z.enum(BD_CAPITAL_VERSIONS), bdCalcSchema),
   /** Waiting cases ahead in the AI queue (queued only). */
   queuePosition: z.number().int().nullable(),
@@ -488,9 +489,5 @@ export const BD_EDITABLE_STAGES = ['model', 'capital', 'pricing', 'projection'] 
 export type BdEditableStage = (typeof BD_EDITABLE_STAGES)[number];
 
 export const updateBdStageRequestSchema = z.object({ content: z.unknown() });
-
-export const setBdCapitalVersionRequestSchema = z.object({
-  version: z.enum(BD_CAPITAL_VERSIONS),
-});
 
 export const bdSettingsResponseSchema = z.object({ settings: bdSettingsSchema });
