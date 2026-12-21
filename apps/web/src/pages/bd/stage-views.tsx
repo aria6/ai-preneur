@@ -538,7 +538,7 @@ export function ProjectionView({
           return (
             <div
               key={scenario}
-              className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm"
+              className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 text-sm"
             >
               <p className="flex items-center gap-2 font-semibold text-slate-900">
                 <span
@@ -555,7 +555,7 @@ export function ProjectionView({
               </p>
               {a.reasoning && <p className="text-xs text-slate-500">{a.reasoning}</p>}
               {r && (
-                <dl className="space-y-1 border-t border-slate-100 pt-2">
+                <dl className="mt-auto space-y-1 border-t border-slate-100 pt-2">
                   {[
                     ['Mulai untung bulanan', monthText(r.profitableMonth)],
                     ['Balik modal', monthText(r.paybackMonth)],
