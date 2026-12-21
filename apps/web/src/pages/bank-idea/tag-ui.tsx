@@ -7,6 +7,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 
+import { ActionMenu } from '../../components/ui/ActionMenu';
 import { Button } from '../../components/ui/Button';
 import { Alert, Card } from '../../components/ui/feedback';
 import { Icon } from '../../components/ui/Icon';
@@ -470,6 +471,7 @@ export function ManageTagsModal({
   const [mode, setMode] = useState<RowMode>(null);
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
+  const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -492,12 +494,19 @@ export function ManageTagsModal({
       .finally(() => setBusy(false));
   };
 
+  const q = bankIdeaTagName(query);
+  // Most used first; the row being worked on stays visible while searching.
+  const shown = tags
+    .filter((tag) => !q || tag.name.includes(q) || tag.id === mode?.tagId)
+    .toSorted((a, b) => b.ideaCount - a.ideaCount || a.name.localeCompare(b.name));
+
   return (
     <Modal
       open={open}
       onClose={() => {
         setMode(null);
         setError(null);
+        setQuery('');
         onClose();
       }}
       busy={busy}
@@ -505,131 +514,166 @@ export function ManageTagsModal({
       title="Kelola tag"
       description="Ganti nama, gabungkan tag yang mirip, atau hapus tag dari semua ide."
     >
-      {error && <Alert className="mb-3">{error}</Alert>}
       {tags.length === 0 ? (
         <p className="py-8 text-center text-sm text-slate-500">
           Belum ada tag. Tag dibuat saat Anda menambahkannya ke sebuah ide.
         </p>
       ) : (
-        <ul className="divide-y divide-slate-100">
-          {tags.map((tag) => {
-            const active = mode?.tagId === tag.id ? mode.kind : null;
-            return (
-              <li key={tag.id} className="py-2.5">
-                <div className="flex items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-800">
-                      #{tag.name}
-                    </span>
-                    <span className="text-xs text-slate-500">{tag.ideaCount} ide</span>
-                  </div>
-                  {active === null && (
-                    <div className="flex shrink-0 gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => start({ tagId: tag.id, kind: 'rename' }, tag)}
-                      >
-                        Ubah
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        disabled={busy || tags.length < 2}
-                        onClick={() => start({ tagId: tag.id, kind: 'merge' })}
-                      >
-                        Gabungkan
-                      </Button>
-                      <Button
-                        variant="dangerGhost"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => start({ tagId: tag.id, kind: 'delete' })}
-                      >
-                        Hapus
-                      </Button>
-                    </div>
-                  )}
-                </div>
+        <>
+          <div className="mb-3 flex items-center gap-3">
+            <div className="relative flex-1">
+              <Icon
+                name="search"
+                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                aria-label="Cari tag"
+                placeholder="Cari tag"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="h-9 w-full rounded-lg border border-slate-300 pr-3 pl-8 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
+              />
+            </div>
+            <span className="shrink-0 text-xs text-slate-500 tabular-nums">{tags.length} tag</span>
+          </div>
 
-                {active === 'rename' && (
-                  <form
-                    className="mt-2 flex flex-col gap-2 sm:flex-row"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      run(() => bankIdeaService.renameTag(tag.id, name));
-                    }}
-                  >
-                    <input
-                      aria-label="Nama tag baru"
-                      data-autofocus
-                      value={name}
-                      maxLength={BANK_IDEA_TAG_MAX_LENGTH + 10}
-                      onChange={(event) => setName(event.target.value)}
-                      className="h-8 flex-1 rounded-md border border-slate-300 px-2.5 text-sm focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
-                    />
-                    <RowActions
-                      busy={busy}
-                      confirm="Simpan"
-                      disabled={!bankIdeaTagName(name)}
-                      onCancel={() => start(null)}
-                    />
-                  </form>
-                )}
+          {error && <Alert className="mb-3">{error}</Alert>}
 
-                {active === 'merge' && (
-                  <form
-                    className="mt-2 space-y-2"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      if (target) run(() => bankIdeaService.mergeTag(tag.id, target));
-                    }}
-                  >
-                    <p className="text-xs text-slate-500">
-                      Semua ide bertag <strong>#{tag.name}</strong> dipindah ke tag tujuan, lalu{' '}
-                      <strong>#{tag.name}</strong> dihapus.
-                    </p>
-                    <MergeTargetPicker
-                      options={tags.filter((other) => other.id !== tag.id)}
-                      value={target}
-                      onChange={setTarget}
-                    />
-                    <div className="flex justify-end">
+          <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+            {shown.length === 0 && (
+              <li className="px-3 py-6 text-center text-sm text-slate-400">Tag tidak ditemukan.</li>
+            )}
+            {shown.map((tag) => {
+              const active = mode?.tagId === tag.id ? mode.kind : null;
+              return (
+                <li key={tag.id} className={cn('px-3 py-2', active && 'bg-slate-50')}>
+                  {active === 'rename' ? (
+                    <form
+                      className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (bankIdeaTagName(name) === tag.name) start(null);
+                        else run(() => bankIdeaService.renameTag(tag.id, name));
+                      }}
+                    >
+                      <input
+                        aria-label={`Nama baru untuk tag ${tag.name}`}
+                        autoFocus
+                        value={name}
+                        maxLength={BANK_IDEA_TAG_MAX_LENGTH + 10}
+                        onChange={(event) => setName(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Escape') {
+                            event.stopPropagation();
+                            start(null);
+                          }
+                        }}
+                        className="h-8 flex-1 rounded-md border border-primary-500 bg-white px-2.5 text-sm ring-2 ring-primary-500/20 focus:outline-none"
+                      />
                       <RowActions
                         busy={busy}
-                        confirm="Gabungkan"
-                        disabled={!target}
+                        confirm="Simpan"
+                        disabled={!bankIdeaTagName(name)}
                         onCancel={() => start(null)}
                       />
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-800">
+                        <span className="text-slate-400">#</span>
+                        {tag.name}
+                      </span>
+                      <span className="w-14 shrink-0 text-right text-xs text-slate-500 tabular-nums">
+                        {tag.ideaCount} ide
+                      </span>
+                      <ActionMenu
+                        label={`Aksi untuk tag ${tag.name}`}
+                        items={[
+                          {
+                            label: 'Ubah nama',
+                            icon: 'edit',
+                            onSelect: () => start({ tagId: tag.id, kind: 'rename' }, tag),
+                            disabled: busy,
+                          },
+                          {
+                            label: 'Gabungkan',
+                            icon: 'folder',
+                            onSelect: () => start({ tagId: tag.id, kind: 'merge' }),
+                            disabled: busy || tags.length < 2,
+                            disabledReason: 'Butuh minimal dua tag',
+                          },
+                          {
+                            label: 'Hapus',
+                            icon: 'trash',
+                            danger: true,
+                            onSelect: () => start({ tagId: tag.id, kind: 'delete' }),
+                            disabled: busy,
+                          },
+                        ]}
+                      />
                     </div>
-                  </form>
-                )}
+                  )}
 
-                {active === 'delete' && (
-                  <div className="mt-2 flex flex-col gap-2 rounded-lg bg-red-50 p-2.5 sm:flex-row sm:items-center">
-                    <p className="flex-1 text-xs text-red-800">
-                      Tag ini dilepas dari {tag.ideaCount} ide. Idenya sendiri tidak terhapus.
-                    </p>
-                    <div className="flex gap-1">
-                      <Button variant="ghost" size="sm" disabled={busy} onClick={() => start(null)}>
-                        Batal
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        loading={busy}
-                        onClick={() => run(() => bankIdeaService.deleteTag(tag.id))}
-                      >
-                        Hapus tag
-                      </Button>
+                  {active === 'merge' && (
+                    <form
+                      className="mt-2 space-y-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (target) run(() => bankIdeaService.mergeTag(tag.id, target));
+                      }}
+                    >
+                      <p className="text-xs text-slate-500">
+                        Semua ide bertag <strong>#{tag.name}</strong> dipindah ke tag tujuan, lalu{' '}
+                        <strong>#{tag.name}</strong> dihapus.
+                      </p>
+                      <MergeTargetPicker
+                        options={tags.filter((other) => other.id !== tag.id)}
+                        value={target}
+                        onChange={setTarget}
+                      />
+                      <div className="flex justify-end">
+                        <RowActions
+                          busy={busy}
+                          confirm="Gabungkan"
+                          disabled={!target}
+                          onCancel={() => start(null)}
+                        />
+                      </div>
+                    </form>
+                  )}
+
+                  {active === 'delete' && (
+                    <div className="mt-2 flex flex-col gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 sm:flex-row sm:items-center">
+                      <p className="flex-1 text-xs text-red-800">
+                        Hapus <strong>#{tag.name}</strong>? Tag ini dilepas dari {tag.ideaCount}{' '}
+                        ide. Idenya sendiri tidak terhapus.
+                      </p>
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => start(null)}
+                        >
+                          Batal
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          loading={busy}
+                          onClick={() => run(() => bankIdeaService.deleteTag(tag.id))}
+                        >
+                          Hapus tag
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
     </Modal>
   );
@@ -649,7 +693,7 @@ function MergeTargetPicker({
   const q = bankIdeaTagName(query);
   const shown = options.filter((tag) => !q || tag.name.includes(q) || tag.id === value);
   return (
-    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+    <div className="rounded-lg border border-slate-200 bg-white p-2.5">
       <p className="mb-2 text-xs font-medium text-slate-600">Gabungkan ke tag:</p>
       {options.length > 8 && (
         <input
