@@ -590,22 +590,12 @@ export function ManageTagsModal({
                       Semua ide bertag <strong>#{tag.name}</strong> dipindah ke tag tujuan, lalu{' '}
                       <strong>#{tag.name}</strong> dihapus.
                     </p>
-                    <div className="flex flex-col gap-2 sm:flex-row">
-                      <select
-                        aria-label="Gabungkan ke tag"
-                        value={target}
-                        onChange={(event) => setTarget(event.target.value)}
-                        className="h-8 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm focus:border-primary-500 focus:outline-none"
-                      >
-                        <option value="">Pilih tag tujuan…</option>
-                        {tags
-                          .filter((other) => other.id !== tag.id)
-                          .map((other) => (
-                            <option key={other.id} value={other.id}>
-                              #{other.name} ({other.ideaCount} ide)
-                            </option>
-                          ))}
-                      </select>
+                    <MergeTargetPicker
+                      options={tags.filter((other) => other.id !== tag.id)}
+                      value={target}
+                      onChange={setTarget}
+                    />
+                    <div className="flex justify-end">
                       <RowActions
                         busy={busy}
                         confirm="Gabungkan"
@@ -642,6 +632,71 @@ export function ManageTagsModal({
         </ul>
       )}
     </Modal>
+  );
+}
+
+/** Destination tag for "Gabungkan": tag chips to pick one, with a search box when long. */
+function MergeTargetPicker({
+  options,
+  value,
+  onChange,
+}: {
+  options: BankIdeaTagDto[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const q = bankIdeaTagName(query);
+  const shown = options.filter((tag) => !q || tag.name.includes(q) || tag.id === value);
+  return (
+    <div className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
+      <p className="mb-2 text-xs font-medium text-slate-600">Gabungkan ke tag:</p>
+      {options.length > 8 && (
+        <input
+          type="search"
+          aria-label="Cari tag tujuan"
+          placeholder="Cari tag"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="mb-2 h-8 w-full rounded-md border border-slate-300 bg-white px-2.5 text-sm placeholder:text-slate-400 focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 focus:outline-none"
+        />
+      )}
+      <div
+        role="radiogroup"
+        aria-label="Tag tujuan"
+        className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto"
+      >
+        {shown.length === 0 ? (
+          <span className="text-xs text-slate-400">Tag tidak ditemukan.</span>
+        ) : (
+          shown.map((tag) => {
+            const checked = tag.id === value;
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                onClick={() => onChange(tag.id)}
+                className={cn(
+                  'inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs',
+                  checked
+                    ? 'border-primary-600 bg-primary-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:border-primary-300',
+                )}
+              >
+                <span>#{tag.name}</span>
+                <span
+                  className={cn('tabular-nums', checked ? 'text-primary-100' : 'text-slate-400')}
+                >
+                  {tag.ideaCount}
+                </span>
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
   );
 }
 
