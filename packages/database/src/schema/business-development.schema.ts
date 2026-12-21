@@ -58,6 +58,8 @@ export const bdCases = pgTable(
     projection: jsonb(),
     conclusion: jsonb(),
     conclusionStale: boolean().notNull().default(false),
+    /** This case's Kriteria Proyeksi (shared BdCriteria), copied from bd_settings at creation. */
+    criteria: jsonb(),
     /** Owner's revision note for the queued job (draft phase). */
     revisionNote: varchar({ length: 2000 }),
     errorMessage: varchar({ length: 1000 }),

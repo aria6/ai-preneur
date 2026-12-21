@@ -3,6 +3,7 @@ import {
   BD_NOTES_MAX,
   PERMISSIONS,
   type BdCaseItemDto,
+  type BdCriteria,
 } from '@ai-preneur/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -20,6 +21,7 @@ import { apiFieldErrors, errorMessage, type FieldErrors } from '../../lib/errors
 import { formatDateTime } from '../../lib/format';
 import * as bdService from '../../services/bd.service';
 import { CaseStatusBadge, monthText, rupiah, VerdictBadge } from './bd-ui';
+import { CriteriaChoice, useDefaultCriteria } from './criteria-fields';
 
 const POLL_MS = 10_000;
 
@@ -98,6 +100,8 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [notes, setNotes] = useState('');
+  const [criteria, setCriteria] = useState<BdCriteria | null>(null);
+  const defaults = useDefaultCriteria(open);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -107,7 +111,12 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
     setError(null);
     setFieldErrors({});
     try {
-      const created = await bdService.createCase({ title, description, notes });
+      const created = await bdService.createCase({
+        title,
+        description,
+        notes,
+        ...(criteria ? { criteria } : {}),
+      });
       void navigate(`/bd/manager/${created.case.id}`);
     } catch (reason) {
       setFieldErrors(apiFieldErrors(reason));
@@ -161,6 +170,14 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
           error={fieldErrors.notes}
           onChange={(event) => setNotes(event.target.value)}
         />
+        {defaults && (
+          <CriteriaChoice
+            defaults={defaults}
+            value={criteria}
+            onChange={setCriteria}
+            errors={fieldErrors}
+          />
+        )}
       </div>
     </Modal>
   );

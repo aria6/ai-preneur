@@ -43,9 +43,16 @@ memberi `recommendedVersion` (dipakai sebagai tampilan awal dan angka di daftar)
 **balik modal** (kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap,
 total modal, laba bulan terakhir.
 
+## Kriteria Proyeksi per Cek Proyeksi
+
+Tiap case menyimpan kriterianya sendiri (`bd_cases.criteria`, migrasi `0038`): saat dibuat
+(dari Bank Idea atau manual) owner memilih **Pakai default** (disalin dari Pengaturan) atau **Atur
+sendiri**; di halaman detail ada **Ubah kriteria** (dihitung ulang seketika, kesimpulan ditandai usang).
+Mengubah Pengaturan hanya memengaruhi Cek Proyeksi baru.
+
 ## Pengaturan
 
-Satu baris `bd_settings`: jeda pekerja, batas waktu draf (default 15 menit, 5–60), dan Kriteria Proyeksi — balik modal maks skenario normal (default 12 bulan) dan pesimis (24
+Satu baris `bd_settings`: jeda pekerja, batas waktu draf (default 15 menit, 5–60), dan Kriteria Proyeksi **default** — balik modal maks skenario normal (default 12 bulan) dan pesimis (24
 bulan), modal maksimal (opsional), target laba bulanan di bulan ke-24 (opsional). Dicek kode,
 diberikan ke AI kesimpulan, ditampilkan Lolos/Tidak lolos.
 

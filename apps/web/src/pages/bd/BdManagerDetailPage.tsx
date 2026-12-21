@@ -6,6 +6,7 @@ import {
   BD_STAGES,
   PERMISSIONS,
   type BdCalc,
+  type BdCriteria,
   type BdCapitalVersion,
   type BdCaseDto,
   type BdEditableStage,
@@ -37,6 +38,7 @@ import {
   PricingView,
   ProjectionView,
 } from './stage-views';
+import { CriteriaFields, criteriaSummary } from './criteria-fields';
 import { useBdCase } from './use-bd-case';
 
 const isEditable = (stage: BdStage): stage is BdEditableStage =>
@@ -194,6 +196,55 @@ function KeyNumbers({ calc, version }: { calc: BdCalc; version: BdCapitalVersion
   );
 }
 
+/** This case's Kriteria Proyeksi (other cases and the defaults are not touched). */
+function CriteriaModal({
+  initial,
+  busy,
+  error,
+  hasConclusion,
+  onClose,
+  onSave,
+}: {
+  initial: BdCriteria;
+  busy: boolean;
+  error: string | null;
+  hasConclusion: boolean;
+  onClose: () => void;
+  onSave: (criteria: BdCriteria) => Promise<boolean>;
+}) {
+  const [criteria, setCriteria] = useState<BdCriteria>(initial);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      busy={busy}
+      title="Ubah Kriteria Proyeksi"
+      description="Hanya untuk Cek Proyeksi ini. Lolos/Tidak lolos langsung dihitung ulang."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            Batal
+          </Button>
+          <Button
+            loading={busy}
+            onClick={() => void onSave(criteria).then((ok) => ok && onClose())}
+          >
+            Simpan
+          </Button>
+        </>
+      }
+    >
+      {error && <Alert className="mb-4">{error}</Alert>}
+      {hasConclusion && (
+        <Alert variant="info" className="mb-2">
+          Kriteria ikut menentukan rekomendasi, jadi setelah disimpan perbarui kesimpulannya.
+        </Alert>
+      )}
+      <CriteriaFields value={criteria} onChange={setCriteria} />
+    </Modal>
+  );
+}
+
 /** One Cek Proyeksi: what the AI found, one review at the end, numbers editable. */
 export function BdManagerDetailPage() {
   const { id = '' } = useParams();
@@ -208,6 +259,7 @@ export function BdManagerDetailPage() {
   const [pickedVersion, setPickedVersion] = useState<BdCapitalVersion | null>(null);
   const [editing, setEditing] = useState<BdEditableStage | null>(null);
   const [revising, setRevising] = useState(false);
+  const [editingCriteria, setEditingCriteria] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -324,7 +376,7 @@ export function BdManagerDetailPage() {
         </div>
       </div>
 
-      {actionError && !editing && <Alert className="mb-4">{actionError}</Alert>}
+      {actionError && !editing && !editingCriteria && <Alert className="mb-4">{actionError}</Alert>}
 
       {revising && (
         <Card className="mb-6 p-4">
@@ -445,7 +497,25 @@ export function BdManagerDetailPage() {
                 <KeyNumbers calc={calc} version={version} />
               </div>
             )}
-            {calc.criteria && <CriteriaList criteria={calc.criteria} />}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-slate-900">Kriteria Proyeksi</h3>
+                {canManage && (ready || row.status === 'failed') && (
+                  <Button size="sm" variant="secondary" onClick={() => setEditingCriteria(true)}>
+                    <Icon name="edit" className="size-4" /> Ubah kriteria
+                  </Button>
+                )}
+              </div>
+              {calc.criteria ? (
+                <CriteriaList criteria={calc.criteria} />
+              ) : (
+                <ul className="space-y-0.5 text-xs text-slate-600">
+                  {criteriaSummary(row.criteria).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </Card>
 
           <Card className="p-0">
@@ -495,6 +565,17 @@ export function BdManagerDetailPage() {
           error={actionError}
           onClose={() => setEditing(null)}
           onSave={(content) => act('save', () => bdService.updateSection(id, editing, content))}
+        />
+      )}
+
+      {editingCriteria && (
+        <CriteriaModal
+          initial={row.criteria}
+          busy={busy === 'criteria'}
+          error={actionError}
+          hasConclusion={row.conclusion !== null}
+          onClose={() => setEditingCriteria(false)}
+          onSave={(criteria) => act('criteria', () => bdService.updateCriteria(id, criteria))}
         />
       )}
 

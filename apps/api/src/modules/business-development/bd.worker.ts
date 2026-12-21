@@ -7,7 +7,7 @@ import type { BankIdeaLookup } from '../bank-idea/index.js';
 import type { BdAi } from './ai/bd-ai.js';
 import type { BdCaseInput, BdDraft } from './ai/bd-prompts.js';
 import { computeCase } from './bd.calc.js';
-import { contentsOf, draftOf } from './bd.mappers.js';
+import { contentsOf, criteriaOfRow, draftOf } from './bd.mappers.js';
 import { createBdRepository } from './bd.repository.js';
 
 const HEARTBEAT_MS = 30_000;
@@ -90,9 +90,10 @@ export function createBdWorker(deps: {
         await repo.updateCase(row.id, { ...draft, phase: 'conclusion', revisionNote: null });
       }
 
+      const criteria = criteriaOfRow(row, settings);
       const calcs = {
-        minimal: computeCase({ ...draft, capitalVersion: 'minimal' }, settings),
-        ideal: computeCase({ ...draft, capitalVersion: 'ideal' }, settings),
+        minimal: computeCase({ ...draft, capitalVersion: 'minimal' }, criteria),
+        ideal: computeCase({ ...draft, capitalVersion: 'ideal' }, criteria),
       };
       const rewrite = row.phase === 'conclusion';
       const { conclusion, meta: conclusionMeta } = await ai.conclusion(

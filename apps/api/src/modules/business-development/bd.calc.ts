@@ -15,7 +15,7 @@ import {
   type BdProjectionContent,
   type BdScenarioAssumption,
   type BdScenarioResult,
-  type BdSettings,
+  type BdCriteria,
 } from '@ai-preneur/shared';
 
 /**
@@ -159,7 +159,7 @@ const monthText = (month: number | null) =>
 
 export function criteriaChecks(
   scenarios: BdScenarioResult[],
-  settings: BdSettings,
+  settings: BdCriteria,
 ): BdCriterionCheck[] {
   const normal = scenarios.find((s) => s.scenario === 'normal')!;
   const pessimistic = scenarios.find((s) => s.scenario === 'pessimistic')!;
@@ -209,7 +209,7 @@ export function computeCase(
     projection: BdProjectionContent | null;
     capitalVersion: BdCapitalVersion;
   },
-  settings: BdSettings,
+  criteria: BdCriteria,
 ): BdCalc {
   const capital = values.capital
     ? (Object.fromEntries(
@@ -235,6 +235,6 @@ export function computeCase(
     products,
     unit: unit ? { price: round(unit.price), hpp: round(unit.hpp) } : null,
     scenarios,
-    criteria: scenarios ? criteriaChecks(scenarios, settings) : null,
+    criteria: scenarios ? criteriaChecks(scenarios, criteria) : null,
   };
 }

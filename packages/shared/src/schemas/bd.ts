@@ -320,8 +320,11 @@ export const BD_STAGE_SCHEMAS = {
 export const BD_DRAFT_TIMEOUT_MIN = 5;
 export const BD_DRAFT_TIMEOUT_MAX = 60;
 
-/** Pengaturan BD Manager: Kriteria Proyeksi + how the AI worker runs. */
-export const bdSettingsSchema = z.object({
+/**
+ * Kriteria Proyeksi: what one Cek Proyeksi is judged against. Each case keeps its own
+ * copy (default from Pengaturan when it is created; editable per case).
+ */
+export const bdCriteriaSchema = z.object({
   /** Payback (balik modal) in the normal scenario, at most this many months. */
   paybackNormalMaxMonths: z.number().int().min(1).max(BD_PROJECTION_MONTHS),
   paybackPessimisticMaxMonths: z.number().int().min(1).max(BD_PROJECTION_MONTHS),
@@ -329,6 +332,11 @@ export const bdSettingsSchema = z.object({
   maxCapital: amount.nullable(),
   /** Monthly profit wanted once running (null = not checked). */
   targetMonthlyProfit: amount.nullable(),
+});
+export type BdCriteria = z.infer<typeof bdCriteriaSchema>;
+
+/** Pengaturan BD Manager: default Kriteria Proyeksi + how the AI worker runs. */
+export const bdSettingsSchema = bdCriteriaSchema.extend({
   /** Queued cases wait (not run) while paused. */
   paused: z.boolean(),
   /** A draft (web research) stops and fails after this many minutes. */
@@ -343,6 +351,14 @@ export const BD_DEFAULT_SETTINGS: BdSettings = {
   paused: false,
   draftTimeoutMinutes: 15,
 };
+
+/** The criteria part of the settings (defaults for a new case). */
+export const criteriaOf = (settings: BdCriteria): BdCriteria => ({
+  paybackNormalMaxMonths: settings.paybackNormalMaxMonths,
+  paybackPessimisticMaxMonths: settings.paybackPessimisticMaxMonths,
+  maxCapital: settings.maxCapital,
+  targetMonthlyProfit: settings.targetMonthlyProfit,
+});
 
 // ---- Computed numbers -------------------------------------------------------------------
 
@@ -452,8 +468,10 @@ export const bdCaseSchema = bdCaseItemSchema.extend({
   pricing: bdPricingContentSchema.nullable(),
   projection: bdProjectionContentSchema.nullable(),
   conclusion: bdConclusionContentSchema.nullable(),
-  /** Numbers changed after the conclusion was written. */
+  /** Numbers or criteria changed after the conclusion was written. */
   conclusionStale: z.boolean(),
+  /** This case's Kriteria Proyeksi. */
+  criteria: bdCriteriaSchema,
   /** Every number per capital version (the page shows one version at a time). */
   calcByVersion: z.record(z.enum(BD_CAPITAL_VERSIONS), bdCalcSchema),
   /** Waiting cases ahead in the AI queue (queued only). */
@@ -473,12 +491,15 @@ export const BD_DESCRIPTION_MAX = 4_000;
 export const BD_NOTES_MAX = 2_000;
 
 /** Start a Cek Proyeksi from a Bank Idea idea, or from a manual description. */
+/** Omitted criteria = the defaults in Pengaturan. */
 export const createBdCaseRequestSchema = z.union([
   z.object({
     bankIdeaId: z.string().uuid(),
     notes: z.string().trim().max(BD_NOTES_MAX).default(''),
+    criteria: bdCriteriaSchema.optional(),
   }),
   z.object({
+    criteria: bdCriteriaSchema.optional(),
     title: z.string().trim().min(3, 'Judul minimal 3 karakter').max(200),
     description: z
       .string()
@@ -495,5 +516,7 @@ export const BD_EDITABLE_STAGES = ['model', 'capital', 'pricing', 'projection'] 
 export type BdEditableStage = (typeof BD_EDITABLE_STAGES)[number];
 
 export const updateBdStageRequestSchema = z.object({ content: z.unknown() });
+
+export const updateBdCriteriaRequestSchema = z.object({ criteria: bdCriteriaSchema });
 
 export const bdSettingsResponseSchema = z.object({ settings: bdSettingsSchema });

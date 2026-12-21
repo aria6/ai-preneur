@@ -2,7 +2,7 @@ import {
   bdCaseListResponseSchema,
   bdCaseResponseSchema,
   bdSettingsResponseSchema,
-  type BdCapitalVersion,
+  type BdCriteria,
   type BdCaseItemDto,
   type BdCaseResponse,
   type BdEditableStage,
@@ -51,8 +51,8 @@ export function updateSection(
   return apiClient.put(`${caseUrl(id)}/sections/${stage}`, { ...detail, body: { content } });
 }
 
-export function setCapitalVersion(id: string, version: BdCapitalVersion): Promise<BdCaseResponse> {
-  return apiClient.put(`${caseUrl(id)}/capital-version`, { ...detail, body: { version } });
+export function updateCriteria(id: string, criteria: BdCriteria): Promise<BdCaseResponse> {
+  return apiClient.put(`${caseUrl(id)}/criteria`, { ...detail, body: { criteria } });
 }
 
 export function reviseCase(id: string, note: string): Promise<BdCaseResponse> {

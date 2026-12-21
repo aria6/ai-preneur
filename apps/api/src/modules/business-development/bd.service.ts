@@ -1,9 +1,11 @@
 import type { BdCaseRow, Database, DatabaseExecutor } from '@ai-preneur/database';
 import {
   BD_STAGE_SCHEMAS,
+  criteriaOf,
   type BdCapitalContent,
   type BdCaseItemDto,
   type BdCaseResponse,
+  type BdCriteria,
   type BdEditableStage,
   type BdModelContent,
   type BdPricingContent,
@@ -26,7 +28,16 @@ import type { BdWorker } from './bd.worker.js';
 export type BdService = ReturnType<typeof createBdService>;
 
 const REFRESH_NOTE =
-  'Owner mengubah asumsi angka setelah kesimpulan ditulis. Tulis ulang kesimpulan dan risiko sesuai angka terbaru di <angka>.';
+  'Owner mengubah asumsi angka atau Kriteria Proyeksi setelah kesimpulan ditulis. Tulis ulang kesimpulan dan risiko sesuai angka dan kriteria terbaru di <angka>.';
+
+/** The pessimistic payback limit cannot be stricter than the normal one. */
+function checkCriteria(criteria: BdCriteria, path = ''): void {
+  if (criteria.paybackPessimisticMaxMonths < criteria.paybackNormalMaxMonths)
+    throw fieldError(
+      `${path}paybackPessimisticMaxMonths`,
+      'Batas skenario pesimis harus sama atau lebih lama dari batas skenario normal.',
+    );
+}
 
 /** Validates the owner's version of a section; refs are renumbered like the AI's. */
 function ownerContent(stage: BdEditableStage, content: unknown) {
@@ -154,9 +165,11 @@ export function createBdService(deps: {
           bankIdeaId: null,
         };
       }
+      if (input.criteria) checkCriteria(input.criteria, 'criteria.');
       const row = await repo.insertCase({
         ...values,
         notes: input.notes ?? '',
+        criteria: input.criteria ?? criteriaOf(await repo.settings()),
         createdById: auth.user.id,
       });
       logger.info('BD case created', { caseId: row.id, source: row.source, userId: auth.user.id });
@@ -175,6 +188,22 @@ export function createBdService(deps: {
           approvedAt: null,
         });
         logger.info('BD section changed', { caseId: id, stage, userId: auth.user.id });
+      });
+    },
+
+    /** This case's Kriteria Proyeksi: checks recomputed, the conclusion becomes stale. */
+    async updateCriteria(auth: AuthContext, id: string, criteria: BdCriteria) {
+      checkCriteria(criteria, 'criteria.');
+      return mutate(id, async (tx, row) => {
+        if (!isSettled(row) && row.status !== 'failed')
+          throw conflict('Tunggu sampai AI selesai menyusun.');
+        const concluded = contentsOf(row).conclusion !== null;
+        await createBdRepository(tx).updateCase(id, {
+          criteria,
+          conclusionStale: concluded,
+          ...(row.status === 'completed' ? { status: 'review' as const, approvedAt: null } : {}),
+        });
+        logger.info('BD criteria changed', { caseId: id, userId: auth.user.id });
       });
     },
 
@@ -235,11 +264,7 @@ export function createBdService(deps: {
     },
 
     async setSettings(auth: AuthContext, settings: BdSettings): Promise<BdSettings> {
-      if (settings.paybackPessimisticMaxMonths < settings.paybackNormalMaxMonths)
-        throw fieldError(
-          'paybackPessimisticMaxMonths',
-          'Batas skenario pesimis harus sama atau lebih lama dari batas skenario normal.',
-        );
+      checkCriteria(settings);
       await repo.setSettings(settings, auth.user.id);
       logger.info('BD settings changed', { userId: auth.user.id });
       return repo.settings();

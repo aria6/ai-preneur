@@ -1,7 +1,6 @@
 import {
   BD_DRAFT_TIMEOUT_MAX,
   BD_DRAFT_TIMEOUT_MIN,
-  BD_PROJECTION_MONTHS,
   PERMISSIONS,
   type BdSettings,
 } from '@ai-preneur/shared';
@@ -14,31 +13,7 @@ import { useAuth } from '../../hooks/use-auth';
 import { apiFieldErrors, errorMessage, type FieldErrors } from '../../lib/errors';
 import * as bdService from '../../services/bd.service';
 import { NumberInput } from './bd-ui';
-
-const months = (value: number) => Math.max(1, Math.min(BD_PROJECTION_MONTHS, Math.round(value)));
-
-function Row({
-  title,
-  description,
-  error,
-  children,
-}: {
-  title: string;
-  description: string;
-  error?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-3 border-b border-slate-100 py-4 last:border-0 sm:flex-row sm:items-start sm:justify-between">
-      <div className="max-w-md">
-        <p className="text-sm font-medium text-slate-900">{title}</p>
-        <p className="text-xs text-slate-500">{description}</p>
-        {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-      </div>
-      <div className="w-full sm:w-64">{children}</div>
-    </div>
-  );
-}
+import { CriteriaFields, SettingRow } from './criteria-fields';
 
 /** Pengaturan BD Manager: Kriteria Proyeksi + how the Cek Proyeksi AI runs. */
 export function BdSettingsPage() {
@@ -91,7 +66,7 @@ export function BdSettingsPage() {
       {error && <Alert className="mb-4">{error}</Alert>}
       {saved && (
         <Alert variant="success" className="mb-4">
-          Tersimpan. Kesimpulan berikutnya memakai kriteria ini; pengaturan pekerja langsung
+          Tersimpan. Cek Proyeksi baru memakai kriteria default ini; pengaturan pekerja langsung
           berlaku.
         </Alert>
       )}
@@ -104,58 +79,20 @@ export function BdSettingsPage() {
       ) : (
         <div className="max-w-3xl space-y-5">
           <Card className="px-5 py-1">
-            <h2 className="pt-4 font-semibold text-slate-900">Kriteria Proyeksi</h2>
-            <p className="text-xs text-slate-500">Kriteria yang tidak dicentang tidak dicek.</p>
-            <Row
-              title="Balik modal — skenario normal"
-              description="Paling lama berapa bulan sampai uang yang anda keluarkan kembali, kalau penjualan berjalan seperti perkiraan."
-              error={fieldErrors.paybackNormalMaxMonths}
-            >
-              <NumberInput
-                label="Batas balik modal skenario normal"
-                suffix="bulan"
-                value={settings.paybackNormalMaxMonths}
-                onChange={(n) => update({ paybackNormalMaxMonths: months(n) })}
-              />
-            </Row>
-            <Row
-              title="Balik modal — skenario pesimis"
-              description="Batas kalau penjualan lebih lambat dari perkiraan."
-              error={fieldErrors.paybackPessimisticMaxMonths}
-            >
-              <NumberInput
-                label="Batas balik modal skenario pesimis"
-                suffix="bulan"
-                value={settings.paybackPessimisticMaxMonths}
-                onChange={(n) => update({ paybackPessimisticMaxMonths: months(n) })}
-              />
-            </Row>
-            <Row
-              title="Modal maksimal"
-              description="Uang paling banyak yang siap anda keluarkan (modal awal + modal kerja sampai untung). Kosongkan bila tidak dicek."
-              error={fieldErrors.maxCapital}
-            >
-              <OptionalAmount
-                label="Modal maksimal"
-                value={settings.maxCapital}
-                onChange={(value) => update({ maxCapital: value })}
-              />
-            </Row>
-            <Row
-              title="Target laba bulanan"
-              description={`Laba per bulan yang anda harapkan setelah bisnis berjalan (dicek di bulan ke-${BD_PROJECTION_MONTHS}, skenario normal). Kosongkan bila tidak dicek.`}
-              error={fieldErrors.targetMonthlyProfit}
-            >
-              <OptionalAmount
-                label="Target laba bulanan"
-                value={settings.targetMonthlyProfit}
-                onChange={(value) => update({ targetMonthlyProfit: value })}
-              />
-            </Row>
+            <h2 className="pt-4 font-semibold text-slate-900">Kriteria Proyeksi default</h2>
+            <p className="text-xs text-slate-500">
+              Dipakai saat Cek Proyeksi baru dibuat dengan pilihan “Pakai default”. Cek Proyeksi
+              yang sudah ada punya kriterianya sendiri dan tidak ikut berubah.
+            </p>
+            <CriteriaFields
+              value={settings}
+              onChange={(next) => update(next)}
+              errors={fieldErrors}
+            />
           </Card>
           <Card className="px-5 py-1">
             <h2 className="pt-4 font-semibold text-slate-900">Pekerja AI</h2>
-            <Row
+            <SettingRow
               title="Jeda Cek Proyeksi"
               description="Selama dijeda, Cek Proyeksi baru tetap bisa dibuat tapi menunggu di antrean. Berguna saat kuota Claude sedang tipis. Yang sedang berjalan tetap diselesaikan."
             >
@@ -167,8 +104,8 @@ export function BdSettingsPage() {
                 />
                 {settings.paused ? 'Dijeda' : 'Berjalan'}
               </label>
-            </Row>
-            <Row
+            </SettingRow>
+            <SettingRow
               title="Batas waktu draf"
               description={`Lama maksimal AI menyusun draf (termasuk riset web). Lewat dari ini, Cek Proyeksi ditandai gagal dan bisa dicoba lagi. ${BD_DRAFT_TIMEOUT_MIN}–${BD_DRAFT_TIMEOUT_MAX} menit.`}
               error={fieldErrors.draftTimeoutMinutes}
@@ -186,7 +123,7 @@ export function BdSettingsPage() {
                   })
                 }
               />
-            </Row>
+            </SettingRow>
           </Card>
           {canManage && (
             <div className="flex justify-end">
@@ -198,32 +135,5 @@ export function BdSettingsPage() {
         </div>
       )}
     </>
-  );
-}
-
-/** Rupiah amount that may be left empty (= not checked). */
-function OptionalAmount({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-        <input
-          type="checkbox"
-          checked={value !== null}
-          onChange={(event) => onChange(event.target.checked ? 0 : null)}
-        />
-        Dicek
-      </label>
-      {value !== null && (
-        <NumberInput label={label} prefix="Rp" value={value} onChange={onChange} />
-      )}
-    </div>
   );
 }

@@ -1,14 +1,16 @@
 import type { BdCaseRow } from '@ai-preneur/database';
-import type {
-  BdCapitalContent,
-  BdCapitalVersion,
-  BdCaseDto,
-  BdCaseItemDto,
-  BdConclusionContent,
-  BdModelContent,
-  BdPricingContent,
-  BdProjectionContent,
-  BdSettings,
+import {
+  criteriaOf,
+  type BdCapitalContent,
+  type BdCapitalVersion,
+  type BdCaseDto,
+  type BdCaseItemDto,
+  type BdConclusionContent,
+  type BdCriteria,
+  type BdModelContent,
+  type BdPricingContent,
+  type BdProjectionContent,
+  type BdSettings,
 } from '@ai-preneur/shared';
 
 import { splitUnit, type BdDraft } from './ai/bd-prompts.js';
@@ -36,9 +38,14 @@ export function draftOf(row: BdCaseRow): BdDraft | null {
   return model && capital && pricing && projection ? { model, capital, pricing, projection } : null;
 }
 
-export function calcOf(row: BdCaseRow, settings: BdSettings, capitalVersion: BdCapitalVersion) {
+/** The case's own Kriteria Proyeksi (older rows: the current defaults). */
+export function criteriaOfRow(row: BdCaseRow, settings: BdSettings): BdCriteria {
+  return (row.criteria as BdCriteria | null) ?? criteriaOf(settings);
+}
+
+export function calcOf(row: BdCaseRow, criteria: BdCriteria, capitalVersion: BdCapitalVersion) {
   const { capital, pricing, projection } = contentsOf(row);
-  return computeCase({ capital, pricing, projection, capitalVersion }, settings);
+  return computeCase({ capital, pricing, projection, capitalVersion }, criteria);
 }
 
 /** The capital version the conclusion recommends (Minimal until there is one). */
@@ -47,7 +54,7 @@ export const recommendedVersion = (row: BdCaseRow): BdCapitalVersion =>
 
 export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
   const normal =
-    calcOf(row, settings, recommendedVersion(row)).scenarios?.find(
+    calcOf(row, criteriaOfRow(row, settings), recommendedVersion(row)).scenarios?.find(
       (s) => s.scenario === 'normal',
     ) ?? null;
   return {
@@ -69,6 +76,7 @@ export function toCaseDto(
   settings: BdSettings,
   queuePosition: number | null,
 ): BdCaseDto {
+  const criteria = criteriaOfRow(row, settings);
   return {
     ...toItemDto(row, settings),
     description: row.description,
@@ -76,9 +84,10 @@ export function toCaseDto(
     phase: row.phase,
     ...contentsOf(row),
     conclusionStale: row.conclusionStale,
+    criteria,
     calcByVersion: {
-      minimal: calcOf(row, settings, 'minimal'),
-      ideal: calcOf(row, settings, 'ideal'),
+      minimal: calcOf(row, criteria, 'minimal'),
+      ideal: calcOf(row, criteria, 'ideal'),
     },
     queuePosition,
     errorMessage: row.errorMessage,

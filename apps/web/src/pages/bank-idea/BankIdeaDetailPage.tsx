@@ -317,13 +317,7 @@ export function BankIdeaDetailPage() {
               {succeeded.length > 0 ? 'Riset ulang' : 'Riset sekarang'}
             </Button>
           )}
-          {!archived && (
-            <CekProyeksiButton
-              bankIdeaId={idea.id}
-              disabled={busy !== null}
-              onError={setActionError}
-            />
-          )}
+          {!archived && <CekProyeksiButton bankIdeaId={idea.id} disabled={busy !== null} />}
           {canFollowUp && !archived && (
             <Button
               variant="secondary"
