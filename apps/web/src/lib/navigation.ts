@@ -12,7 +12,8 @@ export type NavIcon =
   | 'lightbulb'
   | 'briefcase'
   | 'inbox'
-  | 'folder';
+  | 'folder'
+  | 'database';
 
 export interface NavLinkItem {
   type: 'link';
@@ -203,6 +204,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
         label: 'Role & Akses',
         icon: 'roles',
         permission: PERMISSIONS.ROLES_VIEW,
+      },
+      {
+        type: 'link',
+        to: '/system/backup',
+        label: 'Backup Database',
+        icon: 'database',
+        permission: PERMISSIONS.SYSTEM_BACKUP_MANAGE,
       },
     ],
   },
