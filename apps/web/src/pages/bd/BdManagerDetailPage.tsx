@@ -64,7 +64,8 @@ function SectionBody({
     return <ModelView model={row.model} calc={calc} actions={modelActions} />;
   if (stage === 'capital' && row.capital)
     return <CapitalView capital={row.capital} calc={calc} version={version} />;
-  if (stage === 'pricing' && row.pricing) return <PricingView pricing={row.pricing} calc={calc} />;
+  if (stage === 'pricing' && row.pricing)
+    return <PricingView pricing={row.pricing} calc={calc} version={version} />;
   if (stage === 'projection' && row.projection)
     return <ProjectionView projection={row.projection} calc={calc} version={version} />;
   if (stage === 'conclusion' && row.conclusion)
@@ -184,7 +185,11 @@ function KeyNumbers({ calc, version }: { calc: BdCalc; version: BdCapitalVersion
       <Stat
         label="Total modal (normal)"
         value={normal ? rupiah(normal.totalCapital) : '—'}
-        hint="Termasuk modal kerja sampai untung"
+        hint={
+          normal && normal.stockCapital > 0
+            ? `Termasuk stok ${rupiah(normal.stockCapital)} dan biaya berjalan`
+            : 'Termasuk modal kerja sampai untung'
+        }
       />
       <Stat label="Mulai untung bulanan" value={normal ? monthText(normal.profitableMonth) : '—'} />
       <Stat

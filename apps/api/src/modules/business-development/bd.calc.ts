@@ -15,6 +15,7 @@ import {
   type BdProjectionContent,
   type BdScenarioAssumption,
   type BdScenarioResult,
+  type BdStock,
   type BdCriteria,
 } from '@ai-preneur/shared';
 
@@ -73,17 +74,26 @@ export function productCalcs(pricing: BdPricingContent): BdProductCalc[] {
   });
 }
 
+export interface BlendedUnit {
+  price: number;
+  hpp: number;
+  /** Part of the HPP paid before the unit is sold. */
+  prepaid: number;
+}
+
 /** Blended price and HPP of one sold unit (chosen tiers, weighted by sales share). */
-export function blendedUnit(pricing: BdPricingContent): { price: number; hpp: number } {
+export function blendedUnit(pricing: BdPricingContent): BlendedUnit {
   const calcs = productCalcs(pricing);
   let price = 0;
   let hpp = 0;
+  let prepaid = 0;
   pricing.products.forEach((product, index) => {
     const calc = calcs[index]!;
     price += calc.share * product.prices[product.chosenTier];
     hpp += calc.share * calc.hpp;
+    for (const item of product.costItems) if (item.prepaid) prepaid += calc.share * item.amount;
   });
-  return { price, hpp };
+  return { price, hpp, prepaid };
 }
 
 /**
@@ -102,17 +112,39 @@ export function unitsInMonth(
   return Math.max(0, Math.min(cap, grown));
 }
 
+/**
+ * Money tied up in the goods for one month of sales: at least the minimum order, enough
+ * for the time until buyers' money arrives, less what buyers already paid (pre-order).
+ */
+export function stockValue(
+  units: number,
+  prepaidPerUnit: number,
+  stock: BdStock | null,
+  version: BdCapitalVersion,
+): number {
+  if (!stock) return 0;
+  const minBatch = version === 'ideal' ? (stock.minBatchIdeal ?? stock.minBatch) : stock.minBatch;
+  const needed = units * stock.cashCycleMonths;
+  return prepaidPerUnit * (Math.max(minBatch, needed) - needed * (stock.preorderPct / 100));
+}
+
 export function scenarioResult(
   scenario: BdScenarioResult['scenario'],
   assumption: BdScenarioAssumption,
-  unit: { price: number; hpp: number },
+  unit: BlendedUnit,
+  stock: BdStock | null,
   totals: BdCapitalTotals,
   version: BdCapitalVersion,
 ): BdScenarioResult {
+  // Goods for a month are paid for at the end of the month before.
+  const stockFor = (month: number) =>
+    stockValue(unitsInMonth(assumption, month, version), unit.prepaid, stock, version);
   const months: BdMonth[] = [];
-  let cash = -totals.upfront;
+  const startCash = -totals.upfront - stockFor(1);
   let operating = 0;
-  let deepest = 0;
+  // Deepest cash need on top of the upfront spend, and the losses that are part of it.
+  let deepest = stockFor(1);
+  let lossCapital = 0;
   let profitableMonth: number | null = null;
   let paybackMonth: number | null = null;
   let totalProfit = 0;
@@ -122,10 +154,14 @@ export function scenarioResult(
     const revenue = units * unit.price;
     const variableCost = units * unit.hpp;
     const profit = revenue - variableCost - totals.monthly;
-    cash += profit;
     operating += profit;
     totalProfit += profit;
-    deepest = Math.min(deepest, operating);
+    const stockHeld = stockFor(month + 1);
+    const cash = operating - totals.upfront - stockHeld;
+    if (stockHeld - operating > deepest) {
+      deepest = stockHeld - operating;
+      lossCapital = Math.max(0, -operating);
+    }
     if (profitableMonth === null && profit >= 0) profitableMonth = month;
     if (paybackMonth === null && cash >= 0) paybackMonth = month;
     months.push({
@@ -135,18 +171,24 @@ export function scenarioResult(
       variableCost: round(variableCost),
       fixedCost: totals.monthly,
       profit: round(profit),
+      stock: round(stockHeld),
       cash: round(cash),
     });
   }
 
-  // Money to keep the business running until it pays for itself, plus a month of buffer.
-  const workingCapital = round(-deepest + totals.monthly);
+  // Money to keep the business running (goods + losses) until it pays for itself, plus a
+  // month of buffer.
+  const workingCapital = round(deepest + totals.monthly);
   return {
     scenario,
+    startCash: round(startCash),
     months,
     profitableMonth,
     paybackMonth,
     workingCapital,
+    stockCapital: workingCapital - totals.monthly - round(lossCapital),
+    lossCapital: round(lossCapital),
+    bufferCapital: totals.monthly,
     totalCapital: totals.upfront + workingCapital,
     endMonthlyProfit: months.at(-1)!.profit,
     totalProfit: round(totalProfit),
@@ -201,6 +243,41 @@ export function criteriaChecks(
   return checks;
 }
 
+/**
+ * Highest average HPP that still passes both payback criteria: the owner's safety margin
+ * while costs are estimates. A higher HPP is assumed to come from the prepaid part
+ * (materials, production) when there is stock, so it also raises the stock money.
+ */
+function maxPassingHpp(
+  projection: BdProjectionContent,
+  unit: BlendedUnit,
+  stock: BdStock | null,
+  totals: BdCapitalTotals,
+  version: BdCapitalVersion,
+  criteria: BdCriteria,
+): number | null {
+  const passes = (hpp: number) => {
+    const changed = { ...unit, hpp, prepaid: Math.max(0, unit.prepaid + hpp - unit.hpp) };
+    const payback = (scenario: 'normal' | 'pessimistic') =>
+      scenarioResult(scenario, projection.scenarios[scenario], changed, stock, totals, version)
+        .paybackMonth ?? Infinity;
+    return (
+      payback('normal') <= criteria.paybackNormalMaxMonths &&
+      payback('pessimistic') <= criteria.paybackPessimisticMaxMonths
+    );
+  };
+  if (!passes(0)) return null;
+  let low = 0;
+  let high = Math.ceil(unit.price);
+  if (passes(high)) return high;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (passes(middle)) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
 /** Everything that can be computed from the stages written so far, for one capital version. */
 export function computeCase(
   values: {
@@ -218,6 +295,8 @@ export function computeCase(
     : null;
   const products = values.pricing ? productCalcs(values.pricing) : null;
   const unit = values.pricing ? blendedUnit(values.pricing) : null;
+  const stock = values.pricing?.stock ?? null;
+  const version = values.capitalVersion;
   const scenarios =
     capital && unit && values.projection
       ? BD_SCENARIOS.map((scenario) =>
@@ -225,15 +304,22 @@ export function computeCase(
             scenario,
             values.projection!.scenarios[scenario],
             unit,
-            capital[values.capitalVersion],
-            values.capitalVersion,
+            stock,
+            capital[version],
+            version,
           ),
         )
       : null;
   return {
     capital,
     products,
-    unit: unit ? { price: round(unit.price), hpp: round(unit.hpp) } : null,
+    unit: unit
+      ? { price: round(unit.price), hpp: round(unit.hpp), prepaid: round(unit.prepaid) }
+      : null,
+    maxHpp:
+      capital && unit && values.projection
+        ? maxPassingHpp(values.projection, unit, stock, capital[version], version, criteria)
+        : null,
     scenarios,
     criteria: scenarios ? criteriaChecks(scenarios, criteria) : null,
   };

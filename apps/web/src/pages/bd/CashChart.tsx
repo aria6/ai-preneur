@@ -7,9 +7,9 @@ const W = 640;
 const H = 240;
 const PAD = { top: 12, right: 76, bottom: 26, left: 64 };
 
-/** Month 0 = the upfront spend, before the first sale. */
+/** Month 0 = the upfront spend and first stock, before the first sale. */
 const pointsOf = (s: BdScenarioResult) => [
-  [0, s.months[0]!.cash - s.months[0]!.profit] as const,
+  [0, s.startCash] as const,
   ...s.months.map((m) => [m.month, m.cash] as const),
 ];
 
@@ -28,10 +28,7 @@ export function CashChart({ scenarios }: { scenarios: readonly BdScenarioResult[
   const [active, setActive] = useState<number | null>(null);
   const months = scenarios[0]?.months.length ?? 0;
   if (months === 0) return null;
-  const values = scenarios.flatMap((s) => [
-    s.months[0]!.cash - s.months[0]!.profit,
-    ...s.months.map((m) => m.cash),
-  ]);
+  const values = scenarios.flatMap((s) => [s.startCash, ...s.months.map((m) => m.cash)]);
   const step = niceStep(Math.max(...values, 0) - Math.min(...values, 0));
   const min = Math.floor(Math.min(...values, 0) / step) * step;
   const max = Math.ceil(Math.max(...values, 0) / step) * step || step;
@@ -179,8 +176,8 @@ export function CashChart({ scenarios }: { scenarios: readonly BdScenarioResult[
         )}
       </div>
       <p className="mt-1 text-xs text-slate-500">
-        Garis di bawah nol = uang yang masih tertanam di bisnis. Saat garis melewati nol, modal
-        sudah kembali.
+        Garis di bawah nol = uang yang masih tertanam di bisnis, termasuk di stok. Saat garis
+        melewati nol, modal sudah kembali.
       </p>
     </div>
   );

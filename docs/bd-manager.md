@@ -37,11 +37,19 @@ satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak
 `business-development/bd.calc.ts` (deterministik): total modal per versi, HPP & margin per
 tingkat harga, harga/HPP rata-rata per unit (tertimbang porsi penjualan), lalu tabel 24 bulan per
 skenario — unit = `start × (1+growth)^(bulan−1)` dibatasi `maxUnits`; laba = unit × (harga − HPP) −
-biaya tetap; kas kumulatif mulai dari −(peralatan + peluncuran). Semua dihitung untuk **kedua versi modal** (`calcByVersion`); batas penjualan per bulan bisa
+biaya tetap; kas kumulatif = laba sejauh ini − (peralatan + peluncuran) − uang di stok. Semua dihitung untuk **kedua versi modal** (`calcByVersion`); batas penjualan per bulan bisa
 beda per versi (`maxUnits` Minimal, `maxUnitsMenengah` Menengah). Kesimpulan membahas kedua versi dan
 memberi `recommendedVersion` (dipakai sebagai tampilan awal dan angka di daftar). Hasil: bulan mulai untung bulanan,
-**balik modal** (kas ≥ 0), **modal kerja** = kerugian operasional terdalam + 1 bulan biaya tetap,
+**balik modal** (kas ≥ 0; uang yang masih di stok belum dianggap kembali), **modal kerja** = kebutuhan kas terdalam (stok + rugi awal) + 1 bulan biaya tetap,
 total modal, laba bulan terakhir.
+
+**Modal stok** (`pricing.stock`, null = jasa/digital tanpa stok): barang untuk bulan berikutnya sudah
+dibayar di akhir bulan berjalan. Uang di stok = biaya HPP yang ditandai `prepaid` × (maks(minimum
+produksi, unit × lama uang kembali) − bagian yang dibayar lunas pre-order). Ini kebutuhan kas, bukan
+biaya tambahan: laba tetap dihitung dari HPP. Case lama tanpa isian ini menghasilkan angka yang sama.
+
+**Batas aman HPP** (`calc.maxHpp`): HPP rata-rata tertinggi yang masih meloloskan kedua target balik
+modal; kenaikan HPP dianggap berasal dari bahan/produksi, jadi ikut menaikkan uang stok.
 
 ## Kriteria Proyeksi per Cek Proyeksi
 

@@ -24,6 +24,7 @@ import {
   type BdPricingContent,
   type BdProjectionContent,
   type BdScenario,
+  type BdStock,
 } from '@ai-preneur/shared';
 import type { z } from 'zod';
 
@@ -69,7 +70,7 @@ const json = (value: unknown) => JSON.stringify(value);
 const SOURCES_SHAPE = '"sources": [{ "title": "", "url": "" }]';
 const MODEL_SHAPE = `{ "summary": "", "valueProposition": { "problem": "", "solution": "", "whyChooseUs": "", "alternatives": "" }, "customers": [{ "segment": "", "description": "" }], "offers": [{ "name": "", "description": "", "unit": "per kg" }], "channels": [""], "revenueStreams": [""], "partners": [""], "keyActivities": [""], "keyResources": [""], "customerRelationships": [""], "keyRisks": [""], "assumptions": [""], ${SOURCES_SHAPE} }`;
 const CAPITAL_SHAPE = `{ "summary": "", "items": [{ "group": "capex", "name": "", "unit": "unit", "minimalQty": 1, "idealQty": 1, "minimalPrice": 0, "idealPrice": 0, "owned": false, "note": "", "source": "research", "sourceUrl": null }], ${SOURCES_SHAPE} }`;
-const PRICING_SHAPE = `{ "summary": "", "model": "per_unit", "basis": "competitor", "reasoning": "", "products": [{ "name": "", "unit": "", "costItems": [{ "name": "", "amount": 0 }], "prices": { "hemat": 0, "standar": 0, "premium": 0 }, "chosenTier": "standar", "salesShare": 100, "competitorPrices": [{ "name": "", "price": 0, "note": "", "url": null }] }], ${SOURCES_SHAPE} }`;
+const PRICING_SHAPE = `{ "summary": "", "model": "per_unit", "basis": "competitor", "reasoning": "", "products": [{ "name": "", "unit": "", "costItems": [{ "name": "", "amount": 0, "prepaid": true }], "prices": { "hemat": 0, "standar": 0, "premium": 0 }, "chosenTier": "standar", "salesShare": 100, "competitorPrices": [{ "name": "", "price": 0, "note": "", "url": null }] }], "stock": { "minBatch": 0, "minBatchIdeal": 0, "preorderPct": 0, "cashCycleMonths": 1 }, ${SOURCES_SHAPE} }`;
 const SCENARIO_SHAPE =
   '{ "startUnits": 0, "growthPct": 0, "maxUnits": 0, "maxUnitsIdeal": 0, "reasoning": "" }';
 const PROJECTION_SHAPE = `{ "summary": "", "unitLabel": "kg", "unitNote": "", "scenarios": { "pessimistic": ${SCENARIO_SHAPE}, "normal": ${SCENARIO_SHAPE}, "optimistic": ${SCENARIO_SHAPE} }, "benchmarks": [""], ${SOURCES_SHAPE} }`;
@@ -120,13 +121,16 @@ Isi empat bagian:
 
 2. "capital" — KEBUTUHAN MODAL dalam dua versi: Minimal = mulai sekecil dan semurah mungkin yang masih masuk akal (alat bekas/sewa, skala kecil); Menengah (kunci JSON tetap "ideal...") = setup yang nyaman dan siap tumbuh, BUKAN skala besar/pabrik.
 - group: "capex" = peralatan & setup sekali beli (alat, mesin, renovasi, izin/legal, branding); "monthly" = biaya TETAP per bulan yang tidak tergantung jumlah penjualan (sewa, gaji, listrik dasar, internet, langganan); "launch" = biaya peluncuran sekali di awal (promosi awal, sampel, uji coba).
-- JANGAN memasukkan bahan baku per unit produk (itu HPP di bagian harga).
+- JANGAN memasukkan bahan baku per unit produk (itu HPP di bagian harga). Uang untuk produksi/stok pertama dihitung sistem dari "stock" di bagian harga, jadi jangan ditulis di sini juga.
 - minimalQty & idealQty (0 = tidak ada di versi itu), minimalPrice & idealPrice = harga satuan. Untuk "monthly", qty = jumlah per bulan.
 - source "research" + sourceUrl bila harganya dari halaman web, "estimate" bila perkiraanmu.
 - Sesuatu yang menurut <catatan> sudah dimiliki owner: tetap cantumkan dengan "owned": true dan jelaskan di note.
 - note: penjelasan singkat untuk owner. summary: 1 paragraf tentang beda kedua versi (tanpa menghitung total).
 
 3. "pricing" — SISTEM HARGA & MARGIN: model (${BD_PRICING_MODELS.map((m) => `"${m}"`).join(', ')}), basis (${BD_PRICING_BASES.map((b) => `"${b}"`).join(', ')}), reasoning (kenapa, dalam bahasa sehari-hari). products: satu per produk/paket dari model bisnis — costItems = rincian HPP per 1 unit terjual (bahan, kemasan, ongkos per unit, komisi marketplace per unit); prices hemat/standar/premium; chosenTier = tingkat yang paling masuk akal; salesShare = porsi unit terjual (%; total 100); competitorPrices = 2–5 harga kompetitor nyata dengan url. Jangan menghitung margin.
+- costItems.prepaid: true bila dibayar SEBELUM unit laku (bahan, ongkos produksi, kemasan, barang kulakan), false bila baru keluar saat/setelah laku (komisi marketplace, komisi affiliate, ongkos kirim, cadangan retur).
+- costItems harus realistis untuk pesanan KECIL (harga eceran/minimum order, bukan harga pabrik); bila ragu pakai angka yang lebih tinggi.
+- stock: uang yang tertanam di barang sebelum laku. minBatch = jumlah unit minimum sekali produksi/kulakan untuk SEMUA produk & desain sekaligus dengan modal Minimal (mis. 3 desain × minimum 12 potong = 36), minBatchIdeal = sama untuk modal Menengah; preorderPct = porsi pembeli yang bayar LUNAS sebelum produksi (%; 0 bila lewat marketplace, karena dananya cair setelah barang diterima); cashCycleMonths = lama dari membayar bahan/produksi sampai uang pembeli diterima, dalam bulan (boleh desimal, maksimal 6). Isi null HANYA bila tidak ada barang yang dibeli/dibuat sebelum laku (jasa, produk digital).
 
 4. "projection" — ASUMSI PENJUALAN ${BD_PROJECTION_MONTHS} BULAN yang REALISTIS: unitLabel = satuan SINGKAT 1 unit terjual, maksimal 12 karakter (mis. "kg", "paket", "pesanan"; semua produk dijumlahkan dalam satuan ini), unitNote = penjelasan singkat satuan itu (mis. "bawang putih, benih atau konsumsi"). Per skenario (pessimistic, normal, optimistic): startUnits = unit terjual di bulan pertama (bulan awal biasanya sepi), growthPct = kenaikan penjualan per bulan (%), maxUnits = batas penjualan per bulan dengan modal versi MINIMAL, maxUnitsIdeal = batas dengan modal versi MENENGAH (kapasitas alat masing-masing versi, atau batas pasar yang wajar — sama bila pasar yang membatasi), reasoning 1–2 kalimat. Skenario normal = yang paling mungkin terjadi; jangan optimis berlebihan. benchmarks = 2–6 patokan nyata yang kamu pakai.
 
@@ -149,9 +153,15 @@ function versionNumbers(input: BdConclusionInput, version: BdCapitalVersion): st
   for (const s of calc.scenarios ?? []) {
     const at = (m: number) => s.months[m - 1]!;
     lines.push(
-      `- ${BD_SCENARIO_LABELS[s.scenario]}: untung bulanan mulai ${monthText(s.profitableMonth)}, balik modal ${monthText(s.paybackMonth)}, modal kerja ${rupiah(s.workingCapital)}, total modal ${rupiah(s.totalCapital)}, laba bulan ke-6 ${rupiah(at(6).profit)}, ke-12 ${rupiah(at(12).profit)}, ke-${BD_PROJECTION_MONTHS} ${rupiah(s.endMonthlyProfit)}, total laba ${rupiah(s.totalProfit)}.`,
+      `- ${BD_SCENARIO_LABELS[s.scenario]}: untung bulanan mulai ${monthText(s.profitableMonth)}, balik modal ${monthText(s.paybackMonth)}, modal kerja ${rupiah(s.workingCapital)} (stok ${rupiah(s.stockCapital)}, menutup rugi awal ${rupiah(s.lossCapital)}, cadangan 1 bulan biaya tetap ${rupiah(s.bufferCapital)}), total modal ${rupiah(s.totalCapital)}, laba bulan ke-6 ${rupiah(at(6).profit)}, ke-12 ${rupiah(at(12).profit)}, ke-${BD_PROJECTION_MONTHS} ${rupiah(s.endMonthlyProfit)}, total laba ${rupiah(s.totalProfit)}.`,
     );
   }
+  if (calc.unit && calc.scenarios)
+    lines.push(
+      calc.maxHpp === null
+        ? 'Batas aman HPP: target balik modal tidak tercapai berapa pun HPP-nya.'
+        : `Batas aman HPP: rata-rata maksimal ${rupiah(calc.maxHpp)} per unit supaya semua target balik modal lolos (sekarang ${rupiah(calc.unit.hpp)}).`,
+    );
   const criteria = (calc.criteria ?? [])
     .map(
       (c) =>
@@ -193,9 +203,9 @@ ${json({ model: input.draft.model, pricing: { model: input.draft.pricing.model, 
 ${numbersBlock(input)}
 ${rewrite}
 Tulis:
-- verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = layak bersyarat: bisa jalan bila syarat tertentu dipenuhi dulu, "stop" = tidak layak). Nilai berdasarkan versi yang kamu sarankan. Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal versi yang disarankan tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
+- verdict: ${BD_VERDICTS.map((v) => `"${v}"`).join(' / ')} ("go" = lanjut, "pivot" = layak bersyarat: bisa jalan bila syarat tertentu dipenuhi dulu, "stop" = tidak layak). Nilai berdasarkan versi yang kamu sarankan. Balik modal dihitung dari uang di tangan: uang yang masih tertanam di stok belum dianggap kembali. Kriteria yang TIDAK LOLOS wajib dibahas; jangan "go" bila skenario normal versi yang disarankan tidak balik modal dalam ${BD_PROJECTION_MONTHS} bulan.
 - recommendedVersion: "minimal" atau "ideal" (= Menengah) — versi modal yang sebaiknya dipakai owner untuk mulai.
-- summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci KEDUA versi dari <angka> (mis. "Versi Minimal balik modal bulan ke-9, Menengah bulan ke-14"), dan kenapa versi yang disarankan lebih cocok untuk mulai.
+- summary: 1–2 paragraf jawaban langsung — layak atau tidak, kenapa, dengan angka kunci KEDUA versi dari <angka> (mis. "Versi Minimal balik modal bulan ke-9, Menengah bulan ke-14"), dan kenapa versi yang disarankan lebih cocok untuk mulai. Bila ada modal stok, sebutkan jumlahnya; bila HPP sekarang dekat atau di atas batas aman HPP, sebutkan batasnya.
 - reasons: 3–5 alasan utama.
 - risks: 3–6 risiko bisnis paling menentukan — title, level (${BD_RISK_LEVELS.join('/')}), impact (pengaruh ke proyeksi, dengan angka bila bisa), mitigation.
 - changes: bila "pivot", syarat yang harus dipenuhi dulu (apa yang diubah, mis. harga, skala, segmen) agar layak; selain itu [].
@@ -359,6 +369,20 @@ function parseCapital(value: Record<string, unknown>): BdCapitalContent {
   };
 }
 
+function parseStock(value: unknown): BdStock | null {
+  if (!value || typeof value !== 'object') return null;
+  const entry = record(value);
+  return {
+    minBatch: Math.round(parseAmount(entry.minBatch)),
+    minBatchIdeal:
+      entry.minBatchIdeal === undefined || entry.minBatchIdeal === null
+        ? null
+        : Math.round(parseAmount(entry.minBatchIdeal)),
+    preorderPct: percent(entry.preorderPct, 0, 100),
+    cashCycleMonths: percent(entry.cashCycleMonths, 0, 6),
+  };
+}
+
 function parsePricing(value: Record<string, unknown>): BdPricingContent {
   return {
     summary: cut(value.summary, 2_000),
@@ -375,7 +399,11 @@ function parsePricing(value: Record<string, unknown>): BdPricingContent {
           costItems: list(entry.costItems)
             .map((cost) => {
               const c = record(cost);
-              return { name: cut(c.name, 200), amount: Math.round(parseAmount(c.amount)) };
+              return {
+                name: cut(c.name, 200),
+                amount: Math.round(parseAmount(c.amount)),
+                prepaid: c.prepaid === true,
+              };
             })
             .filter((cost) => cost.name)
             .slice(0, 15),
@@ -403,6 +431,7 @@ function parsePricing(value: Record<string, unknown>): BdPricingContent {
       .filter((item) => item.name)
       .slice(0, 8)
       .map((item, index) => ({ ref: `P${index + 1}`, ...item })),
+    stock: parseStock(value.stock),
     sources: sources(value.sources),
   };
 }

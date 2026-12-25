@@ -22,11 +22,24 @@ function normalizedProjection(projection: BdProjectionContent | null): BdProject
   return { ...projection, ...splitUnit(projection.unitLabel, projection.unitNote ?? '') };
 }
 
+/** Older cases: no stock settings, no "paid before sold" marks (numbers stay the same). */
+function normalizedPricing(pricing: BdPricingContent | null): BdPricingContent | null {
+  if (!pricing) return null;
+  return {
+    ...pricing,
+    stock: pricing.stock ?? null,
+    products: pricing.products.map((product) => ({
+      ...product,
+      costItems: product.costItems.map((item) => ({ ...item, prepaid: item.prepaid ?? false })),
+    })),
+  };
+}
+
 export function contentsOf(row: BdCaseRow) {
   return {
     model: (row.model as BdModelContent | null) ?? null,
     capital: (row.capital as BdCapitalContent | null) ?? null,
-    pricing: (row.pricing as BdPricingContent | null) ?? null,
+    pricing: normalizedPricing(row.pricing as BdPricingContent | null),
     projection: normalizedProjection(row.projection as BdProjectionContent | null),
     conclusion: (row.conclusion as BdConclusionContent | null) ?? null,
   };

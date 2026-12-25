@@ -186,16 +186,37 @@ export const BD_TIER_LABELS: Record<BdTier, string> = {
   premium: 'Premium',
 };
 
+/**
+ * Money paid for goods before they are sold and paid for (production, purchases). Not an
+ * extra cost (it is part of the HPP), but cash the owner must have ready.
+ */
+export const bdStockSchema = z.object({
+  /** Smallest production/purchase per round, all products together (0 = no minimum). */
+  minBatch: amount,
+  /** The same with the Menengah ("ideal") capital (null: same as Minimal). */
+  minBatchIdeal: amount.nullable().default(null),
+  /** Share of units buyers pay in full before production (%). */
+  preorderPct: z.number().finite().min(0).max(100, 'Maksimal 100%'),
+  /** Months between paying for the goods and receiving the buyers' money. */
+  cashCycleMonths: z.number().finite().min(0).max(6, 'Maksimal 6 bulan'),
+});
+export type BdStock = z.infer<typeof bdStockSchema>;
+
+export const bdCostItemSchema = z.object({
+  name: text(200).min(1),
+  amount,
+  /** Paid before the unit is sold (materials, sewing), unlike e.g. marketplace fees. */
+  prepaid: z.boolean().default(false),
+});
+export type BdCostItem = z.infer<typeof bdCostItemSchema>;
+
 export const bdPricingProductSchema = z.object({
   /** P1, P2 … */
   ref: text(10),
   name: text(200).min(1, 'Nama produk wajib diisi'),
   unit: text(60),
   /** Variable cost per unit (HPP), item by item. */
-  costItems: z
-    .array(z.object({ name: text(200).min(1), amount }))
-    .min(1, 'Isi minimal satu komponen HPP')
-    .max(15),
+  costItems: z.array(bdCostItemSchema).min(1, 'Isi minimal satu komponen HPP').max(15),
   prices: z.object({ hemat: amount, standar: amount, premium: amount }),
   /** The tier the projection uses. */
   chosenTier: z.enum(BD_TIERS),
@@ -221,6 +242,8 @@ export const bdPricingContentSchema = z.object({
   /** Why this pricing system, in plain words. */
   reasoning: text(2_000),
   products: z.array(bdPricingProductSchema).min(1, 'Isi minimal satu produk').max(8),
+  /** null = nothing is bought or produced before it is sold (services, digital). */
+  stock: bdStockSchema.nullable().default(null),
   sources: z.array(bdSourceSchema).max(20),
 });
 export type BdPricingContent = z.infer<typeof bdPricingContentSchema>;
@@ -391,20 +414,30 @@ export const bdMonthSchema = z.object({
   variableCost: z.number(),
   fixedCost: z.number(),
   profit: z.number(),
-  /** Cumulative cash including the upfront spend (month 0). */
+  /** Money tied up in goods for the next month, already paid at the end of this month. */
+  stock: z.number(),
+  /** Money in hand at the end of the month: profit so far − upfront spend − stock. */
   cash: z.number(),
 });
 export type BdMonth = z.infer<typeof bdMonthSchema>;
 
 export const bdScenarioResultSchema = z.object({
   scenario: z.enum(BD_SCENARIOS),
+  /** Cash before the first sale: −(upfront + first stock). */
+  startCash: z.number(),
   months: z.array(bdMonthSchema),
   /** First month with a monthly profit ≥ 0 (null = not within the horizon). */
   profitableMonth: z.number().int().nullable(),
   /** First month the cumulative cash is back at ≥ 0: balik modal (null = not within). */
   paybackMonth: z.number().int().nullable(),
-  /** Deepest cumulative operating loss before profit + 1 month of fixed costs. */
+  /** stockCapital + lossCapital + bufferCapital. */
   workingCapital: z.number(),
+  /** Stock part of the deepest cash need. */
+  stockCapital: z.number(),
+  /** Operating losses to cover until then. */
+  lossCapital: z.number(),
+  /** One month of fixed costs. */
+  bufferCapital: z.number(),
   /** upfront + workingCapital. */
   totalCapital: z.number(),
   /** Profit in the last month of the horizon. */
@@ -429,7 +462,9 @@ export const bdCalcSchema = z.object({
   capital: z.record(z.enum(BD_CAPITAL_VERSIONS), bdCapitalTotalsSchema).nullable(),
   products: z.array(bdProductCalcSchema).nullable(),
   /** Blended price and HPP per unit (chosen tiers, sales shares). */
-  unit: z.object({ price: z.number(), hpp: z.number() }).nullable(),
+  unit: z.object({ price: z.number(), hpp: z.number(), prepaid: z.number() }).nullable(),
+  /** Highest average HPP that still passes both payback criteria (null = none does). */
+  maxHpp: z.number().nullable(),
   scenarios: z.array(bdScenarioResultSchema).nullable(),
   /** Kriteria Proyeksi checked against the numbers (unchecked criteria left out). */
   criteria: z.array(bdCriterionCheckSchema).nullable(),

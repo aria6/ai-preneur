@@ -386,7 +386,16 @@ export function CapitalView({
 
 // ---- 3. Pricing -------------------------------------------------------------------------
 
-export function PricingView({ pricing, calc }: { pricing: BdPricingContent; calc: BdCalc }) {
+export function PricingView({
+  pricing,
+  calc,
+  version,
+}: {
+  pricing: BdPricingContent;
+  calc: BdCalc;
+  version: BdCapitalVersion;
+}) {
+  const stock = pricing.stock;
   return (
     <div className="space-y-5">
       {pricing.summary && <p className="text-sm text-slate-700">{pricing.summary}</p>}
@@ -398,7 +407,7 @@ export function PricingView({ pricing, calc }: { pricing: BdPricingContent; calc
         <p className="text-sm whitespace-pre-line text-slate-700">{pricing.reasoning}</p>
       )}
       {calc.unit && (
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <Stat label="Harga rata-rata per unit" value={rupiah(calc.unit.price)} />
           <Stat label="HPP rata-rata per unit" value={rupiah(calc.unit.hpp)} />
           <Stat
@@ -411,7 +420,36 @@ export function PricingView({ pricing, calc }: { pricing: BdPricingContent; calc
             }
             tone={calc.unit.price - calc.unit.hpp > 0 ? 'good' : 'bad'}
           />
+          {calc.scenarios && (
+            <Stat
+              label="Batas aman HPP"
+              value={calc.maxHpp === null ? '—' : rupiah(calc.maxHpp)}
+              hint={
+                calc.maxHpp === null
+                  ? 'Target balik modal tidak tercapai berapa pun HPP-nya'
+                  : calc.maxHpp >= calc.unit.hpp
+                    ? 'HPP rata-rata tertinggi agar target balik modal tetap lolos'
+                    : `HPP harus turun ${rupiah(calc.unit.hpp - calc.maxHpp)} agar target balik modal lolos`
+              }
+              tone={calc.maxHpp !== null && calc.maxHpp >= calc.unit.hpp ? 'good' : 'bad'}
+            />
+          )}
         </div>
+      )}
+      {stock && calc.unit && (
+        <Section title="Stok sebelum laku">
+          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Minimum produksi">
+              {numberText(
+                version === 'ideal' ? (stock.minBatchIdeal ?? stock.minBatch) : stock.minBatch,
+              )}{' '}
+              unit
+            </Field>
+            <Field label="Dibayar di depan per unit">{rupiah(calc.unit.prepaid)}</Field>
+            <Field label="Pre-order dibayar lunas">{numberText(stock.preorderPct)}%</Field>
+            <Field label="Lama uang kembali">{numberText(stock.cashCycleMonths)} bulan</Field>
+          </dl>
+        </Section>
       )}
       {pricing.products.map((product) => {
         const pc = calc.products?.find((p) => p.ref === product.ref);
@@ -467,7 +505,12 @@ export function PricingView({ pricing, calc }: { pricing: BdPricingContent; calc
                 <ul className="space-y-0.5 text-sm">
                   {product.costItems.map((cost, i) => (
                     <li key={i} className="flex justify-between gap-2">
-                      <span className="text-slate-600">{cost.name}</span>
+                      <span className="text-slate-600">
+                        {cost.name}
+                        {stock && cost.prepaid && (
+                          <span className="text-xs text-slate-400"> · di depan</span>
+                        )}
+                      </span>
                       <span className="tabular-nums">{rupiah(cost.amount)}</span>
                     </li>
                   ))}
@@ -524,6 +567,7 @@ export function ProjectionView({
   const [tableScenario, setTableScenario] = useState<(typeof BD_SCENARIOS)[number]>('normal');
   const results = calc.scenarios;
   const table = results?.find((s) => s.scenario === tableScenario);
+  const hasStock = table?.months.some((m) => m.stock > 0) ?? false;
   return (
     <div className="space-y-5">
       {projection.summary && <p className="text-sm text-slate-700">{projection.summary}</p>}
@@ -560,12 +604,18 @@ export function ProjectionView({
                     ['Mulai untung bulanan', monthText(r.profitableMonth)],
                     ['Balik modal', monthText(r.paybackMonth)],
                     ['Modal kerja', rupiah(r.workingCapital)],
+                    ['Stok', rupiah(r.stockCapital), true],
+                    ['Menutup rugi awal', rupiah(r.lossCapital), true],
+                    ['Cadangan 1 bulan', rupiah(r.bufferCapital), true],
                     ['Total modal', rupiah(r.totalCapital)],
                     ['Laba bulan terakhir', rupiah(r.endMonthlyProfit)],
-                  ].map(([label, value]) => (
-                    <div key={label} className="flex justify-between gap-2">
+                  ].map(([label, value, part]) => (
+                    <div
+                      key={String(label)}
+                      className={cn('flex justify-between gap-2', part && 'pl-3 text-xs')}
+                    >
                       <dt className="text-slate-500">{label}</dt>
-                      <dd className="font-medium tabular-nums">{value}</dd>
+                      <dd className={cn('tabular-nums', !part && 'font-medium')}>{value}</dd>
                     </div>
                   ))}
                 </dl>
@@ -605,6 +655,7 @@ export function ProjectionView({
                   <th className="font-medium">HPP</th>
                   <th className="font-medium">Biaya tetap</th>
                   <th className="font-medium">Laba</th>
+                  {hasStock && <th className="font-medium">Uang di stok</th>}
                   <th className="font-medium">Kas kumulatif</th>
                 </tr>
               </thead>
@@ -619,6 +670,7 @@ export function ProjectionView({
                     <td className={m.profit < 0 ? 'text-red-700' : 'text-emerald-700'}>
                       {rupiah(m.profit)}
                     </td>
+                    {hasStock && <td>{rupiah(m.stock)}</td>}
                     <td className={m.cash < 0 ? 'text-red-700' : 'text-emerald-700'}>
                       {rupiah(m.cash)}
                     </td>

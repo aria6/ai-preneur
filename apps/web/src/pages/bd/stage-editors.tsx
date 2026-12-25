@@ -16,6 +16,7 @@ import {
   type BdPricingContent,
   type BdPricingProduct,
   type BdProjectionContent,
+  type BdStock,
 } from '@ai-preneur/shared';
 
 import { SelectField, TextAreaField, TextField } from '../../components/ui/fields';
@@ -307,6 +308,92 @@ export function CapitalEditor({
 const hppOf = (product: BdPricingProduct) =>
   product.costItems.reduce((sum, cost) => sum + cost.amount, 0);
 
+const NEW_STOCK: BdStock = {
+  minBatch: 0,
+  minBatchIdeal: null,
+  preorderPct: 0,
+  cashCycleMonths: 1,
+};
+
+/** Money tied up in goods before they are sold (part of the working capital). */
+function StockEditor({
+  stock,
+  hasPrepaid,
+  onChange,
+}: {
+  stock: BdStock | null;
+  /** At least one HPP component is marked "dibayar sebelum laku". */
+  hasPrepaid: boolean;
+  onChange: (next: BdStock | null) => void;
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border border-slate-200 p-3">
+      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+        <input
+          type="checkbox"
+          checked={stock !== null}
+          onChange={(e) => onChange(e.target.checked ? NEW_STOCK : null)}
+        />
+        Barang dibeli atau diproduksi sebelum laku
+      </label>
+      {stock && (
+        <>
+          <div className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <label>
+              <Small>Minimum produksi · Minimal</Small>
+              <NumberInput
+                label="Minimum produksi modal Minimal"
+                suffix="unit"
+                value={stock.minBatch}
+                onChange={(n) => onChange({ ...stock, minBatch: n })}
+              />
+            </label>
+            <label>
+              <Small>Minimum produksi · Menengah</Small>
+              <NumberInput
+                label="Minimum produksi modal Menengah"
+                suffix="unit"
+                value={stock.minBatchIdeal ?? stock.minBatch}
+                onChange={(n) => onChange({ ...stock, minBatchIdeal: n })}
+              />
+            </label>
+            <label>
+              <Small>Pre-order dibayar lunas</Small>
+              <NumberInput
+                label="Porsi pre-order dibayar lunas"
+                decimals
+                suffix="%"
+                value={stock.preorderPct}
+                onChange={(n) => onChange({ ...stock, preorderPct: Math.min(100, n) })}
+              />
+            </label>
+            <label>
+              <Small>Lama uang kembali</Small>
+              <NumberInput
+                label="Lama uang kembali"
+                decimals
+                suffix="bulan"
+                value={stock.cashCycleMonths}
+                onChange={(n) => onChange({ ...stock, cashCycleMonths: Math.min(6, n) })}
+              />
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">
+            Minimum produksi = jumlah sekali pesan untuk semua produk dan desain. Lama uang kembali
+            = dari membayar produksi sampai uang pembeli anda terima.
+          </p>
+          {!hasPrepaid && (
+            <p className="text-xs text-amber-700">
+              Belum ada komponen HPP yang ditandai “Dibayar sebelum laku”, jadi modal stok masih
+              terhitung Rp 0. Tandai di rincian HPP tiap produk.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function PricingEditor({
   value,
   onChange,
@@ -350,6 +437,11 @@ export function PricingEditor({
         value={value.reasoning}
         onChange={(e) => onChange({ ...value, reasoning: e.target.value })}
       />
+      <StockEditor
+        stock={value.stock}
+        hasPrepaid={value.products.some((p) => p.costItems.some((c) => c.prepaid && c.amount > 0))}
+        onChange={(stock) => onChange({ ...value, stock })}
+      />
       <ItemList
         label="Produk / paket"
         items={value.products}
@@ -358,7 +450,7 @@ export function PricingEditor({
           ref: '',
           name: '',
           unit: '',
-          costItems: [{ name: '', amount: 0 }],
+          costItems: [{ name: '', amount: 0, prepaid: false }],
           prices: { hemat: 0, standar: 0, premium: 0 },
           chosenTier: 'standar',
           salesShare: 0,
@@ -418,9 +510,11 @@ export function PricingEditor({
               label={`Rincian HPP per unit · ${rupiah(hppOf(product))}`}
               items={product.costItems}
               onChange={(costItems) => setProduct({ costItems })}
-              create={() => ({ name: '', amount: 0 })}
+              create={() => ({ name: '', amount: 0, prepaid: false })}
               title={(cost) => cost.name}
-              subtitle={(cost) => rupiah(cost.amount)}
+              subtitle={(cost) =>
+                `${rupiah(cost.amount)}${cost.prepaid ? ' · dibayar sebelum laku' : ''}`
+              }
               fields={(cost, setCost) => (
                 <div className="grid items-end gap-2 sm:grid-cols-[1fr_12rem]">
                   <TextField
@@ -436,6 +530,14 @@ export function PricingEditor({
                       value={cost.amount}
                       onChange={(n) => setCost({ amount: n })}
                     />
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+                    <input
+                      type="checkbox"
+                      checked={cost.prepaid}
+                      onChange={(e) => setCost({ prepaid: e.target.checked })}
+                    />
+                    Dibayar sebelum laku (bahan, ongkos produksi)
                   </label>
                 </div>
               )}
