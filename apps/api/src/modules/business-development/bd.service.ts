@@ -2,78 +2,65 @@ import type { BdCaseRow, Database, DatabaseExecutor } from '@ai-preneur/database
 import {
   BD_STAGE_SCHEMAS,
   criteriaOf,
-  type BdCapitalContent,
   type BdCaseItemDto,
   type BdCaseResponse,
   type BdCriteria,
   type BdEditableStage,
+  type BdMarketContent,
   type BdModelContent,
-  type BdPricingContent,
-  type BdProjectionContent,
+  type BdPlanContent,
   type BdSettings,
   type CreateBdCaseRequest,
 } from '@ai-preneur/shared';
 import type { z } from 'zod';
 
-import { conflict, fieldError, notFound } from '../../core/errors.js';
+import { conflict, notFound } from '../../core/errors.js';
 import type { Logger } from '../../core/logger.js';
 import { parseInput } from '../../core/validation.js';
 import type { BankIdeaLookup } from '../bank-idea/index.js';
 import type { AuthContext } from '../iam/index.js';
-import { splitUnit } from './ai/bd-prompts.js';
-import { contentsOf, draftOf, toCaseDto, toItemDto } from './bd.mappers.js';
+import { splitUnit, withRefs } from './ai/bd-prompts.js';
+import { contentsOf, draftOf, isLegacy, toCaseDto, toItemDto } from './bd.mappers.js';
 import { createBdRepository } from './bd.repository.js';
 import type { BdWorker } from './bd.worker.js';
 
 export type BdService = ReturnType<typeof createBdService>;
 
 const REFRESH_NOTE =
-  'Owner mengubah asumsi angka atau Kriteria Proyeksi setelah kesimpulan ditulis. Tulis ulang kesimpulan dan risiko sesuai angka dan kriteria terbaru di <angka>.';
+  'Owner mengubah angka atau batasnya setelah kesimpulan ditulis. Tulis ulang semuanya sesuai angka dan batas terbaru di <angka>.';
 
-/** The pessimistic payback limit cannot be stricter than the normal one. */
-function checkCriteria(criteria: BdCriteria, path = ''): void {
-  if (criteria.paybackPessimisticMaxMonths < criteria.paybackNormalMaxMonths)
-    throw fieldError(
-      `${path}paybackPessimisticMaxMonths`,
-      'Batas skenario pesimis harus sama atau lebih lama dari batas skenario normal.',
-    );
-}
-
-/** Validates the owner's version of a section; refs are renumbered like the AI's. */
+/** Validates the owner's version of a section; refs stay unique and stable. */
 function ownerContent(stage: BdEditableStage, content: unknown) {
   const parsed: unknown = parseInput(BD_STAGE_SCHEMAS[stage] as z.ZodType<unknown>, content);
-  if (stage === 'model') {
-    // Empty points added in the editor and never filled are dropped.
-    const model = parsed as BdModelContent;
-    const filled = (items: string[]) => items.filter((item) => item.trim() !== '');
+  const filled = (items: string[]) => items.filter((item) => item.trim() !== '');
+  if (stage === 'plan') {
+    const plan = parsed as BdPlanContent;
     return {
-      ...model,
-      channels: filled(model.channels),
-      revenueStreams: filled(model.revenueStreams),
-      partners: filled(model.partners),
-      keyActivities: filled(model.keyActivities),
-      keyResources: filled(model.keyResources),
-      customerRelationships: filled(model.customerRelationships),
-      keyRisks: filled(model.keyRisks),
-      assumptions: filled(model.assumptions),
+      ...plan,
+      ...splitUnit(plan.unitLabel, plan.unitNote),
+      ways: withRefs(
+        plan.ways.map((way) => ({ ...way, steps: filled(way.steps) })),
+        'W',
+      ),
     };
   }
-  if (stage === 'capital') {
-    const capital = parsed as BdCapitalContent;
-    return { ...capital, items: capital.items.map((item, i) => ({ ...item, ref: `C${i + 1}` })) };
+  if (stage === 'market') {
+    const market = parsed as BdMarketContent;
+    return { ...market, sales: withRefs(market.sales, 'S') };
   }
-  if (stage === 'projection') {
-    const projection = parsed as BdProjectionContent;
-    return { ...projection, ...splitUnit(projection.unitLabel, projection.unitNote) };
-  }
-  if (stage === 'pricing') {
-    const pricing = parsed as BdPricingContent;
-    return {
-      ...pricing,
-      products: pricing.products.map((product, i) => ({ ...product, ref: `P${i + 1}` })),
-    };
-  }
-  return parsed;
+  // Empty points added in the editor and never filled are dropped.
+  const model = parsed as BdModelContent;
+  return {
+    ...model,
+    channels: filled(model.channels),
+    revenueStreams: filled(model.revenueStreams),
+    partners: filled(model.partners),
+    keyActivities: filled(model.keyActivities),
+    keyResources: filled(model.keyResources),
+    customerRelationships: filled(model.customerRelationships),
+    keyRisks: filled(model.keyRisks),
+    assumptions: filled(model.assumptions),
+  };
 }
 
 /** The AI is not working on it: the owner may change it. */
@@ -165,9 +152,9 @@ export function createBdService(deps: {
           bankIdeaId: null,
         };
       }
-      if (input.criteria) checkCriteria(input.criteria, 'criteria.');
       const row = await repo.insertCase({
         ...values,
+        ownerWay: input.ownerWay ?? '',
         notes: input.notes ?? '',
         criteria: input.criteria ?? criteriaOf(await repo.settings()),
         createdById: auth.user.id,
@@ -191,9 +178,8 @@ export function createBdService(deps: {
       });
     },
 
-    /** This case's Kriteria Proyeksi: checks recomputed, the conclusion becomes stale. */
+    /** This case's limits: checks and verdict recomputed, the conclusion becomes stale. */
     async updateCriteria(auth: AuthContext, id: string, criteria: BdCriteria) {
-      checkCriteria(criteria, 'criteria.');
       return mutate(id, async (tx, row) => {
         if (!isSettled(row) && row.status !== 'failed')
           throw conflict('Tunggu sampai AI selesai menyusun.');
@@ -214,6 +200,16 @@ export function createBdService(deps: {
           throw conflict('AI sedang mengerjakan Cek Proyeksi ini.');
         await requeue(tx, id, { phase: 'draft', revisionNote: note });
         logger.info('BD revision requested', { caseId: id, userId: auth.user.id });
+      });
+    },
+
+    /** An old-format case is worked out again in the current format. */
+    async recalculate(auth: AuthContext, id: string) {
+      return mutate(id, async (tx, row) => {
+        if (!isLegacy(row) || !isSettled(row))
+          throw conflict('Cek Proyeksi ini sudah memakai format terbaru.');
+        await requeue(tx, id, { phase: 'draft', revisionNote: null });
+        logger.info('BD recalculation requested', { caseId: id, userId: auth.user.id });
       });
     },
 
@@ -264,7 +260,6 @@ export function createBdService(deps: {
     },
 
     async setSettings(auth: AuthContext, settings: BdSettings): Promise<BdSettings> {
-      checkCriteria(settings);
       await repo.setSettings(settings, auth.user.id);
       logger.info('BD settings changed', { userId: auth.user.id });
       return repo.settings();

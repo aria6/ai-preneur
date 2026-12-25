@@ -1,10 +1,15 @@
 import {
   BD_CASE_STATUS_LABELS,
-  BD_PROJECTION_MONTHS,
   BD_VERDICT_LABELS,
   type BdCaseStatus,
-  type BdScenario,
+  type BdCalc,
+  type BdMarketContent,
+  type BdOption,
+  type BdPlanContent,
+  type BdSale,
   type BdVerdict,
+  type BdWay,
+  type BdWayCalc,
 } from '@ai-preneur/shared';
 import { useState } from 'react';
 
@@ -22,15 +27,38 @@ export const rupiahShort = (value: number) =>
   `${value < 0 ? '−' : ''}Rp ${compactFormat.format(Math.abs(value))}`;
 export const numberText = (value: number) =>
   new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format(value);
-export const monthText = (month: number | null) =>
-  month === null ? `> ${BD_PROJECTION_MONTHS} bulan` : `Bulan ke-${month}`;
 
-/** Fixed series order (identity follows the scenario): normal, pessimistic, optimistic. */
-export const SCENARIO_COLORS: Record<BdScenario, string> = {
-  normal: '#257de0',
-  pessimistic: '#f47230',
-  optimistic: '#00b894',
-};
+/** One way to run it + one way to sell, with its numbers: what the page shows. */
+export interface Picked {
+  way: BdWay;
+  wayCalc: BdWayCalc;
+  sale: BdSale;
+  option: BdOption;
+  /** Short unit of one sale. */
+  unit: string;
+}
+
+/** The asked combination, or the advised one when it no longer exists. */
+export function pick(
+  plan: BdPlanContent,
+  market: BdMarketContent,
+  calc: BdCalc,
+  asked: { way?: string; sale?: string },
+): Picked {
+  const way =
+    plan.ways.find((w) => w.ref === asked.way) ??
+    plan.ways.find((w) => w.ref === calc.recommended.way)!;
+  const sale =
+    market.sales.find((s) => s.ref === asked.sale) ??
+    market.sales.find((s) => s.ref === calc.recommended.sale)!;
+  return {
+    way,
+    sale,
+    wayCalc: calc.ways.find((w) => w.ref === way.ref)!,
+    option: calc.options.find((o) => o.way === way.ref && o.sale === sale.ref)!,
+    unit: plan.unitLabel,
+  };
+}
 
 export function CaseStatusBadge({ status }: { status: BdCaseStatus }) {
   const color =
@@ -45,7 +73,7 @@ export function CaseStatusBadge({ status }: { status: BdCaseStatus }) {
 }
 
 export function VerdictBadge({ verdict }: { verdict: BdVerdict }) {
-  const color = verdict === 'go' ? 'green' : verdict === 'pivot' ? 'blue' : 'red';
+  const color = verdict === 'go' ? 'green' : verdict === 'pivot' ? 'amber' : 'red';
   return <Badge color={color}>{BD_VERDICT_LABELS[verdict]}</Badge>;
 }
 

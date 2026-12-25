@@ -24,12 +24,12 @@ const DRAFT_MAX_TURNS = 40;
 type Meta = Record<string, unknown>;
 
 export interface BdAi {
-  /** Business model, capital, pricing, projection in one web-research run (minutes). */
+  /** Ways to run it, market and business model in one web-research run (minutes). */
   draft(
     input: BdDraftInput,
     options: { timeoutMs: number; signal: AbortSignal },
   ): Promise<{ draft: BdDraft; meta: Meta }>;
-  /** Verdict, risks, validation steps from the computed numbers. No tools; quick. */
+  /** Advice, tests and risks from the computed numbers. No tools; quick. */
   conclusion(
     input: BdConclusionInput,
     signal: AbortSignal,

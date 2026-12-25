@@ -81,6 +81,7 @@ function StartDialog({
   onStarted: (caseId: string) => void;
 }) {
   const defaults = useDefaultCriteria(true);
+  const [ownerWay, setOwnerWay] = useState('');
   const [notes, setNotes] = useState('');
   const [criteria, setCriteria] = useState<BdCriteria | null>(null);
   const [busy, setBusy] = useState(false);
@@ -94,6 +95,7 @@ function StartDialog({
     try {
       const created = await bdService.createCase({
         bankIdeaId,
+        ownerWay,
         notes,
         ...(criteria ? { criteria } : {}),
       });
@@ -112,7 +114,7 @@ function StartDialog({
       size="lg"
       busy={busy}
       title="Cek Proyeksi ide ini"
-      description="Ide dan hasil riset Bank Idea jadi bahan. AI menyusun model bisnis, modal, harga, proyeksi 24 bulan, dan kesimpulan sekaligus."
+      description="Ide dan hasil riset Bank Idea jadi bahan. AI membandingkan 2–3 cara menjalankannya, menghitung satu putaran, dan mengecek harga pasar."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -126,7 +128,16 @@ function StartDialog({
     >
       <div className="space-y-4">
         {error && <Alert>{error}</Alert>}
-
+        <TextAreaField
+          label="Cara jalan menurut anda (opsional)"
+          hint="Tulis langkahnya sesuai bayangan anda. Cara ini selalu ikut dihitung dan dibandingkan dengan cara lain."
+          placeholder="Mis. beli kain 1 roll, dijahit konveksi, lalu dijual di marketplace"
+          rows={3}
+          maxLength={BD_NOTES_MAX}
+          value={ownerWay}
+          error={fieldErrors.ownerWay}
+          onChange={(event) => setOwnerWay(event.target.value)}
+        />
         {defaults && (
           <CriteriaChoice
             defaults={defaults}

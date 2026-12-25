@@ -1,5 +1,4 @@
 import {
-  BD_CAPITAL_VERSION_LABELS,
   BD_DESCRIPTION_MAX,
   BD_NOTES_MAX,
   PERMISSIONS,
@@ -10,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { Button } from '../../components/ui/Button';
-import { Alert, EmptyState, PageHeader } from '../../components/ui/feedback';
+import { Alert, Badge, EmptyState, PageHeader } from '../../components/ui/feedback';
 import { TextAreaField, TextField } from '../../components/ui/fields';
 import { Icon } from '../../components/ui/Icon';
 import { Modal } from '../../components/ui/Modal';
@@ -21,7 +20,7 @@ import { cn } from '../../lib/cn';
 import { apiFieldErrors, errorMessage, type FieldErrors } from '../../lib/errors';
 import { formatDateTime } from '../../lib/format';
 import * as bdService from '../../services/bd.service';
-import { monthText, rupiahShort, VerdictBadge } from './bd-ui';
+import { numberText, rupiahShort, VerdictBadge } from './bd-ui';
 import { CriteriaChoice, useDefaultCriteria } from './criteria-fields';
 
 const POLL_MS = 10_000;
@@ -49,7 +48,7 @@ function progressText(item: BdCaseItemDto): { text: string; failed: boolean } {
     };
   if (item.status === 'queued') return { text: 'Antre, menunggu giliran AI', failed: false };
   const step =
-    item.phase === 'conclusion' ? 'Menulis kesimpulan' : 'Menyusun model, modal & proyeksi';
+    item.phase === 'conclusion' ? 'Menulis kesimpulan' : 'Membandingkan cara jalan & harga';
   return {
     text: item.startedAt ? `${step} · mulai ${formatDateTime(item.startedAt)}` : step,
     failed: false,
@@ -90,8 +89,7 @@ function CaseRow({ item }: { item: BdCaseItemDto }) {
           ) : (
             <p className="mt-0.5 truncate text-xs text-slate-500">
               {item.source === 'bank_idea' ? 'Bank Idea' : 'Input manual'} ·{' '}
-              {formatDateTime(item.updatedAt)} · modal{' '}
-              {BD_CAPITAL_VERSION_LABELS[item.capitalVersion]}
+              {formatDateTime(item.updatedAt)}
             </p>
           )}
         </div>
@@ -100,24 +98,30 @@ function CaseRow({ item }: { item: BdCaseItemDto }) {
             <span>
               {item.verdict ? (
                 <VerdictBadge verdict={item.verdict} />
+              ) : item.legacy ? (
+                <Badge color="gray">Format lama</Badge>
               ) : (
                 <span className="text-slate-400">—</span>
               )}
             </span>
             <span className="text-slate-700 tabular-nums sm:text-right">
               <span className="text-slate-500 sm:hidden">Modal </span>
-              {item.totalCapital !== null ? rupiahShort(item.totalCapital) : '—'}
+              {item.firstOut !== null ? rupiahShort(item.firstOut) : '—'}
             </span>
             <span
               className={cn(
                 'tabular-nums sm:text-right',
-                item.totalCapital !== null && item.paybackMonth === null
+                item.breakEvenPct !== null && item.breakEvenPct > 100
                   ? 'text-red-600'
                   : 'text-slate-700',
               )}
             >
-              <span className="text-slate-500 sm:hidden">Balik modal </span>
-              {item.totalCapital !== null ? monthText(item.paybackMonth) : '—'}
+              <span className="text-slate-500 sm:hidden">Modal kembali </span>
+              {item.breakEvenPct === null
+                ? '—'
+                : item.breakEvenPct > 100
+                  ? 'tidak kembali'
+                  : `laku ${numberText(item.breakEvenPct)}%`}
             </span>
           </div>
         ) : (
@@ -141,6 +145,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   const navigate = useNavigate();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [ownerWay, setOwnerWay] = useState('');
   const [notes, setNotes] = useState('');
   const [criteria, setCriteria] = useState<BdCriteria | null>(null);
   const defaults = useDefaultCriteria(open);
@@ -156,6 +161,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       const created = await bdService.createCase({
         title,
         description,
+        ownerWay,
         notes,
         ...(criteria ? { criteria } : {}),
       });
@@ -174,7 +180,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       size="lg"
       busy={busy}
       title="Cek Proyeksi baru"
-      description="AI menyusun model bisnis, kebutuhan modal, harga, proyeksi 24 bulan, dan kesimpulan sekaligus. Anda review sekali di akhir."
+      description="AI membandingkan 2–3 cara menjalankannya, menghitung satu putaran, dan mengecek harga pasar. Anda review sekali di akhir."
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
@@ -197,14 +203,23 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         />
         <TextAreaField
           label="Ceritakan idenya"
-          hint="Apa yang dijual, ke siapa, dan bagaimana kira-kira jalannya."
+          hint="Apa yang dijual dan ke siapa."
           rows={5}
           maxLength={BD_DESCRIPTION_MAX}
           value={description}
           error={fieldErrors.description}
           onChange={(event) => setDescription(event.target.value)}
         />
-
+        <TextAreaField
+          label="Cara jalan menurut anda (opsional)"
+          hint="Tulis langkahnya sesuai bayangan anda. Cara ini selalu ikut dihitung dan dibandingkan dengan cara lain."
+          placeholder="Mis. beli kain 1 roll, dijahit konveksi, lalu dijual di marketplace"
+          rows={3}
+          maxLength={BD_NOTES_MAX}
+          value={ownerWay}
+          error={fieldErrors.ownerWay}
+          onChange={(event) => setOwnerWay(event.target.value)}
+        />
         {defaults && (
           <CriteriaChoice
             defaults={defaults}
@@ -280,7 +295,7 @@ export function BdManagerListPage() {
     <>
       <PageHeader
         title="BD Manager AIgent"
-        description="Cek Proyeksi: apakah bisnis ini layak anda jalankan? Model bisnis, kebutuhan modal, harga, proyeksi 24 bulan, dan kesimpulan — mulai dari ide di Bank Idea atau tulis sendiri."
+        description="Cek Proyeksi: apakah bisnis ini layak anda coba, dan lewat cara apa? Dihitung dari satu putaran nyata — mulai dari ide di Bank Idea atau tulis sendiri."
         actions={
           canManage && (
             <Button onClick={() => setCreating(true)}>
@@ -377,9 +392,9 @@ export function BdManagerListPage() {
             aria-hidden="true"
           >
             <span>Ide</span>
-            <span>Rekomendasi</span>
-            <span className="text-right">Modal</span>
-            <span className="text-right">Balik modal</span>
+            <span>Keputusan</span>
+            <span className="text-right">Uang keluar</span>
+            <span className="text-right">Modal kembali</span>
             <span />
           </div>
           <ul>

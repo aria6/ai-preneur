@@ -200,7 +200,7 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     section: 'BD Manager',
     label: 'Lihat BD Manager AIgent',
     description:
-      'Melihat business case: model bisnis, kebutuhan modal, harga, proyeksi, dan kesimpulan.',
+      'Melihat Cek Proyeksi: cara jalan, biaya, harga jual, model bisnis, dan keputusan.',
   },
   {
     key: PERMISSIONS.BD_MANAGER_MANAGE,
@@ -208,7 +208,7 @@ export const PERMISSION_DEFINITIONS: readonly PermissionDefinition[] = [
     section: 'BD Manager',
     label: 'Kelola BD Manager AIgent',
     description:
-      'Menyetujui/merevisi tiap tahap business case, mengubah asumsi angka, dan mengatur Kriteria Proyeksi (menjalankan AI dengan kuota Claude di server).',
+      'Membuat, merevisi, dan menyetujui Cek Proyeksi, mengubah angka, dan mengatur batas penilaian (menjalankan AI dengan kuota Claude di server).',
     requires: PERMISSIONS.BD_MANAGER_VIEW,
     usesAi: true,
   },

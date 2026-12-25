@@ -1,93 +1,77 @@
 import type { BdCaseRow } from '@ai-preneur/database';
 import {
+  bdCriteriaSchema,
   criteriaOf,
-  type BdCapitalContent,
-  type BdCapitalVersion,
+  type BdCalc,
   type BdCaseDto,
   type BdCaseItemDto,
   type BdConclusionContent,
   type BdCriteria,
+  type BdMarketContent,
   type BdModelContent,
-  type BdPricingContent,
-  type BdProjectionContent,
+  type BdPlanContent,
   type BdSettings,
 } from '@ai-preneur/shared';
 
-import { splitUnit, type BdDraft } from './ai/bd-prompts.js';
+import type { BdDraft } from './ai/bd-prompts.js';
 import { computeCase } from './bd.calc.js';
 
-/** Older cases: unit written as a sentence, no note — shown short with the rest as note. */
-function normalizedProjection(projection: BdProjectionContent | null): BdProjectionContent | null {
-  if (!projection) return null;
-  return { ...projection, ...splitUnit(projection.unitLabel, projection.unitNote ?? '') };
-}
+/** Written in the old 24-month format: it has a model but no ways to run it. */
+export const isLegacy = (row: BdCaseRow) => row.plan === null && row.model !== null;
 
-/** Older cases: no stock settings, no "paid before sold" marks (numbers stay the same). */
-function normalizedPricing(pricing: BdPricingContent | null): BdPricingContent | null {
-  if (!pricing) return null;
-  return {
-    ...pricing,
-    stock: pricing.stock ?? null,
-    products: pricing.products.map((product) => ({
-      ...product,
-      costItems: product.costItems.map((item) => ({ ...item, prepaid: item.prepaid ?? false })),
-    })),
-  };
-}
-
+/** The sections of the current format (an old-format conclusion has another shape). */
 export function contentsOf(row: BdCaseRow) {
   return {
+    plan: (row.plan as BdPlanContent | null) ?? null,
+    market: (row.market as BdMarketContent | null) ?? null,
     model: (row.model as BdModelContent | null) ?? null,
-    capital: (row.capital as BdCapitalContent | null) ?? null,
-    pricing: normalizedPricing(row.pricing as BdPricingContent | null),
-    projection: normalizedProjection(row.projection as BdProjectionContent | null),
-    conclusion: (row.conclusion as BdConclusionContent | null) ?? null,
+    conclusion: isLegacy(row) ? null : ((row.conclusion as BdConclusionContent | null) ?? null),
   };
 }
 
-/** The four drafted sections, or null when the draft is not complete. */
+/** The drafted sections, or null when the draft is not complete. */
 export function draftOf(row: BdCaseRow): BdDraft | null {
-  const { model, capital, pricing, projection } = contentsOf(row);
-  return model && capital && pricing && projection ? { model, capital, pricing, projection } : null;
+  const { plan, market, model } = contentsOf(row);
+  return plan && market && model ? { plan, market, model } : null;
 }
 
-/** The case's own Kriteria Proyeksi (older rows: the current defaults). */
+/** The case's own criteria (older rows: the current defaults, keeping the money limits). */
 export function criteriaOfRow(row: BdCaseRow, settings: BdSettings): BdCriteria {
-  return (row.criteria as BdCriteria | null) ?? criteriaOf(settings);
+  const own = { ...criteriaOf(settings), ...(row.criteria as Partial<BdCriteria> | null) };
+  return bdCriteriaSchema.parse(own);
 }
 
-export function calcOf(row: BdCaseRow, criteria: BdCriteria, capitalVersion: BdCapitalVersion) {
-  const { capital, pricing, projection } = contentsOf(row);
-  return computeCase({ capital, pricing, projection, capitalVersion }, criteria);
+export function calcOf(row: BdCaseRow, criteria: BdCriteria): BdCalc | null {
+  const { plan, market, conclusion } = contentsOf(row);
+  return plan && market ? computeCase(plan, market, criteria, conclusion) : null;
 }
 
-/** The capital version the conclusion recommends (Minimal until there is one). */
-export const recommendedVersion = (row: BdCaseRow): BdCapitalVersion =>
-  contentsOf(row).conclusion?.recommendedVersion ?? 'minimal';
-
-export function toItemDto(row: BdCaseRow, settings: BdSettings): BdCaseItemDto {
-  const version = recommendedVersion(row);
-  const normal =
-    calcOf(row, criteriaOfRow(row, settings), version).scenarios?.find(
-      (s) => s.scenario === 'normal',
-    ) ?? null;
+function itemDto(row: BdCaseRow, calc: BdCalc | null): BdCaseItemDto {
+  const recommended = contentsOf(row).conclusion ? (calc?.recommended ?? null) : null;
+  const way = calc?.ways.find((w) => w.ref === recommended?.way);
+  const option = calc?.options.find(
+    (o) => o.way === recommended?.way && o.sale === recommended.sale,
+  );
   return {
     id: row.id,
     title: row.title,
     source: row.source,
     bankIdeaId: row.bankIdeaId,
     status: row.status,
-    verdict: contentsOf(row).conclusion?.verdict ?? null,
+    verdict: recommended?.verdict ?? null,
     phase: row.phase,
-    capitalVersion: version,
+    legacy: isLegacy(row),
     errorMessage: row.errorMessage,
     startedAt: row.startedAt?.toISOString() ?? null,
-    paybackMonth: normal?.paybackMonth ?? null,
-    totalCapital: normal?.totalCapital ?? null,
+    firstOut: way?.firstOut ?? null,
+    breakEvenPct: option?.breakEvenPct ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
 }
+
+export const toItemDto = (row: BdCaseRow, settings: BdSettings): BdCaseItemDto =>
+  itemDto(row, calcOf(row, criteriaOfRow(row, settings)));
 
 export function toCaseDto(
   row: BdCaseRow,
@@ -95,17 +79,18 @@ export function toCaseDto(
   queuePosition: number | null,
 ): BdCaseDto {
   const criteria = criteriaOfRow(row, settings);
+  const calc = calcOf(row, criteria);
+  const old = isLegacy(row) ? (row.conclusion as { summary?: unknown } | null) : null;
   return {
-    ...toItemDto(row, settings),
+    ...itemDto(row, calc),
     description: row.description,
+    ownerWay: row.ownerWay,
     notes: row.notes,
     ...contentsOf(row),
+    legacySummary: typeof old?.summary === 'string' ? old.summary : null,
     conclusionStale: row.conclusionStale,
     criteria,
-    calcByVersion: {
-      minimal: calcOf(row, criteria, 'minimal'),
-      ideal: calcOf(row, criteria, 'ideal'),
-    },
+    calc,
     queuePosition,
     approvedAt: row.approvedAt?.toISOString() ?? null,
   };

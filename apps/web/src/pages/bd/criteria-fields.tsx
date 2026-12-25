@@ -1,6 +1,6 @@
 import {
+  BD_CAREFUL_SOLD_PCT,
   BD_DEFAULT_SETTINGS,
-  BD_PROJECTION_MONTHS,
   criteriaOf,
   type BdCriteria,
 } from '@ai-preneur/shared';
@@ -11,7 +11,8 @@ import type { FieldErrors } from '../../lib/errors';
 import * as bdService from '../../services/bd.service';
 import { NumberInput, rupiah } from './bd-ui';
 
-const months = (value: number) => Math.max(1, Math.min(BD_PROJECTION_MONTHS, Math.round(value)));
+const within = (value: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, Math.round(value)));
 
 /** A setting: title + explanation on the left, control on the right. */
 export function SettingRow({
@@ -56,7 +57,7 @@ function OptionalAmount({
           checked={value !== null}
           onChange={(event) => onChange(event.target.checked ? 0 : null)}
         />
-        Dicek
+        Isi
       </label>
       {value !== null && (
         <NumberInput label={label} prefix="Rp" value={value} onChange={onChange} />
@@ -66,8 +67,8 @@ function OptionalAmount({
 }
 
 /**
- * The four Kriteria Proyeksi. Field errors are looked up as `${errorPrefix}<field>`
- * (e.g. "criteria.paybackNormalMaxMonths" when sent inside a create request).
+ * "Batas anda": the four limits. Field errors are looked up as `${errorPrefix}<field>`
+ * (e.g. "criteria.maxBreakEvenPct" when sent inside a create request).
  */
 export function CriteriaFields({
   value,
@@ -85,47 +86,47 @@ export function CriteriaFields({
   return (
     <div>
       <SettingRow
-        title="Balik modal — skenario normal"
-        description="Paling lama berapa bulan sampai uang yang dikeluarkan kembali, kalau penjualan berjalan seperti perkiraan."
-        error={error('paybackNormalMaxMonths')}
+        title="Modal putaran kembali saat laku"
+        description="Paling banyak berapa persen barang harus laku supaya biaya satu putaran kembali. Makin kecil makin aman: 70% berarti masih aman walau 30% tidak laku."
+        error={error('maxBreakEvenPct')}
       >
         <NumberInput
-          label="Batas balik modal skenario normal"
-          suffix="bulan"
-          value={value.paybackNormalMaxMonths}
-          onChange={(n) => set({ paybackNormalMaxMonths: months(n) })}
+          label="Batas modal putaran kembali"
+          suffix="%"
+          value={value.maxBreakEvenPct}
+          onChange={(n) => set({ maxBreakEvenPct: within(n, 1, 100) })}
         />
       </SettingRow>
       <SettingRow
-        title="Balik modal — skenario pesimis"
-        description="Batas kalau penjualan lebih lambat dari perkiraan."
-        error={error('paybackPessimisticMaxMonths')}
+        title="Biaya awal kembali"
+        description={`Paling lama berapa bulan biaya awal sekali (alat, sampel, izin) kembali, kalau tiap putaran laku ${BD_CAREFUL_SOLD_PCT}%.`}
+        error={error('maxRecoverMonths')}
       >
         <NumberInput
-          label="Batas balik modal skenario pesimis"
+          label="Batas biaya awal kembali"
           suffix="bulan"
-          value={value.paybackPessimisticMaxMonths}
-          onChange={(n) => set({ paybackPessimisticMaxMonths: months(n) })}
+          value={value.maxRecoverMonths}
+          onChange={(n) => set({ maxRecoverMonths: within(n, 1, 60) })}
         />
       </SettingRow>
       <SettingRow
-        title="Modal maksimal"
-        description="Uang paling banyak yang siap dikeluarkan (modal awal + modal kerja sampai untung). Tidak dicentang = tidak dicek."
+        title="Uang yang siap hilang"
+        description="Uang paling banyak yang siap anda keluarkan untuk putaran pertama, dan ikhlas kalau tidak kembali. Tidak dicentang = tidak dicek."
         error={error('maxCapital')}
       >
         <OptionalAmount
-          label="Modal maksimal"
+          label="Uang yang siap hilang"
           value={value.maxCapital}
           onChange={(maxCapital) => set({ maxCapital })}
         />
       </SettingRow>
       <SettingRow
-        title="Target laba bulanan"
-        description={`Laba per bulan yang diharapkan setelah bisnis berjalan (dicek di bulan ke-${BD_PROJECTION_MONTHS}, skenario normal). Tidak dicentang = tidak dicek.`}
+        title="Target untung per bulan"
+        description="Dipakai menghitung mundur: berapa yang harus laku per bulan untuk mencapainya. Tidak menentukan lolos atau tidak."
         error={error('targetMonthlyProfit')}
       >
         <OptionalAmount
-          label="Target laba bulanan"
+          label="Target untung per bulan"
           value={value.targetMonthlyProfit}
           onChange={(targetMonthlyProfit) => set({ targetMonthlyProfit })}
         />
@@ -137,10 +138,10 @@ export function CriteriaFields({
 /** One line per criterion, for showing the defaults. */
 export function criteriaSummary(criteria: BdCriteria): string[] {
   return [
-    `Balik modal normal ≤ ${criteria.paybackNormalMaxMonths} bulan`,
-    `Balik modal pesimis ≤ ${criteria.paybackPessimisticMaxMonths} bulan`,
-    `Modal maksimal: ${criteria.maxCapital !== null ? rupiah(criteria.maxCapital) : 'tidak dicek'}`,
-    `Target laba bulanan: ${criteria.targetMonthlyProfit !== null ? rupiah(criteria.targetMonthlyProfit) : 'tidak dicek'}`,
+    `Modal putaran kembali saat laku ≤ ${criteria.maxBreakEvenPct}%`,
+    `Biaya awal kembali ≤ ${criteria.maxRecoverMonths} bulan`,
+    `Uang yang siap hilang: ${criteria.maxCapital !== null ? rupiah(criteria.maxCapital) : 'tidak dicek'}`,
+    `Target untung per bulan: ${criteria.targetMonthlyProfit !== null ? rupiah(criteria.targetMonthlyProfit) : 'tidak diisi'}`,
   ];
 }
 
@@ -179,7 +180,7 @@ export function CriteriaChoice({
   );
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium text-slate-700">Kriteria Proyeksi</p>
+      <p className="text-sm font-medium text-slate-700">Batas anda</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         {option(false, 'Pakai default')}
         {option(true, 'Atur sendiri')}

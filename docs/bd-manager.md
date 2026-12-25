@@ -1,68 +1,69 @@
 # BD Manager AIgent: Cek Proyeksi (Business Development AIgency)
 
-Menjawab satu pertanyaan owner: **apakah bisnis ini layak saya jalankan?** Satu Cek Proyeksi =
-satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak lewat PM HQ.
+Menjawab satu pertanyaan owner: **apakah bisnis ini layak saya coba, dan lewat cara apa?** Satu Cek
+Proyeksi = satu ide, disusun AI sekali jalan dan di-review owner **sekali di akhir**. Tidak lewat PM HQ.
+
+Cara berpikirnya seperti business developer: tidak meramal penjualan bulanan, tapi merinci **satu
+putaran** nyata (sekali produksi, satu panen, satu bulan operasi), membandingkan beberapa cara
+menjalankannya, mengecek harga pasar, lalu membatasi rugi (discovery-driven planning + affordable loss).
 
 - Menu: **Business Development AIgency** → **BD Manager AIgent** (`/bd/manager`, detail
-  `/bd/manager/:id`) dan **Kriteria Proyeksi** (`/bd/settings`)
-- Pintu masuk: tombol **Cek Proyeksi** di detail ide Bank Idea (ide + riset Bank Idea jadi bahan,
-  tidak diriset ulang), atau **Cek Proyeksi baru** di BD Manager (judul + cerita ide + catatan)
+  `/bd/manager/:id`) dan **Pengaturan** (`/bd/settings`)
+- Pintu masuk: tombol **Cek Proyeksi** di detail ide Bank Idea, atau **Cek Proyeksi baru** di BD
+  Manager. Keduanya punya isian **Cara jalan menurut anda** (`owner_way`) yang selalu ikut dibandingkan.
 - Backend: `apps/api/src/modules/business-development/` · API `/api/bd` · kontrak
-  `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings` (migrasi `0034_business_development`)
+  `packages/shared/src/schemas/bd.ts` · tabel `bd_cases`, `bd_settings`
 - Permission: `bd.manager.view`, `bd.manager.manage`
 - Worker sendiri memakai slot AI bersama (Claude CLI yang sama dengan Bank Idea; satu job AI
-  se-platform). **Nonaktifkan AI** dan **batas waktu draf** diatur di halaman Pengaturan (`bd_settings`),
-  bukan `.env`.
+  se-platform). Jeda AI dan batas waktu draf diatur di halaman Pengaturan (`bd_settings`), bukan `.env`.
+
+## Isi satu Cek Proyeksi
+
+| Bagian                       | Isi                                                                                                                                |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `plan` Cara Jalan & Biaya    | 2–3 cara (`ways`): langkah, hasil satu putaran, biaya `cycle` (tiap putaran), `once` (sekali di awal), `optional` (tidak dihitung) |
+| `market` Harga & Cara Jual   | cara jual (`sales`): harga + potongan; harga pesaing                                                                               |
+| `model` Model Bisnis         | value proposition, pembeli, dst. (Daftar / Canvas)                                                                                 |
+| `conclusion` Keputusan & Tes | saran AI, tes termurah berurutan, kapan berhenti, risiko                                                                           |
+
+Tiap harga bertanda **Ada sumber** (tautan), **Perkiraan AI**, atau **Input anda**. "Ada sumber" tanpa
+tautan otomatis jadi perkiraan. Perkiraan yang ≥ 15% dari uang keluar tampil sebagai "Perlu ditanya dulu".
 
 ## Alur
 
-1. Case dibuat → `queued`. Worker mengambilnya (`running`) dan menjalankan **dua panggilan AI**:
-   1. **Draf** (web search, ~10 pencarian): model bisnis (termasuk kegiatan utama, sumber daya
-      utama, hubungan dengan pembeli — tampilan **Canvas** 9 kotak BMC), kebutuhan modal versi Minimal & Menengah,
-      sistem harga & margin, asumsi penjualan 24 bulan (3 skenario). Disimpan dulu, lalu
-   2. **Kesimpulan** (tanpa tool): Lanjut / Layak bersyarat / Stop, alasan, risiko (level, dampak,
-      mitigasi), dan langkah validasi berurutan dengan ukuran lolos. Ketidakpastian riset meja
-      dijawab lewat langkah validasi, bukan daftar keterbatasan.
-2. Status `review`. Owner membaca semua bagian (tab), dan bisa:
-   - **Ubah / Ubah angka** (model, modal, harga, proyeksi) → semua total dihitung ulang seketika;
-     kesimpulan ditandai usang → **Perbarui kesimpulan** (hanya panggilan kesimpulan, cepat)
-   - tombol **Lihat dengan modal Minimal / Menengah** mengganti semua angka di halaman (angka kunci,
-     modal, proyeksi, kriteria) — hanya tampilan, tidak menyimpan apa pun
-   - **Minta revisi** (catatan) → draf + kesimpulan disusun ulang
-   - **Setujui** → `completed`. Mengubah angka setelah disetujui mengembalikan ke `review`.
+1. Case dibuat → `queued`. Worker menjalankan dua panggilan AI: **draf** (web search: `plan`, `market`,
+   `model`; disimpan dulu), lalu **kesimpulan** (tanpa tool, dari angka yang sudah dihitung).
+2. Status `review`: owner bisa **Ubah angka** (dihitung ulang seketika, kesimpulan ditandai usang →
+   **Perbarui kesimpulan**), **Ubah batas**, **Minta revisi**, atau **Setujui**. Pilihan cara jalan dan
+   cara jual di halaman hanya mengganti tampilan.
 3. Gagal → `failed` + "Coba lagi" (kesimpulan yang gagal tidak mengulang draf).
 
-## Angka: dihitung kode, bukan AI
+## Angka: dihitung kode, bukan AI (`bd.calc.ts`)
 
-`business-development/bd.calc.ts` (deterministik): total modal per versi, HPP & margin per
-tingkat harga, harga/HPP rata-rata per unit (tertimbang porsi penjualan), lalu tabel 24 bulan per
-skenario — unit = `start × (1+growth)^(bulan−1)` dibatasi `maxUnits`; laba = unit × (harga − HPP) −
-biaya tetap; kas kumulatif = laba sejauh ini − (peralatan + peluncuran) − uang di stok. Semua dihitung untuk **kedua versi modal** (`calcByVersion`); batas penjualan per bulan bisa
-beda per versi (`maxUnits` Minimal, `maxUnitsMenengah` Menengah). Kesimpulan membahas kedua versi dan
-memberi `recommendedVersion` (dipakai sebagai tampilan awal dan angka di daftar). Hasil: bulan mulai untung bulanan,
-**balik modal** (kas ≥ 0; uang yang masih di stok belum dianggap kembali), **modal kerja** = kebutuhan kas terdalam (stok + rugi awal) + 1 bulan biaya tetap,
-total modal, laba bulan terakhir.
+Untuk tiap gabungan cara jalan × cara jual:
 
-**Modal stok** (`pricing.stock`, null = jasa/digital tanpa stok): barang untuk bulan berikutnya sudah
-dibayar di akhir bulan berjalan. Uang di stok = biaya HPP yang ditandai `prepaid` × (maks(minimum
-produksi, unit × lama uang kembali) − bagian yang dibayar lunas pre-order). Ini kebutuhan kas, bukan
-biaya tambahan: laba tetap dihitung dari HPP. Case lama tanpa isian ini menghasilkan angka yang sama.
+- uang keluar putaran pertama = biaya putaran + biaya awal (= rugi maksimal); biaya per unit = biaya
+  putaran ÷ hasil
+- untung per unit = harga × (1 − potongan) − biaya tetap per unit − biaya per unit; harga minimum
+- modal kembali (berapa % harus laku), hasil kalau laku 100% / 80% / 50%
+- hitung mundur: unit per bulan untuk mencapai target untung
 
-**Batas aman HPP** (`calc.maxHpp`): HPP rata-rata tertinggi yang masih meloloskan kedua target balik
-modal; kenaikan HPP dianggap berasal dari bahan/produksi, jadi ikut menaikkan uang stok.
+**Hasil** (dihitung, bukan ditulis AI): **Jangan** bila rugi di tiap unit atau ada penghalang yang tidak
+bisa diselesaikan; **Coba** bila semua batas lolos; selain itu **Ubah caranya**. Gabungan yang disarankan
+AI dipakai selama tidak ada gabungan lain dengan hasil lebih baik.
 
-## Kriteria Proyeksi per Cek Proyeksi
+## Batas anda (`criteria`)
 
-Tiap case menyimpan kriterianya sendiri (`bd_cases.criteria`): saat dibuat
-(dari Bank Idea atau manual) owner memilih **Pakai default** (disalin dari Pengaturan) atau **Atur
-sendiri**; di halaman detail ada **Ubah kriteria** (dihitung ulang seketika, kesimpulan ditandai usang).
-Mengubah Pengaturan hanya memengaruhi Cek Proyeksi baru.
+Modal putaran kembali saat laku ≤ 70%, biaya awal kembali ≤ 12 bulan (dihitung kalau tiap putaran laku
+80%), uang yang siap hilang (opsional), target untung per bulan (opsional, hanya untuk hitung mundur).
+Ditambah dua pemeriksaan tetap: untung per unit > 0 dan harga jual tidak di atas pesaing termahal.
+Default di Pengaturan disalin saat case dibuat; tiap case bisa punya batas sendiri.
 
-## Pengaturan
+## Case format lama
 
-Satu baris `bd_settings`: nonaktifkan AI (jeda pekerja), batas waktu draf (default 15 menit, 5–60), dan Kriteria Proyeksi **default** — balik modal maks skenario normal (default 12 bulan) dan pesimis (24
-bulan), modal maksimal (opsional), target laba bulanan di bulan ke-24 (opsional). Dicek kode,
-diberikan ke AI kesimpulan, ditampilkan Lolos/Tidak lolos.
+Sebelum format ini, Cek Proyeksi berisi proyeksi 24 bulan dengan modal Minimal/Menengah. Case lama tetap
+bisa dibuka (kesimpulan lamanya tampil) dan ditandai "Format lama"; **Hitung ulang** menyusunnya di format
+baru. Kolom lama (`capital`, `pricing`, `projection`, `payback_*`) dibiarkan di database, tidak dibaca lagi.
 
 ## Riwayat
 

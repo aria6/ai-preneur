@@ -68,6 +68,7 @@ export function createBdWorker(deps: {
       const base: BdCaseInput = {
         title: row.title,
         description: row.description,
+        ownerWay: row.ownerWay,
         notes: row.notes,
         ideaBrief: row.bankIdeaId ? await ideas.brief(row.bankIdeaId) : null,
       };
@@ -79,28 +80,29 @@ export function createBdWorker(deps: {
         const result = await ai.draft(
           {
             ...base,
-            revision:
-              draft && row.revisionNote ? { previous: draft, note: row.revisionNote } : null,
+            revision: row.revisionNote ? { previous: draft, note: row.revisionNote } : null,
           },
           { timeoutMs: settings.draftTimeoutMinutes * 60_000, signal: controller.signal },
         );
         draft = result.draft;
         meta.draft = result.meta;
         // Saved before the conclusion: a failed conclusion is retried without redoing it.
-        await repo.updateCase(row.id, { ...draft, phase: 'conclusion', revisionNote: null });
+        await repo.updateCase(row.id, {
+          ...draft,
+          conclusion: null,
+          phase: 'conclusion',
+          revisionNote: null,
+        });
       }
 
       const criteria = criteriaOfRow(row, settings);
-      const calcs = {
-        minimal: computeCase({ ...draft, capitalVersion: 'minimal' }, criteria),
-        ideal: computeCase({ ...draft, capitalVersion: 'ideal' }, criteria),
-      };
       const rewrite = row.phase === 'conclusion';
       const { conclusion, meta: conclusionMeta } = await ai.conclusion(
         {
           ...base,
           draft,
-          calcs,
+          calc: computeCase(draft.plan, draft.market, criteria, null),
+          criteria,
           previous: rewrite ? contentsOf(row).conclusion : null,
           note: rewrite ? row.revisionNote : null,
         },

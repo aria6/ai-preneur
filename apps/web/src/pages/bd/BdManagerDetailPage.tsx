@@ -1,13 +1,9 @@
 import {
-  BD_CAPITAL_VERSION_LABELS,
-  BD_CAPITAL_VERSIONS,
   BD_EDITABLE_STAGES,
   BD_STAGE_LABELS,
   BD_STAGES,
   PERMISSIONS,
-  type BdCalc,
   type BdCriteria,
-  type BdCapitalVersion,
   type BdCaseDto,
   type BdEditableStage,
   type BdStage,
@@ -28,17 +24,25 @@ import { useBackOrigin, withOrigin } from '../../lib/back-origin';
 import { formatDateTime } from '../../lib/format';
 import * as bdService from '../../services/bd.service';
 import { ReviseForm } from '../pm-hq/pm-ui';
-import { CaseStatusBadge, monthText, rupiah, Stat, VerdictBadge } from './bd-ui';
-import { CapitalEditor, ModelEditor, PricingEditor, ProjectionEditor } from './stage-editors';
 import {
-  CapitalView,
+  CaseStatusBadge,
+  numberText,
+  pick,
+  rupiah,
+  Stat,
+  VerdictBadge,
+  type Picked,
+} from './bd-ui';
+import { MarketEditor, ModelEditor, PlanEditor } from './stage-editors';
+import {
+  CheckList,
   ConclusionView,
-  CriteriaList,
+  MarketView,
   ModelView,
-  PricingView,
-  ProjectionView,
+  OutcomeTable,
+  PlanView,
 } from './stage-views';
-import { CriteriaFields, criteriaSummary } from './criteria-fields';
+import { CriteriaFields } from './criteria-fields';
 import { useBdCase } from './use-bd-case';
 
 const isEditable = (stage: BdStage): stage is BdEditableStage =>
@@ -50,26 +54,22 @@ const settled = (row: BdCaseDto) => row.status === 'review' || row.status === 'c
 function SectionBody({
   row,
   stage,
-  version,
+  picked,
   modelActions,
 }: {
   row: BdCaseDto;
   stage: BdStage;
-  version: BdCapitalVersion;
+  picked: Picked;
   /** Model tab: its Ubah button sits on the Daftar/Canvas row. */
   modelActions?: React.ReactNode;
 }) {
-  const calc = row.calcByVersion[version];
-  if (stage === 'model' && row.model)
-    return <ModelView model={row.model} calc={calc} actions={modelActions} />;
-  if (stage === 'capital' && row.capital)
-    return <CapitalView capital={row.capital} calc={calc} version={version} />;
-  if (stage === 'pricing' && row.pricing)
-    return <PricingView pricing={row.pricing} calc={calc} version={version} />;
-  if (stage === 'projection' && row.projection)
-    return <ProjectionView projection={row.projection} calc={calc} version={version} />;
   if (stage === 'conclusion' && row.conclusion)
-    return <ConclusionView conclusion={row.conclusion} calc={calc} />;
+    return <ConclusionView conclusion={row.conclusion} />;
+  if (stage === 'plan' && row.plan) return <PlanView plan={row.plan} picked={picked} />;
+  if (stage === 'market' && row.plan && row.market && row.calc)
+    return <MarketView plan={row.plan} market={row.market} calc={row.calc} picked={picked} />;
+  if (stage === 'model' && row.model)
+    return <ModelView model={row.model} picked={picked} actions={modelActions} />;
   return <p className="text-sm text-slate-500">Bagian ini belum disusun.</p>;
 }
 
@@ -115,93 +115,109 @@ function EditModal({
           Setelah disimpan, perbarui kesimpulan supaya rekomendasinya ikut angka terbaru.
         </Alert>
       )}
+      {stage === 'plan' && <PlanEditor value={draft as never} onChange={setDraft} />}
+      {stage === 'market' && <MarketEditor value={draft as never} onChange={setDraft} />}
       {stage === 'model' && <ModelEditor value={draft as never} onChange={setDraft} />}
-      {stage === 'capital' && <CapitalEditor value={draft as never} onChange={setDraft} />}
-      {stage === 'pricing' && <PricingEditor value={draft as never} onChange={setDraft} />}
-      {stage === 'projection' && <ProjectionEditor value={draft as never} onChange={setDraft} />}
     </Modal>
   );
 }
 
-/** Minimal / Menengah switch for the whole page (view only; nothing is saved). */
-function VersionSwitch({
-  version,
-  recommended,
+/** Chooses what the page shows (view only; nothing is saved). */
+function OptionSwitch({
+  label,
+  options,
+  value,
+  advised,
   onChange,
 }: {
-  version: BdCapitalVersion;
-  recommended: BdCapitalVersion | null;
-  onChange: (version: BdCapitalVersion) => void;
+  label: string;
+  options: readonly { ref: string; name: string }[];
+  value: string;
+  advised: string;
+  onChange: (ref: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span className="text-xs text-slate-500">Lihat dengan modal</span>
-      <div
-        className="flex rounded-lg border border-slate-300 bg-white p-0.5"
-        role="group"
-        aria-label="Lihat semua angka dengan versi modal"
-      >
-        {BD_CAPITAL_VERSIONS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={version === v}
-            onClick={() => onChange(v)}
-            className={cn(
-              'inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-xs',
-              version === v
-                ? 'bg-primary-600 font-medium text-white'
-                : 'text-slate-600 hover:bg-slate-100',
-            )}
-          >
-            {BD_CAPITAL_VERSION_LABELS[v]}
-            {recommended === v && (
-              <span
-                className={cn(
-                  'rounded px-1 text-[10px] font-semibold uppercase',
-                  version === v ? 'bg-white/25' : 'bg-emerald-100 text-emerald-800',
-                )}
-              >
-                Disarankan
-              </span>
-            )}
-          </button>
-        ))}
+    <div>
+      <p className="mb-1.5 text-xs text-slate-500">{label}</p>
+      <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
+        {options.map((option) => {
+          const active = option.ref === value;
+          return (
+            <button
+              key={option.ref}
+              type="button"
+              aria-pressed={active}
+              onClick={() => onChange(option.ref)}
+              className={cn(
+                'inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 py-1 text-left text-xs',
+                active
+                  ? 'border-primary-600 bg-primary-600 font-medium text-white'
+                  : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50',
+              )}
+            >
+              {option.name}
+              {option.ref === advised && (
+                <span
+                  className={cn(
+                    'rounded px-1 text-[10px] font-semibold uppercase',
+                    active ? 'bg-white/25' : 'bg-emerald-100 text-emerald-800',
+                  )}
+                >
+                  Disarankan
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function KeyNumbers({ calc, version }: { calc: BdCalc; version: BdCapitalVersion }) {
-  if (!calc.capital) return null;
-  const normal = calc.scenarios?.find((s) => s.scenario === 'normal');
+function KeyNumbers({ picked }: { picked: Picked }) {
+  const { way, wayCalc, sale, option, unit } = picked;
+  const comesBack = option.breakEvenPct !== null && option.breakEvenPct <= 100;
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <Stat
-        label="Modal awal"
-        value={rupiah(calc.capital[version].upfront)}
-        hint="Peralatan, setup, peluncuran"
-      />
-      <Stat
-        label="Total modal (normal)"
-        value={normal ? rupiah(normal.totalCapital) : '—'}
+        label="Uang keluar putaran pertama"
+        value={rupiah(wayCalc.firstOut)}
         hint={
-          normal && normal.stockCapital > 0
-            ? `Termasuk stok ${rupiah(normal.stockCapital)} dan biaya berjalan`
-            : 'Termasuk modal kerja sampai untung'
+          wayCalc.once > 0
+            ? `Rugi maksimal. ${rupiah(wayCalc.cycle)} per putaran + ${rupiah(wayCalc.once)} sekali di awal`
+            : 'Rugi maksimal kalau tidak ada yang laku'
         }
       />
-      <Stat label="Mulai untung bulanan" value={normal ? monthText(normal.profitableMonth) : '—'} />
       <Stat
-        label="Balik modal (normal)"
-        value={normal ? monthText(normal.paybackMonth) : '—'}
-        tone={normal ? (normal.paybackMonth !== null ? 'good' : 'bad') : 'default'}
+        label={`Biaya per ${unit}`}
+        value={rupiah(wayCalc.unitCost)}
+        hint={`${way.cycleLabel} jadi ${numberText(way.output)} ${unit}`}
+      />
+      <Stat
+        label={`Untung bersih per ${unit}`}
+        value={rupiah(option.profitPerUnit)}
+        hint={`Dijual ${rupiah(sale.price)}, diterima ${rupiah(option.netPerUnit)}`}
+        tone={option.profitPerUnit > 0 ? 'good' : 'bad'}
+      />
+      <Stat
+        label="Modal putaran kembali"
+        value={
+          comesBack
+            ? `Laku ${numberText(option.breakEvenUnits!)} dari ${numberText(way.output)}`
+            : 'Tidak kembali'
+        }
+        hint={
+          comesBack && wayCalc.once > 0
+            ? `Putaran pertama: ${numberText(option.firstBreakEvenUnits!)} ${unit}, termasuk biaya awal`
+            : undefined
+        }
+        tone={comesBack ? 'default' : 'bad'}
       />
     </div>
   );
 }
 
-/** This case's Kriteria Proyeksi (other cases and the defaults are not touched). */
+/** This case's limits (other cases and the defaults are not touched). */
 function CriteriaModal({
   initial,
   busy,
@@ -224,7 +240,7 @@ function CriteriaModal({
       onClose={onClose}
       size="lg"
       busy={busy}
-      title="Ubah Kriteria Proyeksi"
+      title="Ubah batas anda"
       description="Hanya untuk Cek Proyeksi ini. Lolos/Tidak lolos langsung dihitung ulang."
       footer={
         <>
@@ -243,7 +259,7 @@ function CriteriaModal({
       {error && <Alert className="mb-4">{error}</Alert>}
       {hasConclusion && (
         <Alert variant="info" className="mb-2">
-          Kriteria ikut menentukan rekomendasi, jadi setelah disimpan perbarui kesimpulannya.
+          Batas ini menentukan hasilnya, jadi setelah disimpan perbarui kesimpulannya.
         </Alert>
       )}
       <CriteriaFields value={criteria} onChange={setCriteria} />
@@ -261,8 +277,8 @@ export function BdManagerDetailPage() {
   // Opened from a Bank Idea idea: "Kembali" returns there.
   const back = useBackOrigin({ to: '/bd/manager', label: 'BD Manager AIgent' });
   const [tab, setTab] = useState<BdStage>('conclusion');
-  // Which capital version the page shows (view only); defaults to the recommended one.
-  const [pickedVersion, setPickedVersion] = useState<BdCapitalVersion | null>(null);
+  // Which way to run / sell the page shows (view only); defaults to the advised one.
+  const [asked, setAsked] = useState<{ way?: string; sale?: string }>({});
   const [editing, setEditing] = useState<BdEditableStage | null>(null);
   const [revising, setRevising] = useState(false);
   const [editingCriteria, setEditingCriteria] = useState(false);
@@ -279,9 +295,8 @@ export function BdManagerDetailPage() {
     );
 
   const row = detail.case;
-  const recommended = row.conclusion?.recommendedVersion ?? null;
-  const version = pickedVersion ?? recommended ?? 'minimal';
-  const calc = row.calcByVersion[version];
+  const calc = row.calc;
+  const picked = row.plan && row.market && calc ? pick(row.plan, row.market, calc, asked) : null;
   const working = row.status === 'queued' || row.status === 'running';
   const ready = settled(row);
   const canAct = canManage && ready;
@@ -341,7 +356,7 @@ export function BdManagerDetailPage() {
               <Icon name="edit" className="size-4" /> Minta revisi
             </Button>
           )}
-          {canManage && row.status === 'review' && (
+          {canManage && row.status === 'review' && !row.legacy && (
             <Button
               loading={busy === 'approve'}
               disabled={row.conclusionStale || busy !== null}
@@ -417,7 +432,7 @@ export function BdManagerDetailPage() {
               {row.status === 'running'
                 ? row.phase === 'conclusion'
                   ? 'AI sedang menulis kesimpulan dari angka terbaru'
-                  : 'AI sedang menyusun model bisnis, modal, harga, dan proyeksi'
+                  : 'AI sedang membandingkan cara jalan dan mengecek harga pasar'
                 : row.queuePosition
                   ? `Menunggu giliran AI · ${row.queuePosition} antrean di depan`
                   : 'Menunggu giliran AI'}
@@ -425,7 +440,7 @@ export function BdManagerDetailPage() {
             <p className="text-xs text-slate-500">
               {row.phase === 'conclusion'
                 ? 'Biasanya kurang dari 1 menit.'
-                : 'Biasanya 5–15 menit (riset harga & patokan). Halaman ini diperbarui otomatis; boleh ditinggal.'}
+                : 'Biasanya 5–15 menit (riset harga). Halaman ini diperbarui otomatis; boleh ditinggal.'}
             </p>
           </div>
         </Card>
@@ -470,57 +485,114 @@ export function BdManagerDetailPage() {
         </Alert>
       )}
 
-      {row.model === null ? (
-        <Card className="p-5 text-sm text-slate-600">
-          <p className="font-medium text-slate-900">Yang dicek</p>
-          <p className="mt-1 whitespace-pre-line">{row.description}</p>
-          {row.notes && <p className="mt-2 text-slate-500">Catatan: {row.notes}</p>}
+      {row.legacy && ready && (
+        <Alert variant="info" className="mb-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              Cek Proyeksi ini memakai format lama (proyeksi 24 bulan). Hitung ulang untuk mendapat
+              cara jalan, hitungan satu putaran, dan keputusan format baru.
+            </span>
+            {canManage && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={busy === 'recalculate'}
+                onClick={() => void act('recalculate', () => bdService.recalculateCase(id))}
+              >
+                <Icon name="refresh" className="size-4" /> Hitung ulang
+              </Button>
+            )}
+          </div>
+        </Alert>
+      )}
+
+      {!row.plan || !row.market || !calc || !picked ? (
+        <Card className="space-y-4 p-5 text-sm text-slate-600">
+          <div>
+            <p className="font-medium text-slate-900">Yang dicek</p>
+            <p className="mt-1 whitespace-pre-line">{row.description}</p>
+            {row.ownerWay && (
+              <p className="mt-2 whitespace-pre-line text-slate-500">
+                Cara jalan menurut anda: {row.ownerWay}
+              </p>
+            )}
+            {row.notes && <p className="mt-2 text-slate-500">Catatan: {row.notes}</p>}
+          </div>
+          {row.legacySummary && (
+            <div>
+              <p className="font-medium text-slate-900">Kesimpulan lama</p>
+              <p className="mt-1 whitespace-pre-line">{row.legacySummary}</p>
+            </div>
+          )}
         </Card>
       ) : (
         <div className="space-y-5">
-          <Card className="space-y-4 p-5">
+          <Card className="space-y-5 p-5">
             {row.conclusion && (
               <div>
                 <div className="mb-2 flex items-center gap-2">
-                  <h2 className="font-semibold text-slate-900">Kesimpulan</h2>
-                  <VerdictBadge verdict={row.conclusion.verdict} />
+                  <h2 className="font-semibold text-slate-900">Keputusan</h2>
+                  <VerdictBadge verdict={calc.recommended.verdict} />
                 </div>
+                {row.conclusion.blocker && (
+                  <p className="mb-2 text-sm font-medium text-red-700">
+                    Penghalang: {row.conclusion.blocker}
+                  </p>
+                )}
                 <p className="text-sm whitespace-pre-line text-slate-700">
                   {row.conclusion.summary}
                 </p>
               </div>
             )}
-            {calc.capital && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-semibold text-slate-900">Angka kunci</h2>
-                  <VersionSwitch
-                    version={version}
-                    recommended={recommended}
-                    onChange={setPickedVersion}
-                  />
-                </div>
-                <KeyNumbers calc={calc} version={version} />
+            <div className="space-y-3">
+              <h2 className="font-semibold text-slate-900">Hitungan satu putaran</h2>
+              <div className="grid gap-3 lg:grid-cols-2">
+                <OptionSwitch
+                  label="Cara jalan"
+                  options={row.plan.ways.map((w) => ({
+                    ref: w.ref,
+                    name: w.fromOwner ? `${w.name} (cara anda)` : w.name,
+                  }))}
+                  value={picked.way.ref}
+                  advised={calc.recommended.way}
+                  onChange={(way) => setAsked((current) => ({ ...current, way }))}
+                />
+                <OptionSwitch
+                  label="Cara jual"
+                  options={row.market.sales.map((s) => ({
+                    ref: s.ref,
+                    name: `${s.name} · ${rupiah(s.price)}`,
+                  }))}
+                  value={picked.sale.ref}
+                  advised={calc.recommended.sale}
+                  onChange={(sale) => setAsked((current) => ({ ...current, sale }))}
+                />
               </div>
-            )}
+              <KeyNumbers picked={picked} />
+              <OutcomeTable picked={picked} />
+              {picked.option.target && row.criteria.targetMonthlyProfit !== null && (
+                <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                  Untuk untung {rupiah(row.criteria.targetMonthlyProfit)} per bulan, anda perlu
+                  menjual{' '}
+                  <span className="font-semibold">
+                    {numberText(picked.option.target.units)} {picked.unit} per bulan
+                  </span>{' '}
+                  ({numberText(picked.option.target.rounds)} putaran).
+                </p>
+              )}
+            </div>
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-900">Kriteria Proyeksi</h3>
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  Dibanding batas anda <VerdictBadge verdict={picked.option.verdict} />
+                </h3>
                 {canManage && (ready || row.status === 'failed') && (
                   <Button size="sm" variant="secondary" onClick={() => setEditingCriteria(true)}>
-                    <Icon name="edit" className="size-4" /> Ubah kriteria
+                    <Icon name="edit" className="size-4" /> Ubah batas
                   </Button>
                 )}
               </div>
-              {calc.criteria ? (
-                <CriteriaList criteria={calc.criteria} />
-              ) : (
-                <ul className="space-y-0.5 text-xs text-slate-600">
-                  {criteriaSummary(row.criteria).map((line) => (
-                    <li key={line}>{line}</li>
-                  ))}
-                </ul>
-              )}
+              <CheckList checks={picked.option.checks} />
             </div>
           </Card>
 
@@ -555,7 +627,7 @@ export function BdManagerDetailPage() {
               <SectionBody
                 row={row}
                 stage={tab}
-                version={version}
+                picked={picked}
                 modelActions={tab === 'model' ? editButton : null}
               />
             </div>

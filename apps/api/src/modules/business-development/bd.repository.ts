@@ -119,14 +119,14 @@ export function createBdRepository(db: DatabaseExecutor) {
         .where(and(stale, sql`${bdCases.attempts} < ${maxAttempts}`));
     },
 
-    // ---- Kriteria Proyeksi -----------------------------------------------------------
+    // ---- Settings --------------------------------------------------------------------
 
     async settings(): Promise<BdSettings> {
       const [row] = await db.select().from(bdSettings).where(eq(bdSettings.id, 1));
       if (!row) return BD_DEFAULT_SETTINGS;
       return {
-        paybackNormalMaxMonths: row.paybackNormalMaxMonths,
-        paybackPessimisticMaxMonths: row.paybackPessimisticMaxMonths,
+        maxBreakEvenPct: row.maxBreakEvenPct,
+        maxRecoverMonths: row.maxRecoverMonths,
         maxCapital: row.maxCapital,
         targetMonthlyProfit: row.targetMonthlyProfit,
         paused: row.paused,
@@ -136,8 +136,8 @@ export function createBdRepository(db: DatabaseExecutor) {
 
     async setSettings(settings: BdSettings, userId: string): Promise<void> {
       const values = {
-        paybackNormalMaxMonths: settings.paybackNormalMaxMonths,
-        paybackPessimisticMaxMonths: settings.paybackPessimisticMaxMonths,
+        maxBreakEvenPct: settings.maxBreakEvenPct,
+        maxRecoverMonths: settings.maxRecoverMonths,
         maxCapital: settings.maxCapital === null ? null : Math.round(settings.maxCapital),
         targetMonthlyProfit:
           settings.targetMonthlyProfit === null ? null : Math.round(settings.targetMonthlyProfit),

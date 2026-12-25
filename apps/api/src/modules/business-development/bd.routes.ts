@@ -28,16 +28,17 @@ const canManage = requirePermission(PERMISSIONS.BD_MANAGER_MANAGE);
  * BD Manager AIgent — mounted at /api/bd.
  *
  * GET    /cases?bankIdeaId=             Cek Proyeksi list (optionally of one Bank Idea idea)
- * POST   /cases                         { bankIdeaId, notes?, criteria? } | { title, description, notes?, criteria? }
+ * POST   /cases                         { bankIdeaId | title, description; ownerWay?, notes?, criteria? }
  * GET    /cases/:id                     detail (sections + computed numbers)
  * DELETE /cases/:id
- * PUT    /cases/:id/sections/:stage     { content } owner's edit (model|capital|pricing|projection)
- * PUT    /cases/:id/criteria            { criteria } this case's Kriteria Proyeksi
+ * PUT    /cases/:id/sections/:stage     { content } owner's edit (plan|market|model)
+ * PUT    /cases/:id/criteria            { criteria } this case's limits
  * POST   /cases/:id/revise              { note } AI redoes the draft
+ * POST   /cases/:id/recalculate         an old-format case in the current format
  * POST   /cases/:id/conclusion/refresh  AI rewrites the conclusion after numbers changed
  * POST   /cases/:id/retry               re-run a failed job
  * POST   /cases/:id/approve             owner approves the result
- * GET    /settings · PUT /settings      default Kriteria Proyeksi + worker settings
+ * GET    /settings · PUT /settings      default limits + worker settings
  */
 export function createBdRouter(deps: { service: BdService }): Router {
   const { service } = deps;
@@ -84,6 +85,11 @@ export function createBdRouter(deps: { service: BdService }): Router {
     const { id } = parseInput(params, req.params);
     const input = parseInput(pmReviseRequestSchema, req.body);
     await detail(res, service.revise(requireAuthContext(req), id, input.note));
+  });
+
+  router.post('/cases/:id/recalculate', canManage, async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    await detail(res, service.recalculate(requireAuthContext(req), id));
   });
 
   router.post('/cases/:id/conclusion/refresh', canManage, async (req, res) => {

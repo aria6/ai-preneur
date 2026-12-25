@@ -17,7 +17,7 @@ import {
 /**
  * Business Development AIgency — BD Manager AIgent "Cek Proyeksi". One row per case:
  * the input (Bank Idea idea or manual description), each section's content (shared
- * BdModelContent, BdCapitalContent …), and the AI job state (one AI job per case at a
+ * BdPlanContent, BdMarketContent, BdModelContent …), and the AI job state (one AI job per case at a
  * time, polled by the BD worker). Totals are computed, never stored.
  */
 
@@ -48,17 +48,22 @@ export const bdCases = pgTable(
     bankIdeaId: uuid(),
     /** Owner's description (manual) or the idea summary at creation (Bank Idea). */
     description: text().notNull().default(''),
+    /** How the owner wants to run it, in their words (compared with the AI's ways). */
+    ownerWay: varchar({ length: 2000 }).notNull().default(''),
     /** Extra notes for the AI: assets owned, constraints. */
     notes: varchar({ length: 2000 }).notNull().default(''),
     status: bdCaseStatus().notNull().default('queued'),
     phase: bdPhase().notNull().default('draft'),
+    plan: jsonb(),
+    market: jsonb(),
     model: jsonb(),
+    // Old 24-month format (before the one-round format): kept, no longer read or written.
     capital: jsonb(),
     pricing: jsonb(),
     projection: jsonb(),
     conclusion: jsonb(),
     conclusionStale: boolean().notNull().default(false),
-    /** This case's Kriteria Proyeksi (shared BdCriteria), copied from bd_settings at creation. */
+    /** This case's criteria (shared BdCriteria), copied from bd_settings at creation. */
     criteria: jsonb(),
     /** Owner's revision note for the queued job (draft phase). */
     revisionNote: varchar({ length: 2000 }),
@@ -90,9 +95,12 @@ export const bdCases = pgTable(
 );
 export type BdCaseRow = typeof bdCases.$inferSelect;
 
-/** Single row (id = 1): Kriteria Proyeksi the conclusion is checked against + worker settings. */
+/** Single row (id = 1): default criteria (shared BdCriteria) + worker settings. */
 export const bdSettings = pgTable('bd_settings', {
   id: integer().primaryKey().default(1),
+  maxBreakEvenPct: integer().notNull().default(70),
+  maxRecoverMonths: integer().notNull().default(12),
+  // Old 24-month criteria: kept, no longer read or written.
   paybackNormalMaxMonths: integer().notNull().default(12),
   paybackPessimisticMaxMonths: integer().notNull().default(24),
   maxCapital: bigint({ mode: 'number' }),

@@ -15,7 +15,7 @@ import * as bdService from '../../services/bd.service';
 import { NumberInput } from './bd-ui';
 import { CriteriaFields, SettingRow } from './criteria-fields';
 
-/** Pengaturan BD Manager: Kriteria Proyeksi + how the Cek Proyeksi AI runs. */
+/** Pengaturan BD Manager: default limits + how the Cek Proyeksi AI runs. */
 export function BdSettingsPage() {
   const { can } = useAuth();
   const canManage = can(PERMISSIONS.BD_MANAGER_MANAGE);
@@ -61,12 +61,12 @@ export function BdSettingsPage() {
     <>
       <PageHeader
         title="Pengaturan BD Manager"
-        description="Patokan untuk menilai apakah proyeksi bisnis cukup bagus untuk anda jalankan, dan cara AI mengerjakan Cek Proyeksi."
+        description="Batas yang menentukan hasil Cek Proyeksi (Coba, Ubah caranya, Jangan), dan cara AI mengerjakannya."
       />
       {error && <Alert className="mb-4">{error}</Alert>}
       {saved && (
         <Alert variant="success" className="mb-4">
-          Tersimpan. Cek Proyeksi baru memakai kriteria default ini; pengaturan pekerja langsung
+          Tersimpan. Cek Proyeksi baru memakai batas default ini; pengaturan pekerja langsung
           berlaku.
         </Alert>
       )}
@@ -79,10 +79,10 @@ export function BdSettingsPage() {
       ) : (
         <div className="max-w-3xl space-y-5">
           <Card className="px-5 py-1">
-            <h2 className="pt-4 font-semibold text-slate-900">Kriteria Proyeksi default</h2>
+            <h2 className="pt-4 font-semibold text-slate-900">Batas default</h2>
             <p className="text-xs text-slate-500">
               Dipakai saat Cek Proyeksi baru dibuat dengan pilihan “Pakai default”. Cek Proyeksi
-              yang sudah ada punya kriterianya sendiri dan tidak ikut berubah.
+              yang sudah ada punya batasnya sendiri dan tidak ikut berubah.
             </p>
             <CriteriaFields
               value={settings}

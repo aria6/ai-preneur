@@ -15,8 +15,8 @@ import { createBdWorker, type BdWorker } from './bd.worker.js';
 
 /**
  * Business Development AIgency — BD Manager AIgent "Cek Proyeksi": is this business worth
- * running? Draft (business model, capital, pricing, projection) + conclusion by AI, all
- * totals computed by the API, one owner review. See docs/bd-manager.md.
+ * trying? Draft (ways to run it, market, business model) + conclusion by AI, all totals and
+ * the verdict computed by the API, one owner review. See docs/bd-manager.md.
  */
 
 export interface BdModuleConfig {

@@ -59,6 +59,10 @@ export function reviseCase(id: string, note: string): Promise<BdCaseResponse> {
   return apiClient.post(`${caseUrl(id)}/revise`, { ...detail, body: { note } });
 }
 
+export function recalculateCase(id: string): Promise<BdCaseResponse> {
+  return apiClient.post(`${caseUrl(id)}/recalculate`, detail);
+}
+
 export function refreshConclusion(id: string): Promise<BdCaseResponse> {
   return apiClient.post(`${caseUrl(id)}/conclusion/refresh`, detail);
 }

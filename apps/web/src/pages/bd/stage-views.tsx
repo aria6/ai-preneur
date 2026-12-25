@@ -1,40 +1,23 @@
 import {
-  BD_CAPITAL_GROUP_LABELS,
-  BD_CAPITAL_GROUPS,
-  BD_CAPITAL_VERSION_LABELS,
-  BD_CAPITAL_VERSIONS,
+  BD_COST_GROUP_LABELS,
+  BD_COST_GROUPS,
   BD_PRICE_SOURCE_LABELS,
-  BD_PRICING_BASIS_LABELS,
-  BD_PRICING_MODEL_LABELS,
   BD_RISK_LEVEL_LABELS,
-  BD_SCENARIO_LABELS,
-  BD_SCENARIOS,
-  BD_TIER_LABELS,
-  BD_TIERS,
   type BdCalc,
-  type BdCapitalContent,
-  type BdCapitalVersion,
   type BdConclusionContent,
+  type BdCost,
+  type BdCriterionCheck,
+  type BdMarketContent,
   type BdModelContent,
-  type BdPricingContent,
-  type BdProjectionContent,
+  type BdPlanContent,
+  type BdPriceSource,
 } from '@ai-preneur/shared';
 import { useState } from 'react';
 
 import { Badge } from '../../components/ui/feedback';
 import { cn } from '../../lib/cn';
 import { Field } from '../pm-hq/pm-ui';
-import { CashChart } from './CashChart';
-import {
-  Lines,
-  monthText,
-  numberText,
-  rupiah,
-  SCENARIO_COLORS,
-  SourceList,
-  Stat,
-  VerdictBadge,
-} from './bd-ui';
+import { Lines, numberText, rupiah, SourceList, VerdictBadge, type Picked } from './bd-ui';
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="space-y-2">
@@ -43,15 +26,448 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </section>
 );
 
-// ---- 1. Model ---------------------------------------------------------------------------
+const tone = (value: number) => (value < 0 ? 'text-red-700' : 'text-emerald-700');
+
+/** "Ada sumber" links to the page the number was read from. */
+function PriceSource({ source, url }: { source: BdPriceSource; url: string | null }) {
+  const label = BD_PRICE_SOURCE_LABELS[source];
+  if (source === 'research' && url)
+    return (
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        className="text-xs text-primary-700 hover:underline"
+      >
+        {label}
+      </a>
+    );
+  return (
+    <span className={cn('text-xs', source === 'estimate' ? 'text-amber-700' : 'text-slate-500')}>
+      {label}
+    </span>
+  );
+}
+
+// ---- Numbers of the picked combination -------------------------------------------------
+
+/** What one round brings in when all, most or half of it is sold. */
+export function OutcomeTable({ picked }: { picked: Picked }) {
+  const { option, wayCalc, unit } = picked;
+  const hasOnce = wayCalc.once > 0;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[520px] text-sm tabular-nums">
+        <thead>
+          <tr className="border-b border-slate-200 text-right text-xs text-slate-500">
+            <th className="py-1.5 text-left font-medium">Kalau dalam satu putaran</th>
+            <th className="font-medium">Uang diterima</th>
+            {hasOnce && <th className="font-medium">Hasil putaran pertama</th>}
+            <th className="font-medium">{hasOnce ? 'Hasil putaran berikutnya' : 'Hasil'}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {option.outcomes.map((o) => (
+            <tr key={o.soldPct} className="border-b border-slate-100 text-right last:border-0">
+              <td className="py-2 text-left text-slate-700">
+                {o.soldPct === 100 ? 'Habis semua' : `Laku ${o.soldPct}%`}
+                <span className="text-slate-500">
+                  {' '}
+                  ({numberText(o.soldUnits)} {unit})
+                </span>
+              </td>
+              <td>{rupiah(o.received)}</td>
+              {hasOnce && <td className={tone(o.firstProfit)}>{rupiah(o.firstProfit)}</td>}
+              <td className={cn('font-medium', tone(o.profit))}>{rupiah(o.profit)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function CheckList({ checks }: { checks: readonly BdCriterionCheck[] }) {
+  return (
+    <ul className="space-y-1.5">
+      {checks.map((c) => (
+        <li
+          key={c.key}
+          className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"
+        >
+          <span>
+            <span className="font-medium text-slate-800">{c.label}</span>
+            <span className="block text-xs text-slate-500">Batas: {c.target}</span>
+          </span>
+          <span className="text-right">
+            <Badge color={c.passed ? 'green' : 'red'}>{c.passed ? 'Lolos' : 'Tidak lolos'}</Badge>
+            <span className="mt-0.5 block text-xs text-slate-600 tabular-nums">{c.actual}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---- 1. Conclusion ---------------------------------------------------------------------
+
+export function ConclusionView({ conclusion }: { conclusion: BdConclusionContent }) {
+  return (
+    <div className="space-y-5">
+      {conclusion.tests.length > 0 && (
+        <Section title="Tes dulu sebelum keluar modal (urut)">
+          <ol className="space-y-2">
+            {conclusion.tests.map((test, i) => (
+              <li key={i} className="flex gap-3 rounded-lg border border-slate-200 px-3 py-2.5">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700">
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="flex flex-wrap items-baseline justify-between gap-x-3 font-medium text-slate-900">
+                    {test.title}
+                    <span className="text-xs font-normal text-slate-500 tabular-nums">
+                      {test.cost > 0 ? `Biaya ${rupiah(test.cost)}` : 'Gratis'}
+                    </span>
+                  </p>
+                  {test.how && <p className="text-slate-600">{test.how}</p>}
+                  {test.pass && (
+                    <p className="mt-1 text-slate-700">
+                      <span className="font-medium">Lolos bila:</span> {test.pass}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Section>
+      )}
+      {conclusion.stopRule && (
+        <Section title="Kapan berhenti">
+          <p className="text-sm text-slate-700">{conclusion.stopRule}</p>
+        </Section>
+      )}
+      {conclusion.changes.length > 0 && (
+        <Section title="Yang perlu diubah">
+          <Lines items={conclusion.changes} />
+        </Section>
+      )}
+      <Section title="Alasan utama">
+        <Lines items={conclusion.reasons} />
+      </Section>
+      {conclusion.risks.length > 0 && (
+        <Section title="Risiko">
+          <ul className="space-y-2">
+            {conclusion.risks.map((risk, i) => (
+              <li key={i} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
+                <p className="flex items-center gap-2 font-medium text-slate-900">
+                  {risk.title}
+                  <Badge
+                    color={
+                      risk.level === 'high' ? 'red' : risk.level === 'medium' ? 'amber' : 'gray'
+                    }
+                  >
+                    {BD_RISK_LEVEL_LABELS[risk.level]}
+                  </Badge>
+                </p>
+                {risk.impact && <p className="mt-1 text-slate-600">{risk.impact}</p>}
+                {risk.mitigation && (
+                  <p className="mt-1 text-slate-700">
+                    <span className="font-medium">Cara mengurangi:</span> {risk.mitigation}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+// ---- 2. Ways to run it -----------------------------------------------------------------
+
+function CostRow({ cost }: { cost: BdCost }) {
+  return (
+    <tr className="border-b border-slate-100 align-top last:border-0">
+      <td className="py-2 pr-3">
+        <span className="text-slate-800">{cost.name}</span>
+        {cost.note && <span className="block text-xs text-slate-500">{cost.note}</span>}
+      </td>
+      <td className="py-2 text-right whitespace-nowrap tabular-nums">
+        {cost.owned ? (
+          <span className="text-slate-500">Tanpa biaya</span>
+        ) : (
+          <>
+            {rupiah(cost.qty * cost.price)}
+            <span className="block text-xs text-slate-500">
+              {numberText(cost.qty)} {cost.unit} × {rupiah(cost.price)}
+            </span>
+          </>
+        )}
+      </td>
+      <td className="w-28 py-2 pl-4">
+        {!cost.owned && <PriceSource source={cost.source} url={cost.sourceUrl} />}
+      </td>
+    </tr>
+  );
+}
+
+export function PlanView({ plan, picked }: { plan: BdPlanContent; picked: Picked }) {
+  const { way, wayCalc, unit } = picked;
+  return (
+    <div className="space-y-5">
+      {plan.summary && <p className="text-sm text-slate-700">{plan.summary}</p>}
+      <div className="space-y-1">
+        <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+          {way.name}
+          {way.fromOwner && <Badge color="violet">Cara anda</Badge>}
+        </p>
+        {way.description && <p className="text-sm text-slate-600">{way.description}</p>}
+      </div>
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Field label="Satu putaran">
+          {way.cycleLabel} · {numberText(way.cycleDays)} hari
+        </Field>
+        <Field label="Hasilnya">
+          {numberText(way.output)} {unit}
+        </Field>
+        <Field label="Biaya tiap putaran">{rupiah(wayCalc.cycle)}</Field>
+        <Field label={`Biaya per ${unit}`}>{rupiah(wayCalc.unitCost)}</Field>
+      </dl>
+      {way.outputNote && <p className="text-xs text-slate-500">Hitungan hasil: {way.outputNote}</p>}
+      {wayCalc.toConfirm.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <span className="font-medium">Perlu ditanya dulu:</span>{' '}
+          {wayCalc.toConfirm.map((c) => `${c.name} (${c.sharePct}% dari uang keluar)`).join(', ')}.
+          Harganya masih perkiraan.
+        </div>
+      )}
+      {way.steps.length > 0 && (
+        <Section title="Langkahnya">
+          <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-700">
+            {way.steps.map((step, i) => (
+              <li key={i}>{step}</li>
+            ))}
+          </ol>
+        </Section>
+      )}
+      {BD_COST_GROUPS.map((group) => {
+        const costs = way.costs.filter((cost) => cost.group === group);
+        if (costs.length === 0) return null;
+        return (
+          <Section
+            key={group}
+            title={
+              group === 'optional'
+                ? BD_COST_GROUP_LABELS[group]
+                : `${BD_COST_GROUP_LABELS[group]} · ${rupiah(wayCalc[group])}`
+            }
+          >
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-sm">
+                <tbody>
+                  {costs.map((cost, i) => (
+                    <CostRow key={i} cost={cost} />
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+        );
+      })}
+      <SourceList sources={plan.sources} />
+    </div>
+  );
+}
+
+// ---- 3. Market -------------------------------------------------------------------------
+
+/** Every way to run it × every way to sell, so the owner sees what the advice is based on. */
+function OptionTable({
+  plan,
+  market,
+  calc,
+  picked,
+}: {
+  plan: BdPlanContent;
+  market: BdMarketContent;
+  calc: BdCalc;
+  picked: Picked;
+}) {
+  const unit = plan.unitLabel;
+  const hasTarget = calc.options.some((o) => o.target);
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[680px] text-sm tabular-nums">
+        <thead>
+          <tr className="border-b border-slate-200 text-right text-xs text-slate-500">
+            <th className="py-1.5 text-left font-medium">Cara jalan + cara jual</th>
+            <th className="font-medium">Untung per {unit}</th>
+            <th className="font-medium">Harga minimum</th>
+            <th className="font-medium">Modal kembali</th>
+            {hasTarget && <th className="font-medium">Untuk target anda</th>}
+            <th className="pl-4 text-left font-medium">Hasil</th>
+          </tr>
+        </thead>
+        <tbody>
+          {calc.options.map((o) => {
+            const way = plan.ways.find((w) => w.ref === o.way)!;
+            const sale = market.sales.find((s) => s.ref === o.sale)!;
+            const current = o === picked.option;
+            return (
+              <tr
+                key={`${o.way}-${o.sale}`}
+                className={cn(
+                  'border-b border-slate-100 text-right align-top',
+                  current && 'bg-primary-50/60',
+                )}
+              >
+                <td className="py-2 pr-3 text-left">
+                  <span className="text-slate-800">{way.name}</span>
+                  <span className="block text-xs text-slate-500">
+                    {sale.name} · {rupiah(sale.price)}
+                  </span>
+                </td>
+                <td className={cn('py-2', tone(o.profitPerUnit))}>{rupiah(o.profitPerUnit)}</td>
+                <td className="py-2">{rupiah(o.minPrice)}</td>
+                <td className="py-2">
+                  {o.breakEvenPct !== null && o.breakEvenPct <= 100
+                    ? `laku ${numberText(o.breakEvenPct)}%`
+                    : 'tidak kembali'}
+                </td>
+                {hasTarget && (
+                  <td className="py-2">
+                    {o.target ? (
+                      <>
+                        {numberText(o.target.units)} {unit}/bulan
+                        <span className="block text-xs text-slate-500">
+                          {numberText(o.target.rounds)} putaran
+                        </span>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                )}
+                <td className="py-2 pl-4 text-left">
+                  <VerdictBadge verdict={o.verdict} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function MarketView({
+  plan,
+  market,
+  calc,
+  picked,
+}: {
+  plan: BdPlanContent;
+  market: BdMarketContent;
+  calc: BdCalc;
+  picked: Picked;
+}) {
+  const prices = calc.marketPrices;
+  const unit = plan.unitLabel;
+  return (
+    <div className="space-y-5">
+      {market.summary && <p className="text-sm text-slate-700">{market.summary}</p>}
+      <Section title="Cara jual">
+        <ul className="grid gap-3 lg:grid-cols-2">
+          {market.sales.map((sale) => (
+            <li
+              key={sale.ref}
+              className={cn(
+                'rounded-lg border px-3 py-2.5 text-sm',
+                sale.ref === picked.sale.ref
+                  ? 'border-primary-300 bg-primary-50/50'
+                  : 'border-slate-200',
+              )}
+            >
+              <p className="flex items-baseline justify-between gap-3">
+                <span className="font-medium text-slate-900">{sale.name}</span>
+                <span className="font-semibold tabular-nums">{rupiah(sale.price)}</span>
+              </p>
+              <p className="text-xs text-slate-600 tabular-nums">
+                {sale.feePct > 0 || sale.feePerUnit > 0
+                  ? `Potongan ${[
+                      sale.feePct > 0 && `${numberText(sale.feePct)}%`,
+                      sale.feePerUnit > 0 && `${rupiah(sale.feePerUnit)} per ${unit}`,
+                    ]
+                      .filter(Boolean)
+                      .join(' + ')}`
+                  : 'Tanpa potongan'}{' '}
+                · <PriceSource source={sale.source} url={sale.sourceUrl} />
+              </p>
+              {sale.feeNote && <p className="mt-1 text-xs text-slate-500">{sale.feeNote}</p>}
+              {sale.note && <p className="mt-1 text-slate-600">{sale.note}</p>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="Semua pilihan dibandingkan">
+        <OptionTable plan={plan} market={market} calc={calc} picked={picked} />
+        <p className="text-xs text-slate-500">
+          Harga minimum = harga terendah yang tidak rugi kalau satu putaran habis terjual. Modal
+          kembali dihitung dari biaya tiap putaran.
+        </p>
+      </Section>
+      <Section title="Harga pesaing">
+        {prices ? (
+          <p className="text-sm text-slate-600 tabular-nums">
+            {rupiah(prices.min)} – {rupiah(prices.max)}, tengahnya {rupiah(prices.median)}.
+          </p>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Belum ada harga pesaing. Tambahkan lewat “Ubah angka” supaya harga jual bisa dinilai.
+          </p>
+        )}
+        <ul className="divide-y divide-slate-100 text-sm">
+          {market.competitors.map((c, i) => (
+            <li key={i} className="flex justify-between gap-3 py-1.5">
+              <span className="min-w-0">
+                {c.url ? (
+                  <a
+                    href={c.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-slate-800 hover:underline"
+                  >
+                    {c.name}
+                  </a>
+                ) : (
+                  <span className="text-slate-800">{c.name}</span>
+                )}
+                {(c.sold || c.note) && (
+                  <span className="block text-xs text-slate-500">
+                    {[c.sold, c.note].filter(Boolean).join(' · ')}
+                  </span>
+                )}
+              </span>
+              <span className="whitespace-nowrap tabular-nums">{rupiah(c.price)}</span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <SourceList sources={market.sources} />
+    </div>
+  );
+}
+
+// ---- 4. Model ---------------------------------------------------------------------------
 
 export function ModelView({
   model,
-  calc,
+  picked,
   actions,
 }: {
   model: BdModelContent;
-  calc: BdCalc;
+  picked: Picked;
   /** Shown at the right of the Daftar/Canvas switch (e.g. the Ubah button). */
   actions?: React.ReactNode;
 }) {
@@ -88,7 +504,11 @@ export function ModelView({
         </div>
         {actions}
       </div>
-      {view === 'list' ? <ModelList model={model} /> : <ModelCanvas model={model} calc={calc} />}
+      {view === 'list' ? (
+        <ModelList model={model} />
+      ) : (
+        <ModelCanvas model={model} picked={picked} />
+      )}
     </div>
   );
 }
@@ -176,8 +596,8 @@ function CanvasBox({
 }
 
 /** The classic 9-block Business Model Canvas, from the same data (costs from the numbers). */
-function ModelCanvas({ model, calc }: { model: BdModelContent; calc: BdCalc }) {
-  const capital = calc.capital;
+function ModelCanvas({ model, picked }: { model: BdModelContent; picked: Picked }) {
+  const { way, wayCalc, sale, option, unit } = picked;
   const vp = model.valueProposition;
   return (
     <div className="overflow-x-auto">
@@ -210,561 +630,23 @@ function ModelCanvas({ model, calc }: { model: BdModelContent; calc: BdCalc }) {
           <Lines items={model.channels} />
         </CanvasBox>
         <CanvasBox title="Cost Structure" className="col-span-2">
-          {capital ? (
-            <ul className="space-y-0.5 text-slate-700 tabular-nums">
-              <li>
-                Peralatan & setup: {rupiah(capital.minimal.capex)} (minimal) ·{' '}
-                {rupiah(capital.ideal.capex)} (menengah)
-              </li>
-              <li>
-                Biaya tetap: {rupiah(capital.minimal.monthly)}–{rupiah(capital.ideal.monthly)} per
-                bulan
-              </li>
-              {calc.unit && <li>HPP rata-rata: {rupiah(calc.unit.hpp)} per unit</li>}
-            </ul>
-          ) : (
-            <p className="text-slate-400">—</p>
-          )}
+          <ul className="space-y-0.5 text-slate-700 tabular-nums">
+            <li>
+              {way.cycleLabel}: {rupiah(wayCalc.cycle)}
+            </li>
+            <li>Biaya awal sekali: {rupiah(wayCalc.once)}</li>
+            <li>
+              Biaya per {unit}: {rupiah(wayCalc.unitCost)}
+            </li>
+          </ul>
         </CanvasBox>
         <CanvasBox title="Revenue Streams" className="col-span-3">
           <Lines items={model.revenueStreams} />
-          {calc.unit && (
-            <p className="mt-1 text-slate-600 tabular-nums">
-              Harga rata-rata {rupiah(calc.unit.price)} per unit · untung kotor{' '}
-              {rupiah(calc.unit.price - calc.unit.hpp)}
-            </p>
-          )}
+          <p className="mt-1 text-slate-600 tabular-nums">
+            {sale.name}: {rupiah(sale.price)} per {unit} · untung {rupiah(option.profitPerUnit)}
+          </p>
         </CanvasBox>
       </div>
-    </div>
-  );
-}
-
-// ---- 2. Capital -------------------------------------------------------------------------
-
-export function CapitalView({
-  capital,
-  calc,
-  version,
-}: {
-  capital: BdCapitalContent;
-  calc: BdCalc;
-  version: BdCapitalVersion;
-}) {
-  const totals = calc.capital;
-  return (
-    <div className="space-y-5">
-      {capital.summary && <p className="text-sm text-slate-700">{capital.summary}</p>}
-      {totals && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {BD_CAPITAL_VERSIONS.map((v) => (
-            <div
-              key={v}
-              className={cn(
-                'rounded-lg border p-3',
-                v === version ? 'border-primary-300 bg-primary-50/40' : 'border-slate-200',
-              )}
-            >
-              <p className="flex items-center justify-between text-sm font-semibold text-slate-900">
-                Versi {BD_CAPITAL_VERSION_LABELS[v]}
-                {v === version && <Badge color="violet">Dipakai proyeksi</Badge>}
-              </p>
-              <dl className="mt-2 space-y-1 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Peralatan & setup</dt>
-                  <dd className="tabular-nums">{rupiah(totals[v].capex)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Peluncuran</dt>
-                  <dd className="tabular-nums">{rupiah(totals[v].launch)}</dd>
-                </div>
-                <div className="flex justify-between border-t border-slate-100 pt-1 font-semibold">
-                  <dt>Modal awal</dt>
-                  <dd className="tabular-nums">{rupiah(totals[v].upfront)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Biaya tetap per bulan</dt>
-                  <dd className="tabular-nums">{rupiah(totals[v].monthly)}</dd>
-                </div>
-              </dl>
-            </div>
-          ))}
-        </div>
-      )}
-      <p className="text-xs text-slate-500">
-        Modal awal belum termasuk modal kerja (biaya berjalan sampai bisnis untung) — itu dihitung
-        di tahap Proyeksi.
-      </p>
-      {BD_CAPITAL_GROUPS.map((group) => {
-        const items = capital.items.filter((item) => item.group === group);
-        if (items.length === 0) return null;
-        return (
-          <Section key={group} title={BD_CAPITAL_GROUP_LABELS[group]}>
-            <div className="overflow-x-auto">
-              {/* Fixed columns so the three groups' tables line up. */}
-              <table className="w-full min-w-[640px] table-fixed text-sm">
-                <colgroup>
-                  <col />
-                  <col className="w-40" />
-                  <col className="w-40" />
-                  <col className="w-32" />
-                </colgroup>
-                <thead>
-                  <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                    <th className="py-1.5 pr-2 font-medium">Kebutuhan</th>
-                    <th className="px-2 py-1.5 text-right font-medium">Minimal</th>
-                    <th className="px-2 py-1.5 text-right font-medium">
-                      {BD_CAPITAL_VERSION_LABELS.ideal}
-                    </th>
-                    <th className="py-1.5 pl-2 font-medium">Sumber harga</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((item) => (
-                    <tr key={item.ref} className="border-b border-slate-100 align-top">
-                      <td className="py-2 pr-2">
-                        <span
-                          className={cn(
-                            'font-medium',
-                            item.owned ? 'text-slate-400 line-through' : 'text-slate-800',
-                          )}
-                        >
-                          {item.name}
-                        </span>
-                        {item.owned && <Badge color="green">Sudah dimiliki</Badge>}
-                        {item.note && (
-                          <span className="block text-xs text-slate-500">{item.note}</span>
-                        )}
-                      </td>
-                      {(['minimal', 'ideal'] as const).map((v) => {
-                        const qty = v === 'minimal' ? item.minimalQty : item.idealQty;
-                        const price = v === 'minimal' ? item.minimalPrice : item.idealPrice;
-                        return (
-                          <td
-                            key={v}
-                            className="px-2 py-2 text-right whitespace-nowrap tabular-nums"
-                          >
-                            {qty === 0 ? (
-                              <span className="text-slate-400">—</span>
-                            ) : (
-                              <>
-                                {rupiah(qty * price)}
-                                <span className="block text-xs text-slate-500">
-                                  {numberText(qty)} {item.unit} × {rupiah(price)}
-                                </span>
-                              </>
-                            )}
-                          </td>
-                        );
-                      })}
-                      <td className="py-2 pl-2 text-xs text-slate-500">
-                        {item.sourceUrl ? (
-                          <a
-                            href={item.sourceUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-primary-700 hover:underline"
-                          >
-                            {BD_PRICE_SOURCE_LABELS[item.source]}
-                          </a>
-                        ) : (
-                          BD_PRICE_SOURCE_LABELS[item.source]
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Section>
-        );
-      })}
-      <SourceList sources={capital.sources} />
-    </div>
-  );
-}
-
-// ---- 3. Pricing -------------------------------------------------------------------------
-
-export function PricingView({
-  pricing,
-  calc,
-  version,
-}: {
-  pricing: BdPricingContent;
-  calc: BdCalc;
-  version: BdCapitalVersion;
-}) {
-  const stock = pricing.stock;
-  return (
-    <div className="space-y-5">
-      {pricing.summary && <p className="text-sm text-slate-700">{pricing.summary}</p>}
-      <dl className="grid gap-3 sm:grid-cols-2">
-        <Field label="Model harga">{BD_PRICING_MODEL_LABELS[pricing.model]}</Field>
-        <Field label="Dasar penentuan harga">{BD_PRICING_BASIS_LABELS[pricing.basis]}</Field>
-      </dl>
-      {pricing.reasoning && (
-        <p className="text-sm whitespace-pre-line text-slate-700">{pricing.reasoning}</p>
-      )}
-      {calc.unit && (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat label="Harga rata-rata per unit" value={rupiah(calc.unit.price)} />
-          <Stat label="HPP rata-rata per unit" value={rupiah(calc.unit.hpp)} />
-          <Stat
-            label="Untung kotor per unit"
-            value={rupiah(calc.unit.price - calc.unit.hpp)}
-            hint={
-              calc.unit.price > 0
-                ? `Margin ${numberText(((calc.unit.price - calc.unit.hpp) / calc.unit.price) * 100)}% dari harga jual`
-                : undefined
-            }
-            tone={calc.unit.price - calc.unit.hpp > 0 ? 'good' : 'bad'}
-          />
-          {calc.scenarios && (
-            <Stat
-              label="Batas aman HPP"
-              value={calc.maxHpp === null ? '—' : rupiah(calc.maxHpp)}
-              hint={
-                calc.maxHpp === null
-                  ? 'Target balik modal tidak tercapai berapa pun HPP-nya'
-                  : calc.maxHpp >= calc.unit.hpp
-                    ? 'HPP rata-rata tertinggi agar target balik modal tetap lolos'
-                    : `HPP harus turun ${rupiah(calc.unit.hpp - calc.maxHpp)} agar target balik modal lolos`
-              }
-              tone={calc.maxHpp !== null && calc.maxHpp >= calc.unit.hpp ? 'good' : 'bad'}
-            />
-          )}
-        </div>
-      )}
-      {stock && calc.unit && (
-        <Section title="Stok sebelum laku">
-          <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Minimum produksi">
-              {numberText(
-                version === 'ideal' ? (stock.minBatchIdeal ?? stock.minBatch) : stock.minBatch,
-              )}{' '}
-              unit
-            </Field>
-            <Field label="Dibayar di depan per unit">{rupiah(calc.unit.prepaid)}</Field>
-            <Field label="Pre-order dibayar lunas">{numberText(stock.preorderPct)}%</Field>
-            <Field label="Lama uang kembali">{numberText(stock.cashCycleMonths)} bulan</Field>
-          </dl>
-        </Section>
-      )}
-      {pricing.products.map((product) => {
-        const pc = calc.products?.find((p) => p.ref === product.ref);
-        return (
-          <div key={product.ref} className="space-y-3 rounded-lg border border-slate-200 p-3">
-            <p className="text-sm">
-              <span className="font-semibold text-slate-900">{product.name}</span>
-              {product.unit && <span className="text-slate-500"> · {product.unit}</span>}
-              {pc && (
-                <span className="text-slate-500"> · {numberText(pc.share * 100)}% penjualan</span>
-              )}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {BD_TIERS.map((tier) => {
-                const t = pc?.tiers[tier];
-                return (
-                  <div
-                    key={tier}
-                    className={cn(
-                      'rounded-lg px-3 py-2 text-sm',
-                      tier === product.chosenTier
-                        ? 'bg-primary-50 ring-1 ring-primary-200'
-                        : 'bg-slate-50',
-                    )}
-                  >
-                    <p className="flex items-center justify-between text-xs text-slate-500">
-                      {BD_TIER_LABELS[tier]}
-                      {tier === product.chosenTier && <Badge color="violet">Dipakai</Badge>}
-                    </p>
-                    <p className="font-semibold text-slate-900 tabular-nums">
-                      {rupiah(product.prices[tier])}
-                    </p>
-                    {t && (
-                      <p
-                        className={cn(
-                          'text-xs tabular-nums',
-                          t.grossProfit > 0 ? 'text-emerald-700' : 'text-red-700',
-                        )}
-                      >
-                        Untung {rupiah(t.grossProfit)}
-                        {t.marginPct !== null && ` · margin ${numberText(t.marginPct)}%`}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <p className="mb-1 text-xs font-medium text-slate-500">
-                  HPP per unit{pc ? ` · ${rupiah(pc.hpp)}` : ''}
-                </p>
-                <ul className="space-y-0.5 text-sm">
-                  {product.costItems.map((cost, i) => (
-                    <li key={i} className="flex justify-between gap-2">
-                      <span className="text-slate-600">
-                        {cost.name}
-                        {stock && cost.prepaid && (
-                          <span className="text-xs text-slate-400"> · di depan</span>
-                        )}
-                      </span>
-                      <span className="tabular-nums">{rupiah(cost.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="mb-1 text-xs font-medium text-slate-500">Harga kompetitor</p>
-                {product.competitorPrices.length === 0 ? (
-                  <p className="text-sm text-slate-400">—</p>
-                ) : (
-                  <ul className="space-y-0.5 text-sm">
-                    {product.competitorPrices.map((comp, i) => (
-                      <li key={i} className="flex justify-between gap-2">
-                        <span className="min-w-0 truncate text-slate-600" title={comp.note}>
-                          {comp.url ? (
-                            <a
-                              href={comp.url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="hover:underline"
-                            >
-                              {comp.name}
-                            </a>
-                          ) : (
-                            comp.name
-                          )}
-                        </span>
-                        <span className="tabular-nums">{rupiah(comp.price)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })}
-      <SourceList sources={pricing.sources} />
-    </div>
-  );
-}
-
-// ---- 4. Projection ----------------------------------------------------------------------
-
-export function ProjectionView({
-  projection,
-  calc,
-  version,
-}: {
-  projection: BdProjectionContent;
-  calc: BdCalc;
-  version: BdCapitalVersion;
-}) {
-  const [tableScenario, setTableScenario] = useState<(typeof BD_SCENARIOS)[number]>('normal');
-  const results = calc.scenarios;
-  const table = results?.find((s) => s.scenario === tableScenario);
-  const hasStock = table?.months.some((m) => m.stock > 0) ?? false;
-  return (
-    <div className="space-y-5">
-      {projection.summary && <p className="text-sm text-slate-700">{projection.summary}</p>}
-      <p className="text-xs text-slate-500">
-        1 unit = 1 {projection.unitLabel}
-        {projection.unitNote && ` ${projection.unitNote}`}
-      </p>
-      <div className="grid gap-3 lg:grid-cols-3">
-        {BD_SCENARIOS.map((scenario) => {
-          const a = projection.scenarios[scenario];
-          const r = results?.find((s) => s.scenario === scenario);
-          return (
-            <div
-              key={scenario}
-              className="flex flex-col gap-2 rounded-lg border border-slate-200 p-3 text-sm"
-            >
-              <p className="flex items-center gap-2 font-semibold text-slate-900">
-                <span
-                  className="size-2.5 rounded-full"
-                  style={{ background: SCENARIO_COLORS[scenario] }}
-                />
-                {BD_SCENARIO_LABELS[scenario]}
-              </p>
-              <p className="text-xs text-slate-600">
-                Mulai {numberText(a.startUnits)} {projection.unitLabel}/bulan, naik{' '}
-                {numberText(a.growthPct)}% per bulan, maksimal{' '}
-                {numberText(version === 'ideal' ? (a.maxUnitsIdeal ?? a.maxUnits) : a.maxUnits)}{' '}
-                {projection.unitLabel}/bulan (modal {BD_CAPITAL_VERSION_LABELS[version]}).
-              </p>
-              {a.reasoning && <p className="text-xs text-slate-500">{a.reasoning}</p>}
-              {r && (
-                <dl className="mt-auto space-y-1 border-t border-slate-100 pt-2">
-                  {[
-                    ['Mulai untung bulanan', monthText(r.profitableMonth)],
-                    ['Balik modal', monthText(r.paybackMonth)],
-                    ['Modal kerja', rupiah(r.workingCapital)],
-                    ['Stok', rupiah(r.stockCapital), true],
-                    ['Menutup rugi awal', rupiah(r.lossCapital), true],
-                    ['Cadangan 1 bulan', rupiah(r.bufferCapital), true],
-                    ['Total modal', rupiah(r.totalCapital)],
-                    ['Laba bulan terakhir', rupiah(r.endMonthlyProfit)],
-                  ].map(([label, value, part]) => (
-                    <div
-                      key={String(label)}
-                      className={cn('flex justify-between gap-2', part && 'pl-3 text-xs')}
-                    >
-                      <dt className="text-slate-500">{label}</dt>
-                      <dd className={cn('tabular-nums', !part && 'font-medium')}>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      {results && <CashChart scenarios={results} />}
-      {table && (
-        <Section title="Tabel bulanan">
-          <div className="flex gap-1">
-            {BD_SCENARIOS.map((scenario) => (
-              <button
-                key={scenario}
-                type="button"
-                aria-pressed={tableScenario === scenario}
-                onClick={() => setTableScenario(scenario)}
-                className={cn(
-                  'rounded-md px-2.5 py-1 text-xs',
-                  tableScenario === scenario
-                    ? 'bg-primary-600 text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                )}
-              >
-                {BD_SCENARIO_LABELS[scenario]}
-              </button>
-            ))}
-          </div>
-          <div className="max-h-80 overflow-auto">
-            <table className="w-full min-w-[560px] text-xs tabular-nums">
-              <thead className="sticky top-0 bg-white">
-                <tr className="border-b border-slate-200 text-right text-slate-500">
-                  <th className="py-1.5 text-left font-medium">Bulan</th>
-                  <th className="font-medium">Terjual</th>
-                  <th className="font-medium">Pendapatan</th>
-                  <th className="font-medium">HPP</th>
-                  <th className="font-medium">Biaya tetap</th>
-                  <th className="font-medium">Laba</th>
-                  {hasStock && <th className="font-medium">Uang di stok</th>}
-                  <th className="font-medium">Kas kumulatif</th>
-                </tr>
-              </thead>
-              <tbody>
-                {table.months.map((m) => (
-                  <tr key={m.month} className="border-b border-slate-100 text-right">
-                    <td className="py-1 text-left">{m.month}</td>
-                    <td>{numberText(m.units)}</td>
-                    <td>{rupiah(m.revenue)}</td>
-                    <td>{rupiah(m.variableCost)}</td>
-                    <td>{rupiah(m.fixedCost)}</td>
-                    <td className={m.profit < 0 ? 'text-red-700' : 'text-emerald-700'}>
-                      {rupiah(m.profit)}
-                    </td>
-                    {hasStock && <td>{rupiah(m.stock)}</td>}
-                    <td className={m.cash < 0 ? 'text-red-700' : 'text-emerald-700'}>
-                      {rupiah(m.cash)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Section>
-      )}
-      {projection.benchmarks.length > 0 && (
-        <Section title="Patokan yang dipakai">
-          <Lines items={projection.benchmarks} />
-        </Section>
-      )}
-      <SourceList sources={projection.sources} />
-    </div>
-  );
-}
-
-// ---- 5. Conclusion ----------------------------------------------------------------------
-
-export function CriteriaList({ criteria }: { criteria: NonNullable<BdCalc['criteria']> }) {
-  return (
-    <ul className="space-y-1.5">
-      {criteria.map((c) => (
-        <li
-          key={c.key}
-          className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 text-sm"
-        >
-          <span>
-            <span className="font-medium text-slate-800">{c.label}</span>
-            <span className="block text-xs text-slate-500">Target {c.target}</span>
-          </span>
-          <span className="text-right">
-            <Badge color={c.passed ? 'green' : 'red'}>{c.passed ? 'Lolos' : 'Tidak lolos'}</Badge>
-            <span className="mt-0.5 block text-xs text-slate-600 tabular-nums">{c.actual}</span>
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function ConclusionView({
-  conclusion,
-  calc,
-}: {
-  conclusion: BdConclusionContent;
-  calc: BdCalc;
-}) {
-  return (
-    <div className="space-y-5">
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-slate-500">Rekomendasi:</span>
-        <VerdictBadge verdict={conclusion.verdict} />
-      </div>
-      <p className="text-sm whitespace-pre-line text-slate-700">{conclusion.summary}</p>
-      {calc.criteria && (
-        <Section title="Kriteria Proyeksi">
-          <CriteriaList criteria={calc.criteria} />
-        </Section>
-      )}
-      <Section title="Alasan utama">
-        <Lines items={conclusion.reasons} />
-      </Section>
-      {conclusion.changes.length > 0 && (
-        <Section title="Syaratnya">
-          <Lines items={conclusion.changes} />
-        </Section>
-      )}
-      <Section title="Risiko bisnis">
-        <ul className="space-y-2">
-          {conclusion.risks.map((risk, i) => (
-            <li key={i} className="rounded-lg border border-slate-200 px-3 py-2 text-sm">
-              <p className="flex items-center gap-2 font-medium text-slate-800">
-                {risk.title}
-                <Badge
-                  color={risk.level === 'high' ? 'red' : risk.level === 'medium' ? 'amber' : 'gray'}
-                >
-                  {BD_RISK_LEVEL_LABELS[risk.level]}
-                </Badge>
-              </p>
-              {risk.impact && <p className="mt-1 text-slate-600">{risk.impact}</p>}
-              {risk.mitigation && (
-                <p className="mt-1 text-xs text-slate-500">Cara mengurangi: {risk.mitigation}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="Langkah berikutnya">
-        <Lines items={conclusion.nextSteps} />
-      </Section>
     </div>
   );
 }
